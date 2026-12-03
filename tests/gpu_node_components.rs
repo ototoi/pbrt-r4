@@ -1394,3 +1394,32 @@ fn node_ir_can_be_inspected_as_json() {
         45.0
     );
 }
+
+#[test]
+fn triangle_mesh_accepts_empty_normals_in_cpu_and_gpu() {
+    let mut params = pbrt_r4::paramdict::ParameterDictionary::default();
+    params.add_point("P", &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    params.add_ints("indices", &[0, 1, 2]);
+    params.add_owned_points_typed("normal", "N", Vec::new());
+    assert!(params.has_parameter("N"));
+
+    let identity = CpuTransform::identity();
+    let cpu_triangles = pbrt_r4::shapes::TriangleMesh::create(
+        &identity,
+        &identity,
+        false,
+        &params,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(cpu_triangles.len(), 1);
+
+    let gpu_mesh = triangle_mesh_from_params("trianglemesh", &params)
+        .unwrap()
+        .unwrap();
+    assert!(gpu_mesh.normals.is_none());
+    assert!(complete_triangle_attributes(gpu_mesh, "triangle")
+        .unwrap()
+        .normals
+        .is_none());
+}
