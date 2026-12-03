@@ -584,7 +584,8 @@ fn node_vec3_attribute(
 ) -> Result<Option<Vec<Vec3f>>, PbrtError> {
     let values = params.get_points(key);
     if values.is_empty() {
-        if params.has_parameter(key) {
+        // Empty vertex normals use the geometric normal at the intersection.
+        if key != "N" && params.has_parameter(key) {
             return Err(PbrtError::error(&format!(
                 "Mesh attribute \"{}\" must contain {} values.",
                 key,
