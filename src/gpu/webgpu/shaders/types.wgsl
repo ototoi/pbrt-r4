@@ -343,6 +343,7 @@ struct InstanceMotionRecord {
     scale: array<vec4<f32>, 2>,
     prefix: mat4x4<f32>,
     suffix: mat4x4<f32>,
+    world_from_object_end: mat4x4<f32>,
     bounds_min: vec4<f32>,
     bounds_max: vec4<f32>,
     times: vec4<f32>,

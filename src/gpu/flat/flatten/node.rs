@@ -388,22 +388,28 @@ pub fn flatten_node_ref(
             PbrtError::error("A camera must be attached to a node with a film component.")
         })?;
         let medium = resolve_medium_reference(&camera.medium, builder)?;
-        let motion = camera.motion.as_ref().map(|motion| {
-            let mut shutter = [
-                camera.params.get_one_float("shutteropen", 0.0) as f32,
-                camera.params.get_one_float("shutterclose", 1.0) as f32,
-            ];
-            if shutter[1] < shutter[0] {
-                shutter.swap(0, 1);
-            }
-            CameraMotion {
+        let mut shutter = [
+            camera.params.get_one_float("shutteropen", 0.0) as f32,
+            camera.params.get_one_float("shutterclose", 1.0) as f32,
+        ];
+        if shutter[1] < shutter[0] {
+            shutter.swap(0, 1);
+        }
+        // A static camera still carries the shutter: animated geometry samples it.
+        let motion = Some(match camera.motion.as_ref() {
+            Some(motion) => CameraMotion {
                 camera_to_world_end: multiply_transform(
                     parent_transform,
                     &motion.end_transform.matrix,
                 ),
                 transform_times: motion.transform_times,
                 shutter,
-            }
+            },
+            None => CameraMotion {
+                camera_to_world_end: world_transform,
+                transform_times: [0.0, 1.0],
+                shutter,
+            },
         });
         builder.camera = Some(Camera {
             camera_to_world: world_transform,

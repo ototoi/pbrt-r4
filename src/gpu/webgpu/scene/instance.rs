@@ -124,6 +124,10 @@ fn instance_motion_record(
         scale: animated.s.map(vector),
         prefix: row_major_to_columns(motion.prefix),
         suffix: row_major_to_columns(motion.suffix),
+        world_from_object_end: row_major_to_columns(flat::multiply_transform(
+            &flat::multiply_transform(&motion.prefix, &motion.end),
+            &motion.suffix,
+        )),
         bounds_min: [bounds_min[0], bounds_min[1], bounds_min[2], 0.0],
         bounds_max: [bounds_max[0], bounds_max[1], bounds_max[2], 0.0],
         times: [

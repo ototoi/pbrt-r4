@@ -1575,3 +1575,16 @@ AttributeEnd
     assert!(disk.motion.is_some());
     assert!(!disk.shape_transform_swaps_handedness);
 }
+
+#[test]
+fn flatten_static_camera_keeps_shutter_interval() {
+    let scene = flat_scene_from(
+        r#"
+Camera "perspective" "float shutteropen" 2 "float shutterclose" 3
+Film "rgb" "integer xresolution" 1 "integer yresolution" 1
+WorldBegin
+Shape "sphere"
+"#,
+    );
+    assert_eq!(scene.camera.motion.as_ref().unwrap().shutter, [2.0, 3.0]);
+}

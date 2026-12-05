@@ -58,7 +58,10 @@ fn instance_world_from_object_at(instance: Instance, time: f32) -> mat4x4<f32> {
     if (motion.actually_animated == 0u || time <= motion.times.x) {
         return instance.world_from_object;
     }
-    let dt = min((time - motion.times.x) / (motion.times.y - motion.times.x), 1.0);
+    if (motion.times.y <= time) {
+        return motion.world_from_object_end;
+    }
+    let dt = (time - motion.times.x) / (motion.times.y - motion.times.x);
     return motion.prefix
         * animated_transform_interpolate(motion.translation, motion.rotation, motion.scale, dt)
         * motion.suffix;

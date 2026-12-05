@@ -72,6 +72,8 @@ pub struct InstanceMotionRecord {
     pub scale: [[f32; 4]; 2],
     pub prefix: [[f32; 4]; 4],
     pub suffix: [[f32; 4]; 4],
+    /// Exact end transform; decomposition drops reflections.
+    pub world_from_object_end: [[f32; 4]; 4],
     /// World bounds over the transform interval.
     pub bounds_min: [f32; 4],
     pub bounds_max: [f32; 4],
