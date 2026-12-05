@@ -35,7 +35,7 @@ fn webgpu_affine_validation_accepts_f32_roundoff_but_rejects_projective_rows() {
 
 #[test]
 fn webgpu_storage_struct_sizes_match_shader_layout() {
-    assert_eq!(std::mem::size_of::<CameraUniform>(), 256);
+    assert_eq!(std::mem::size_of::<CameraUniform>(), 448);
     assert_eq!(std::mem::size_of::<ViewportUniform>(), 60);
     assert_eq!(std::mem::size_of::<MaterialTableUniform>(), 72);
     assert_eq!(std::mem::size_of::<LightTableUniform>(), 48);
@@ -279,6 +279,7 @@ fn perspective_camera_upload_includes_finite_minimum_ray_differentials() {
         disable_pixel_jitter: false,
         screen_window: [-1.0, 1.0, -1.0, 1.0],
         medium: u32::MAX,
+        motion: None,
     };
     let viewport = flat::Viewport {
         resolution: [64, 32],
@@ -372,4 +373,42 @@ fn webgpu_rust_struct_sizes_match_wgsl_types() {
             "{name} size differs between Rust and WGSL"
         );
     }
+}
+
+#[test]
+fn perspective_camera_upload_decomposes_camera_motion() {
+    let translate = |x: f32| {
+        [
+            1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ]
+    };
+    let camera = flat::Camera {
+        camera_to_world: translate(1.0),
+        kind: flat::CameraKind::Perspective,
+        fov: 45.0,
+        lens_radius: 0.0,
+        focal_distance: 1.0e6,
+        disable_texture_filtering: false,
+        disable_pixel_jitter: false,
+        screen_window: [-1.0, 1.0, -1.0, 1.0],
+        medium: u32::MAX,
+        motion: Some(flat::CameraMotion {
+            camera_to_world_end: translate(3.0),
+            transform_times: [0.0, 2.0],
+            shutter: [0.5, 1.5],
+        }),
+    };
+    let viewport = flat::Viewport {
+        resolution: [64, 32],
+        region_offset: [0, 0],
+        region_resolution: [64, 32],
+    };
+
+    let uniform = camera_uniform(&camera, &viewport).unwrap();
+
+    assert_eq!(uniform.motion_animated, 1);
+    assert_eq!(uniform.motion_times, [0.0, 2.0, 0.5, 1.5]);
+    assert_eq!(uniform.motion_translation[0][0], 1.0);
+    assert_eq!(uniform.motion_translation[1][0], 3.0);
+    assert_eq!(uniform.camera_to_world_end[3][0], 3.0);
 }

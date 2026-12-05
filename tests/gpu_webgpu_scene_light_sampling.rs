@@ -30,6 +30,7 @@ fn empty_flat_scene() -> flat::Scene {
             kind: "perspective".to_owned(),
             params: Default::default(),
             medium: None,
+            motion: None,
         },
     }));
     let mut film_params = ParameterDictionary::default();

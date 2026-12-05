@@ -18,4 +18,13 @@ pub struct Camera {
     pub screen_window: [f32; 4],
     /// Index into `Scene.media`; `INVALID_INDEX` means vacuum.
     pub medium: u32,
+    pub motion: Option<CameraMotion>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CameraMotion {
+    pub camera_to_world_end: Transform,
+    pub transform_times: [f32; 2],
+    /// [shutteropen, shutterclose]
+    pub shutter: [f32; 2],
 }

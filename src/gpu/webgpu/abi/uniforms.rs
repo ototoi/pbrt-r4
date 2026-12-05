@@ -20,6 +20,16 @@ pub struct CameraUniform {
     pub lens_radius: f32,
     pub focal_distance: f32,
     pub lens_padding: [f32; 2],
+    pub camera_to_world_end: [[f32; 4]; 4],
+    /// Decomposed camera-to-world keys: translation, rotation quaternion
+    /// (x, y, z, w) and scale.
+    pub motion_translation: [[f32; 4]; 2],
+    pub motion_rotation: [[f32; 4]; 2],
+    pub motion_scale: [[f32; 4]; 2],
+    /// [transform start time, transform end time, shutteropen, shutterclose]
+    pub motion_times: [f32; 4],
+    pub motion_animated: u32,
+    pub motion_padding: [u32; 3],
 }
 
 #[repr(C)]

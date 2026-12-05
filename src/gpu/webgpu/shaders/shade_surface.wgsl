@@ -18,6 +18,7 @@ fn camera_approximate_dp_dxy(position: vec3<f32>, normal: vec3<f32>) -> mat2x3<f
     if (camera.disable_texture_filtering != 0u) {
         return mat2x3<f32>(vec3<f32>(0.0), vec3<f32>(0.0));
     }
+    // shortcut: uses the start camera transform, not the ray time as v4 does; switch when rays carry time (step 2).
     let camera_position = (camera.world_to_camera * vec4<f32>(position, 1.0)).xyz;
     let camera_normal = normalize((transpose(camera.camera_to_world) * vec4<f32>(normal, 0.0)).xyz);
     let camera_axis = normalize(camera_position);

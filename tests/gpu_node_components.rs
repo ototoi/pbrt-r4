@@ -32,6 +32,7 @@ fn node_components_wrap_declarative_resources() {
             kind: "perspective".to_string(),
             params: Default::default(),
             medium: None,
+            motion: None,
         },
     });
     let mut sphere_params = pbrt_r4::paramdict::ParameterDictionary::default();
@@ -729,7 +730,7 @@ fn scene_builder_gpu_camera_node_uses_camera_to_world_transform() {
 }
 
 #[test]
-fn gpu_node_builder_rejects_animated_shape_transforms() {
+fn gpu_node_builder_uses_start_transform_for_animated_shapes() {
     let mut builder = SceneBuilder::new();
     parse_string(
         r#"
@@ -744,13 +745,30 @@ Shape "sphere"
     )
     .expect("animated shape scene should parse");
 
-    let error = match builder.build_gpu_ir_node() {
-        Ok(_) => panic!("animated shape transforms must not silently use the start pose"),
-        Err(error) => error,
+    let root = builder.build_gpu_ir_node().unwrap();
+    let root = root.read().unwrap();
+    let shape = root.children.last().unwrap().read().unwrap();
+    assert_eq!(shape.transform.matrix[3], 0.0);
+}
+
+#[test]
+fn scene_builder_gpu_camera_node_carries_camera_motion() {
+    let mut builder = SceneBuilder::new();
+    builder.camera_to_world[0] = pbrt_r4::util::transform::Transform::translate(-1.0, 0.0, 0.0);
+    builder.camera_to_world[1] = pbrt_r4::util::transform::Transform::translate(-2.0, 0.0, 0.0);
+    builder.transform_start_time = 0.0;
+    builder.transform_end_time = 2.0;
+
+    let root = builder.build_gpu_ir_node().unwrap();
+    let root = root.read().unwrap();
+    let camera = root.children[0].read().unwrap();
+    let Component::Camera(component) = &camera.components[0] else {
+        panic!("camera node must start with a camera component");
     };
-    assert!(error
-        .to_string()
-        .contains("does not support animated scene transforms"));
+    let motion = component.camera.motion.as_ref().unwrap();
+    assert_eq!(camera.transform.matrix[3], 1.0);
+    assert_eq!(motion.end_transform.matrix[3], 2.0);
+    assert_eq!(motion.transform_times, [0.0, 2.0]);
 }
 
 #[test]

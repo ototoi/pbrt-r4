@@ -4,8 +4,8 @@ use super::{
     append_area_light, flatten_light, geometry_index, identity_transform, multiply_transform,
     region_bounds, register_material_source, register_medium, register_root_component,
     resolve_medium_reference, screen_window, transform_swaps_handedness, viewport_resolution,
-    Camera, CameraKind, Component, Film, FlatBuilder, Instance, MaterialKind, NodeRef, Output,
-    Shape, Transform, Viewport, INVALID_INDEX,
+    Camera, CameraKind, CameraMotion, Component, Film, FlatBuilder, Instance, MaterialKind,
+    NodeRef, Output, Shape, Transform, Viewport, INVALID_INDEX,
 };
 use crate::film::PixelSensor;
 use crate::util::error::PbrtError;
@@ -371,6 +371,23 @@ pub fn flatten_node_ref(
             PbrtError::error("A camera must be attached to a node with a film component.")
         })?;
         let medium = resolve_medium_reference(&camera.medium, builder)?;
+        let motion = camera.motion.as_ref().map(|motion| {
+            let mut shutter = [
+                camera.params.get_one_float("shutteropen", 0.0) as f32,
+                camera.params.get_one_float("shutterclose", 1.0) as f32,
+            ];
+            if shutter[1] < shutter[0] {
+                shutter.swap(0, 1);
+            }
+            CameraMotion {
+                camera_to_world_end: multiply_transform(
+                    parent_transform,
+                    &motion.end_transform.matrix,
+                ),
+                transform_times: motion.transform_times,
+                shutter,
+            }
+        });
         builder.camera = Some(Camera {
             camera_to_world: world_transform,
             kind,
@@ -381,6 +398,7 @@ pub fn flatten_node_ref(
             disable_pixel_jitter: crate::options::PbrtOptions::get().disable_pixel_jitter,
             screen_window: screen_window(&camera.params, viewport.resolution)?,
             medium,
+            motion,
         });
     }
     if let Some(light) = light {
