@@ -25,4 +25,13 @@ pub struct Instance {
     /// Index into `Scene.media`; `INVALID_INDEX` means vacuum.
     pub inside_medium: u32,
     pub outside_medium: u32,
+    pub motion: Option<InstanceMotion>,
+}
+
+/// The world transform at the second transform time; `Instance.transform`
+/// holds the first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstanceMotion {
+    pub transform_end: Transform,
+    pub transform_times: [f32; 2],
 }

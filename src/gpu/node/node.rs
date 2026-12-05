@@ -1,3 +1,4 @@
+use super::camera::Motion;
 use super::component::Component;
 use super::transform::Transform;
 
@@ -8,6 +9,7 @@ pub type NodeRef = Arc<RwLock<Node>>;
 pub struct Node {
     pub name: String,
     pub transform: Transform,
+    pub motion: Option<Motion>,
     pub components: Vec<Component>,
     pub children: Vec<NodeRef>,
 }
@@ -17,6 +19,7 @@ impl Node {
         Node {
             name: name.to_string(),
             transform: Transform::default(),
+            motion: None,
             components: Vec::new(),
             children: Vec::new(),
         }

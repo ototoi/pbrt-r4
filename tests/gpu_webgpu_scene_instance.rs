@@ -51,6 +51,7 @@ fn instance() -> flat::Instance {
         shape_transform_swaps_handedness: false,
         inside_medium: INVALID_INDEX,
         outside_medium: INVALID_INDEX,
+        motion: None,
     }
 }
 

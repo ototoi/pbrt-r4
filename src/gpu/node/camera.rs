@@ -8,13 +8,13 @@ pub struct Camera {
     pub kind: String,
     pub params: ParameterDictionary,
     pub medium: Option<Arc<Medium>>,
-    pub motion: Option<CameraMotion>,
+    pub motion: Option<Motion>,
 }
 
-/// The camera node's local transform at the second transform time; the node
-/// transform holds the first.
+/// A local transform at the second transform time; the owner's transform
+/// holds the first.
 #[derive(Clone)]
-pub struct CameraMotion {
+pub struct Motion {
     pub end_transform: Transform,
     pub transform_times: [f32; 2],
 }

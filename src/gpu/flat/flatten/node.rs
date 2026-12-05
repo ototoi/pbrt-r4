@@ -4,8 +4,8 @@ use super::{
     append_area_light, flatten_light, geometry_index, identity_transform, multiply_transform,
     region_bounds, register_material_source, register_medium, register_root_component,
     resolve_medium_reference, screen_window, transform_swaps_handedness, viewport_resolution,
-    Camera, CameraKind, CameraMotion, Component, Film, FlatBuilder, Instance, MaterialKind,
-    NodeRef, Output, Shape, Transform, Viewport, INVALID_INDEX,
+    Camera, CameraKind, CameraMotion, Component, Film, FlatBuilder, Instance, InstanceMotion,
+    MaterialKind, NodeMotion, NodeRef, Output, Shape, Transform, Viewport, INVALID_INDEX,
 };
 use crate::film::PixelSensor;
 use crate::util::error::PbrtError;
@@ -14,6 +14,7 @@ use std::sync::Arc;
 pub fn flatten_node_ref(
     node_ref: &NodeRef,
     parent_transform: &Transform,
+    parent_motion: Option<&InstanceMotion>,
     shape_parent_transform: &Transform,
     builder: &mut FlatBuilder,
     stack: &mut Vec<usize>,
@@ -30,6 +31,7 @@ pub fn flatten_node_ref(
     let (
         name,
         local_transform,
+        local_motion,
         camera,
         film,
         filter,
@@ -231,6 +233,7 @@ pub fn flatten_node_ref(
                     instances.push((
                         Arc::clone(&component.instance.target),
                         component.instance.transform.clone(),
+                        component.instance.motion.clone(),
                     ));
                 }
                 Component::Scene(component) => {
@@ -247,6 +250,7 @@ pub fn flatten_node_ref(
         (
             node.name.clone(),
             node.transform.matrix,
+            node.motion.clone(),
             camera,
             film,
             filter,
@@ -262,6 +266,13 @@ pub fn flatten_node_ref(
     };
 
     let world_transform = multiply_transform(parent_transform, &local_transform);
+    let world_motion = combine_motion(
+        parent_transform,
+        parent_motion,
+        &local_transform,
+        local_motion.as_ref(),
+        builder,
+    );
     let shape_transform = multiply_transform(shape_parent_transform, &local_transform);
     for medium in &media {
         register_medium(medium, &world_transform, builder)?;
@@ -464,16 +475,25 @@ pub fn flatten_node_ref(
             shape_transform_swaps_handedness: transform_swaps_handedness(shape_transform),
             inside_medium,
             outside_medium,
+            motion: world_motion.clone(),
         });
     }
-    for (target, instance_transform) in instances {
+    for (target, instance_transform, instance_motion) in instances {
         let target_parent = multiply_transform(&world_transform, &instance_transform.matrix);
+        let target_motion = combine_motion(
+            &world_transform,
+            world_motion.as_ref(),
+            &instance_transform.matrix,
+            instance_motion.as_ref(),
+            builder,
+        );
         // v4 TransformedPrimitive transforms the interaction without applying
         // the shape's orientation rule again.
         builder.object_instance_depth += 1;
         flatten_node_ref(
             &target,
             &target_parent,
+            target_motion.as_ref(),
             &identity_transform(),
             builder,
             stack,
@@ -485,6 +505,7 @@ pub fn flatten_node_ref(
         flatten_node_ref(
             &child,
             &world_transform,
+            world_motion.as_ref(),
             &shape_transform,
             builder,
             stack,
@@ -494,4 +515,30 @@ pub fn flatten_node_ref(
 
     stack.pop();
     Ok(())
+}
+
+/// Composes the world motion of a node. A single `AnimatedTransform` cannot
+/// represent two animated levels, so nested motion keeps the start transform.
+fn combine_motion(
+    parent_transform: &Transform,
+    parent_motion: Option<&InstanceMotion>,
+    local_transform: &Transform,
+    local_motion: Option<&NodeMotion>,
+    builder: &mut FlatBuilder,
+) -> Option<InstanceMotion> {
+    match (parent_motion, local_motion) {
+        (None, None) => None,
+        (Some(parent), None) => Some(InstanceMotion {
+            transform_end: multiply_transform(&parent.transform_end, local_transform),
+            transform_times: parent.transform_times,
+        }),
+        (None, Some(local)) => Some(InstanceMotion {
+            transform_end: multiply_transform(parent_transform, &local.end_transform.matrix),
+            transform_times: local.transform_times,
+        }),
+        (Some(_), Some(_)) => {
+            builder.nested_motion_count += 1;
+            None
+        }
+    }
 }
