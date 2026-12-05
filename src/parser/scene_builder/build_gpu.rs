@@ -1123,6 +1123,7 @@ fn constant_texture_child(
     default: f32,
 ) -> Arc<TextureNode> {
     let mut constant_params = ParameterDictionary::new();
+    constant_params.set_color_space(params.color_space());
     let mut node = TextureNode::new(format!("{parent_name}:{slot}:constant"));
     match kind {
         NodeTextureKind::Float => {

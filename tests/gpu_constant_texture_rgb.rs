@@ -1,12 +1,12 @@
 #![cfg(feature = "webgpu")]
 
 use pbrt_r4::gpu::flat::flatten_node;
-use pbrt_r4::gpu::flat::texture::TextureInstruction;
+use pbrt_r4::gpu::flat::texture::{ColorSpace, TextureInstruction};
 use pbrt_r4::gpu::node::{prepare_triangle_meshes, tessellate_shapes};
 use pbrt_r4::parser::parse_string;
 use pbrt_r4::parser::scene_builder::SceneBuilder;
 
-fn constant_rgb_values(texture_decl: &str) -> Vec<[f32; 3]> {
+fn constant_rgbs(texture_decl: &str) -> Vec<([f32; 3], ColorSpace)> {
     let source = format!(
         r#"
 Camera "perspective"
@@ -31,9 +31,18 @@ Shape "trianglemesh" "point3 P" [0 0 0 1 0 0 0 1 0] "integer indices" [0 1 2]
         .iter()
         .flat_map(|program| program.instructions.iter())
         .filter_map(|instruction| match instruction {
-            TextureInstruction::ConstantRgb { value, .. } => Some(*value),
+            TextureInstruction::ConstantRgb {
+                value, color_space, ..
+            } => Some((*value, *color_space)),
             _ => None,
         })
+        .collect()
+}
+
+fn constant_rgb_values(texture_decl: &str) -> Vec<[f32; 3]> {
+    constant_rgbs(texture_decl)
+        .into_iter()
+        .map(|(value, _)| value)
         .collect()
 }
 
@@ -61,4 +70,24 @@ fn literal_texture_children_keep_rgb_values() {
     );
     assert_contains_rgb(&values, [0.9, 0.6, 0.3]);
     assert_contains_rgb(&values, [0.2, 0.3, 0.6]);
+}
+
+#[test]
+fn rgb_texture_values_stay_in_the_scene_color_space() {
+    for texture_decl in [
+        r#"Texture "t" "spectrum" "checkerboard" "rgb tex1" [0.9 0.6 0.3] "rgb tex2" [0.2 0.3 0.6]"#,
+        r#"Texture "t" "spectrum" "constant" "rgb value" [0.9 0.6 0.3]"#,
+    ] {
+        let constants = constant_rgbs(&format!("ColorSpace \"rec2020\"\n{texture_decl}"));
+        assert!(
+            constants
+                .iter()
+                .any(|(value, color_space)| *color_space == ColorSpace::Rec2020
+                    && value
+                        .iter()
+                        .zip([0.9, 0.6, 0.3])
+                        .all(|(a, b)| (a - b).abs() < 1e-6)),
+            "{constants:?}"
+        );
+    }
 }
