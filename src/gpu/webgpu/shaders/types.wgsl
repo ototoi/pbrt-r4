@@ -418,6 +418,7 @@ struct TextureRootRecord {
     instruction_count: u32,
     result: u32,
     spectrum_type: u32,
+    spectral: u32,
 };
 
 struct DenseSpectrum {

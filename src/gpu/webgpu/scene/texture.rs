@@ -5,7 +5,7 @@ use crate::gpu::flat;
 use crate::gpu::flat::texture::{
     ColorSpace, ImageFilterMode, ImageValueType, ImageView, ImageWrapMode, Mipmap,
     ProceduralOperation, TextureInstruction, TextureLibrary, TextureMapping, TextureRoot,
-    TextureValueType,
+    TextureValueType, TypedTextureProgram,
 };
 use crate::util::error::PbrtError;
 use crate::util::spectrum::SpectrumType;
@@ -245,6 +245,7 @@ pub(super) fn lower_texture_library(
                     .map_err(|_| PbrtError::error("Texture program length exceeds u32."))?,
                     result: library.programs[*program as usize].result,
                     spectrum_type: 0,
+                    spectral: 0,
                 }),
                 TextureRoot::Spectrum {
                     program,
@@ -263,10 +264,25 @@ pub(super) fn lower_texture_library(
                         SpectrumType::Unbounded => 1,
                         SpectrumType::Illuminant => 2,
                     },
+                    spectral: u32::from(blends_values(&library.programs[*program as usize])),
                 }),
             })
             .collect::<Result<Vec<_>, PbrtError>>()?;
     Ok((nodes, children, roots))
+}
+
+fn blends_values(program: &TypedTextureProgram) -> bool {
+    program.instructions.iter().any(|instruction| {
+        matches!(
+            instruction,
+            TextureInstruction::Scale { .. }
+                | TextureInstruction::Mix { .. }
+                | TextureInstruction::Procedural {
+                    operation: ProceduralOperation::Bilerp | ProceduralOperation::DirectionMix,
+                    ..
+                }
+        )
+    })
 }
 
 /// Lower a backend-independent texture library into the records consumed by
