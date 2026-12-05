@@ -4,15 +4,15 @@ use super::{
     build_light_bounds, build_light_bvh, identity_transform, inverse_linear_transform,
     multiply_transform, transform_swaps_handedness, AreaTriangleInput, AttributeKind, AttributeRef,
     AttributeResources, Camera, CameraKind, CameraMotion, DenseSpectrumBuilder, Film, Geometry,
-    GeometryResources, ImageInfiniteSamplingRecord, InfiniteLightResources, Instance, Light,
-    LightBoundInput, LightGeometryKind, LightKind, LightResources, LightSamplingModel,
-    MaterialKind, MaterialResources, Medium, Output, PrimitiveDistributionMap, Scene,
-    TabulatedBSSRDFTable, Transform, TriangleDistributionEntry, UnsupportedTexturePolicy, Vertex,
-    Viewport, BSSRDF, INVALID_INDEX,
+    GeometryResources, ImageInfiniteSamplingRecord, InfiniteLightResources, Instance,
+    InstanceMotion, Light, LightBoundInput, LightGeometryKind, LightKind, LightResources,
+    LightSamplingModel, MaterialKind, MaterialResources, Medium, Output, PrimitiveDistributionMap,
+    Scene, TabulatedBSSRDFTable, Transform, TriangleDistributionEntry, UnsupportedTexturePolicy,
+    Vertex, Viewport, BSSRDF, INVALID_INDEX,
 };
 use crate::gpu::node::{
     Component, Integrator as NodeIntegrator, Material as NodeMaterial, Medium as NodeMedium,
-    NodeRef, Sampler as NodeSampler, Shape,
+    Motion as NodeMotion, NodeRef, Sampler as NodeSampler, Shape,
 };
 use crate::util::error::PbrtError;
 use crate::util::spectrum::Spectrum;
@@ -77,11 +77,18 @@ pub fn flatten_node_with_material_override(
     flatten_node_ref(
         &root,
         &identity_transform(),
+        None,
         &identity_transform(),
         &mut builder,
         &mut stack,
         material_kind,
     )?;
+    if builder.nested_motion_count > 0 {
+        log::warn!(
+            "WebGPU does not support nested animated transforms; using the start transform for {} of them.",
+            builder.nested_motion_count
+        );
+    }
     let output = builder
         .output
         .ok_or_else(|| PbrtError::error("No output was found while flattening GPU Node IR."))?;
@@ -341,6 +348,7 @@ struct FlatBuilder {
     lights: LightBuilder,
     instance_in_object: Vec<bool>,
     object_instance_depth: usize,
+    nested_motion_count: usize,
 }
 
 impl FlatBuilder {

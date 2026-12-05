@@ -749,6 +749,84 @@ Shape "sphere"
     let root = root.read().unwrap();
     let shape = root.children.last().unwrap().read().unwrap();
     assert_eq!(shape.transform.matrix[3], 0.0);
+    let motion = shape.motion.as_ref().unwrap();
+    assert_eq!(motion.end_transform.matrix[3], 1.0);
+    assert_eq!(motion.transform_times, [0.0, 1.0]);
+}
+
+fn flat_scene_from(scene: &str) -> pbrt_r4::gpu::flat::Scene {
+    let mut builder = SceneBuilder::new();
+    parse_string(scene, &mut builder).expect("scene should parse");
+    let root = builder.build_gpu_ir_node().unwrap();
+    {
+        let mut node = root.write().unwrap();
+        tessellate_shapes(&mut node).unwrap();
+        prepare_triangle_meshes(&mut node).unwrap();
+    }
+    pbrt_r4::gpu::flat::flatten_node(root).unwrap()
+}
+
+#[test]
+fn flatten_carries_animated_shape_world_motion() {
+    let scene = flat_scene_from(
+        r#"
+AttributeBegin
+Translate 0 2 0
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+Shape "sphere"
+AttributeEnd
+Shape "sphere"
+"#,
+    );
+    // SceneBuilder emits static shapes before animated ones.
+    let animated = &scene.instances[1];
+    let motion = animated.motion.as_ref().unwrap();
+    assert_eq!(animated.transform[3], 0.0);
+    assert_eq!(animated.transform[7], 2.0);
+    assert_eq!(motion.transform_end[3], 1.0);
+    assert_eq!(motion.transform_end[7], 2.0);
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_carries_animated_object_instance_motion() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+Translate 0 0 3
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    let motion = scene.instances[0].motion.as_ref().unwrap();
+    assert_eq!(scene.instances[0].transform[3], 0.0);
+    assert_eq!(motion.transform_end[3], 1.0);
+    assert_eq!(motion.transform_end[11], 3.0);
+}
+
+#[test]
+fn flatten_keeps_start_transform_for_nested_motion() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_none());
 }
 
 #[test]

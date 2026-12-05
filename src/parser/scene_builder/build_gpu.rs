@@ -1,14 +1,14 @@
-use super::scene_entity::{InstanceSceneEntity, ShapeSceneEntity};
+use super::scene_entity::{InstanceSceneEntity, RenderFromObject, ShapeSceneEntity};
 
 use crate::gpu::flat::flatten_node;
 use crate::gpu::node::{
     loop_subdiv_mesh_from_params, prepare_triangle_meshes, tessellate_shapes,
     triangle_mesh_from_params, Accelerator, AcceleratorComponent, AlphaMask, AlphaMaskComponent,
     AreaLight as NodeAreaLight, AreaLightComponent, BilinearMeshShape, Camera, CameraComponent,
-    CameraMotion, Component, ConeShape, CurvesShape, CylinderShape, DiskShape, Film, FilmComponent,
-    Filter, FilterComponent, HeightFieldShape, HyperboloidShape, Instance, InstanceComponent,
-    Integrator, IntegratorComponent, Light, LightComponent, Material, MaterialComponent, Medium,
-    MediumComponent, MediumInterface, Node, NodeRef, NurbsShape, Output, OutputComponent,
+    Component, ConeShape, CurvesShape, CylinderShape, DiskShape, Film, FilmComponent, Filter,
+    FilterComponent, HeightFieldShape, HyperboloidShape, Instance, InstanceComponent, Integrator,
+    IntegratorComponent, Light, LightComponent, Material, MaterialComponent, Medium,
+    MediumComponent, MediumInterface, Motion, Node, NodeRef, NurbsShape, Output, OutputComponent,
     ParaboloidShape, Sampler, SamplerComponent, Scene, SceneComponent, Shape, ShapeComponent,
     SphereShape, Texture, TextureComponent, TextureKind as NodeTextureKind, TextureMapping,
     TextureNode, Transform, UvMapping,
@@ -342,7 +342,7 @@ impl SceneBuilder {
         // transform, matching the transform used to generate world-space rays.
         let camera_to_world = self.camera_to_world.to_transform().inverse();
         node.transform = node_transform(&camera_to_world);
-        let motion = self.camera_to_world.is_animated().then(|| CameraMotion {
+        let motion = self.camera_to_world.is_animated().then(|| Motion {
             end_transform: node_transform(&self.camera_to_world[1].inverse()),
             transform_times: [
                 self.transform_start_time as f32,
@@ -562,6 +562,7 @@ impl SceneBuilder {
         };
         let mut node = Node::new(&shape.base.name);
         node.transform = node_transform(&shape.render_from_object.primary());
+        node.motion = node_motion(&shape.render_from_object);
         node.add_component(Component::Shape(ShapeComponent {
             shape: shape_value,
             reverse_orientation: shape.reverse_orientation,
@@ -697,6 +698,7 @@ impl SceneBuilder {
             instance: Instance {
                 target: Arc::clone(target),
                 transform: node_transform(&instance.render_from_instance.primary()),
+                motion: node_motion(&instance.render_from_instance),
             },
         }));
         Ok(Arc::new(RwLock::new(node)))
@@ -735,6 +737,21 @@ fn specialize_gpu_material_kind(
         Ok("conductor_reflectance".to_string())
     } else {
         Ok("conductor_eta_k".to_string())
+    }
+}
+
+fn node_motion(transform: &RenderFromObject) -> Option<Motion> {
+    match transform {
+        RenderFromObject::Static(_) => None,
+        RenderFromObject::Animated {
+            to,
+            start_time,
+            end_time,
+            ..
+        } => Some(Motion {
+            end_transform: node_transform(to),
+            transform_times: [*start_time as f32, *end_time as f32],
+        }),
     }
 }
 
