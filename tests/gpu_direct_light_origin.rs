@@ -78,7 +78,7 @@ fn direct_sampling_drops_material_dependencies_without_growing_producers() {
                 (ComputeStageId::SampleImageInfiniteLight, 20, 0),
                 (ComputeStageId::SampleOtherLight, 15, 0),
                 (ComputeStageId::ClassifySurfaceScatter, 18, 3),
-                (ComputeStageId::PrepareSubsurfaceExit, 12, 1),
+                (ComputeStageId::PrepareSubsurfaceExit, 14, 1),
                 (ComputeStageId::ScatterMedium, 12, 3),
             ] {
                 let stage = report

@@ -273,7 +273,13 @@ pub fn flatten_node_ref(
         local_motion.as_ref(),
         builder,
     );
-    let shape_transform = multiply_transform(shape_parent_transform, &local_transform);
+    // v4 builds an animated shape with an identity transform and moves it with
+    // a TransformedPrimitive, so its orientation rule ignores the animation.
+    let shape_transform = if local_motion.is_some() {
+        identity_transform()
+    } else {
+        multiply_transform(shape_parent_transform, &local_transform)
+    };
     for medium in &media {
         register_medium(medium, &world_transform, builder)?;
     }
@@ -529,11 +535,14 @@ fn combine_motion(
     match (parent_motion, local_motion) {
         (None, None) => None,
         (Some(parent), None) => Some(InstanceMotion {
-            transform_end: multiply_transform(&parent.transform_end, local_transform),
-            transform_times: parent.transform_times,
+            suffix: multiply_transform(&parent.suffix, local_transform),
+            ..parent.clone()
         }),
         (None, Some(local)) => Some(InstanceMotion {
-            transform_end: multiply_transform(parent_transform, &local.end_transform.matrix),
+            prefix: *parent_transform,
+            start: *local_transform,
+            end: local.end_transform.matrix,
+            suffix: identity_transform(),
             transform_times: local.transform_times,
         }),
         (Some(_), Some(_)) => {

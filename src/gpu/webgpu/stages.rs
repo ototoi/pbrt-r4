@@ -20,6 +20,7 @@ pub enum ResourceId {
     Index,
     Geometry,
     Instance,
+    InstanceMotion,
     QueueCounters,
     CurrentRay,
     NextRay,
@@ -217,7 +218,11 @@ pub fn canonical_wavefront_bindings() -> Vec<BindingSpec> {
         BindingClass::AccelerationStructure,
         Access::Read,
     );
-    for (binding, resource) in [(5, ResourceId::Geometry), (6, ResourceId::Instance)] {
+    for (binding, resource) in [
+        (5, ResourceId::Geometry),
+        (6, ResourceId::Instance),
+        (82, ResourceId::InstanceMotion),
+    ] {
         push(binding, resource, BindingClass::Storage, Access::Read);
     }
     push(

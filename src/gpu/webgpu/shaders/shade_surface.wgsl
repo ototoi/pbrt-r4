@@ -82,7 +82,9 @@ fn shade_surface(@builtin(global_invocation_id) global_id: vec3<u32>) {
         return;
     }
 
-    let instance = instances[surface.instance_custom_data];
+    let instance = load_instance(
+        surface.instance_custom_data, pixel_sample_states[pixel_index].time,
+    );
     let geometry = geometries[instance.geometry];
     let first_index = geometry.index_offset + surface.primitive_index * 3u;
     let i0 = geometry.vertex_offset + indices[geometry.page].values[first_index];

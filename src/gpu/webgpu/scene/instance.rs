@@ -1,9 +1,10 @@
 use crate::gpu::flat;
+use crate::util::base::Vector3f;
 use crate::util::error::PbrtError;
 
 use super::super::abi::{
-    instance_orientation_flags, inverse_transpose_linear, row_major_to_columns, Instance,
-    ALPHA_MASK_CONSTANT, ALPHA_MASK_OPAQUE, ALPHA_MASK_TEXTURE,
+    instance_orientation_flags, inverse_transpose_linear, row_major_to_columns, validate_affine,
+    Instance, InstanceMotionRecord, ALPHA_MASK_CONSTANT, ALPHA_MASK_OPAQUE, ALPHA_MASK_TEXTURE,
     INSTANCE_ORIENTATION_FLAG_SHAPE_TRANSFORM_SWAPS_HANDEDNESS, INVALID_INDEX,
 };
 use super::light::validate_instance_area_lights;
@@ -11,8 +12,10 @@ use super::light::validate_instance_area_lights;
 pub fn convert_instances(
     flat: &flat::Scene,
     geometry_count: usize,
-) -> Result<Vec<Instance>, PbrtError> {
-    flat.instances
+) -> Result<(Vec<Instance>, Vec<InstanceMotionRecord>), PbrtError> {
+    let mut motions = Vec::new();
+    let instances = flat
+        .instances
         .iter()
         .enumerate()
         .map(|(index, instance)| {
@@ -56,6 +59,13 @@ pub fn convert_instances(
             };
             validate_instance_area_lights(index, instance, flat)?;
             let label = format!("Flat instance {index}");
+            let motion = match &instance.motion {
+                Some(motion) => {
+                    motions.push(instance_motion_record(flat, index, instance, motion)?);
+                    (motions.len() - 1) as u32
+                }
+                None => INVALID_INDEX,
+            };
             Ok(Instance {
                 geometry: instance.geometry,
                 material_root: instance.material_root,
@@ -72,9 +82,59 @@ pub fn convert_instances(
                 medium_outside: instance.outside_medium,
                 alpha_kind,
                 alpha_value,
+                motion,
+                motion_padding: [0; 3],
                 world_from_object: row_major_to_columns(instance.transform),
                 normal_from_object: inverse_transpose_linear(instance.transform, &label)?,
             })
         })
-        .collect::<Result<Vec<_>, _>>()
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((instances, motions))
+}
+
+fn instance_motion_record(
+    flat: &flat::Scene,
+    index: usize,
+    instance: &flat::Instance,
+    motion: &flat::InstanceMotion,
+) -> Result<InstanceMotionRecord, PbrtError> {
+    validate_affine(motion.end, &format!("Flat instance {index} end"))?;
+    let animated = motion.animated_transform().ok_or_else(|| {
+        PbrtError::error(&format!(
+            "Flat instance {index} motion decomposition failed."
+        ))
+    })?;
+    let range = &flat.geometry.geometries[instance.geometry as usize];
+    let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
+    for vertex in &flat.geometry.vertices
+        [range.first_vertex as usize..(range.first_vertex + range.vertex_count) as usize]
+    {
+        for axis in 0..3 {
+            bounds[0][axis] = bounds[0][axis].min(vertex.position[axis]);
+            bounds[1][axis] = bounds[1][axis].max(vertex.position[axis]);
+        }
+    }
+    let [bounds_min, bounds_max] = motion.bounds(bounds);
+    let vector = |v: Vector3f| [v.x as f32, v.y as f32, v.z as f32, 0.0];
+    Ok(InstanceMotionRecord {
+        translation: animated.t.map(vector),
+        rotation: animated
+            .r
+            .map(|q| [q.x as f32, q.y as f32, q.z as f32, q.w as f32]),
+        scale: animated.s.map(vector),
+        prefix: row_major_to_columns(motion.prefix),
+        suffix: row_major_to_columns(motion.suffix),
+        bounds_min: [bounds_min[0], bounds_min[1], bounds_min[2], 0.0],
+        bounds_max: [bounds_max[0], bounds_max[1], bounds_max[2], 0.0],
+        times: [
+            motion.transform_times[0],
+            motion.transform_times[1],
+            0.0,
+            0.0,
+        ],
+        instance: index as u32,
+        valid: 1,
+        actually_animated: u32::from(animated.actually_animated),
+        padding: 0,
+    })
 }

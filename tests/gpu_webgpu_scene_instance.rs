@@ -94,7 +94,7 @@ fn preserves_instance_order_matrices_indices_and_orientation_bits() {
             }
         }
     }
-    let records = convert_instances(&scene, 2).unwrap();
+    let records = convert_instances(&scene, 2).unwrap().0;
     assert_eq!(records.len(), 8);
     for (index, record) in records.iter().enumerate() {
         assert_eq!(record.orientation_flags, [0, 4, 2, 6, 1, 5, 3, 7][index]);
@@ -125,7 +125,7 @@ fn preserves_instance_order_matrices_indices_and_orientation_bits() {
         );
     }
     scene.instances = vec![instance()];
-    let record = &convert_instances(&scene, 2).unwrap()[0];
+    let record = &convert_instances(&scene, 2).unwrap().0[0];
     assert_eq!(record.material_root, INVALID_INDEX);
     assert_eq!(record.medium_inside, INVALID_INDEX);
     assert_eq!(record.medium_outside, INVALID_INDEX);
@@ -172,6 +172,7 @@ fn validates_references_before_transform_in_existing_order() {
 fn accepts_empty_instances() {
     assert!(convert_instances(&empty_flat_scene(), 0)
         .unwrap()
+        .0
         .is_empty());
 }
 
@@ -209,7 +210,7 @@ fn preserves_and_validates_area_light_links_at_the_instance_index() {
         cdf: 1.0,
         area: 2.0,
     }];
-    let records = convert_instances(&scene, 1).unwrap();
+    let records = convert_instances(&scene, 1).unwrap().0;
     assert_eq!(records[0].area_light, INVALID_INDEX);
     assert_eq!(records[1].area_light, 1);
 
@@ -219,4 +220,49 @@ fn preserves_and_validates_area_light_links_at_the_instance_index() {
         error.contains("Flat instance 1 area-light range does not match its triangles"),
         "{error}"
     );
+}
+
+#[test]
+fn converts_instance_motion_into_records_with_motion_bounds() {
+    let mut scene = empty_flat_scene();
+    scene.geometry.geometries = vec![flat::Geometry {
+        vertex_count: 2,
+        ..Default::default()
+    }];
+    scene.geometry.vertices = [[-1.0, -1.0, -1.0], [1.0, 1.0, 1.0]]
+        .into_iter()
+        .map(|position| flat::Vertex {
+            position,
+            ..Default::default()
+        })
+        .collect();
+    let translate = |x: f32| {
+        [
+            1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ]
+    };
+    let mut animated = instance();
+    animated.transform = translate(0.0);
+    animated.motion = Some(flat::InstanceMotion {
+        prefix: translate(0.0),
+        start: translate(0.0),
+        end: translate(4.0),
+        suffix: translate(0.0),
+        transform_times: [0.0, 1.0],
+    });
+    scene.instances = vec![instance(), animated];
+
+    let (records, motions) = convert_instances(&scene, 1).unwrap();
+
+    assert_eq!(records[0].motion, INVALID_INDEX);
+    assert_eq!(records[1].motion, 0);
+    assert_eq!(motions.len(), 1);
+    let motion = &motions[0];
+    assert_eq!(
+        (motion.instance, motion.valid, motion.actually_animated),
+        (1, 1, 1)
+    );
+    assert_eq!(motion.translation[1][0], 4.0);
+    assert_eq!(motion.bounds_min[0], -1.0);
+    assert_eq!(motion.bounds_max[0], 5.0);
 }

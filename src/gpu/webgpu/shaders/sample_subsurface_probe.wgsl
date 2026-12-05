@@ -6,6 +6,49 @@ fn bssrdf_segment_seed(segment: BSSRDFSegment) -> u32 {
     }
     return h;
 }
+fn trace_probe_closest(origin: vec3<f32>, direction: vec3<f32>, t_max: f32, time: f32) -> TraceHit {
+    var result = TraceHit(t_max, 0u, 0u, 0u, vec2<f32>(0.0));
+    var query: ray_query;
+    rayQueryInitialize(&query, tlas, RayDesc(0u, TLAS_MASK_STATIC, 0.0, t_max, origin, direction));
+    while (rayQueryProceed(&query)) {}
+    let static_hit = rayQueryGetCommittedIntersection(&query);
+    if (static_hit.kind != RAY_QUERY_INTERSECTION_NONE) {
+        result = TraceHit(
+            static_hit.t, static_hit.instance_custom_data, static_hit.primitive_index, 1u,
+            static_hit.barycentrics,
+        );
+    }
+    for (var index = 0u; index < arrayLength(&instance_motions); index += 1u) {
+        let motion = instance_motions[index];
+        if (motion.valid == 0u || !ray_overlaps_bounds(
+            origin, direction, result.t, motion.bounds_min.xyz, motion.bounds_max.xyz,
+        )) {
+            continue;
+        }
+        let object_from_world = animated_object_from_world(motion, time);
+        rayQueryInitialize(&query, tlas, RayDesc(
+            RAY_FLAG_FORCE_NO_OPAQUE, TLAS_MASK_ANIMATED, 0.0, result.t,
+            (object_from_world * vec4<f32>(origin, 1.0)).xyz,
+            (object_from_world * vec4<f32>(direction, 0.0)).xyz,
+        ));
+        while (rayQueryProceed(&query)) {
+            let candidate = rayQueryGetCandidateIntersection(&query);
+            if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE
+                && candidate.instance_custom_data == motion.instance) {
+                rayQueryConfirmIntersection(&query);
+            }
+        }
+        let animated_hit = rayQueryGetCommittedIntersection(&query);
+        if (animated_hit.kind != RAY_QUERY_INTERSECTION_NONE) {
+            result = TraceHit(
+                animated_hit.t, animated_hit.instance_custom_data, animated_hit.primitive_index,
+                1u, animated_hit.barycentrics,
+            );
+        }
+    }
+    return result;
+}
+
 @compute @workgroup_size(64)
 fn sample_subsurface_probe(@builtin(global_invocation_id) id: vec3<u32>) {
     let index = id.y * INDIRECT_ROW_ITEMS + id.x;
@@ -23,21 +66,17 @@ fn sample_subsurface_probe(@builtin(global_invocation_id) id: vec3<u32>) {
     result.end = vec4<f32>(segment.end, 1.0);
     var origin = segment.start;
     var seed = bssrdf_segment_seed(segment);
-    // Naga emits a default-value assignment for loop-local variables, but
-    // Metal ray queries are not assignable. Reinitialize this query below.
-    var query: ray_query;
+    let time = work.normal.w;
     loop {
         let direction = segment.end - origin;
         if (all(direction == vec3<f32>(0.0))) { break; }
         // SpawnRayTo uses a segment parameterization and excludes the endpoint.
-        rayQueryInitialize(&query, tlas, RayDesc(0u, 0xffu, 0.0, 1.0 - 0.0001, origin, direction));
-        while (rayQueryProceed(&query)) {}
-        let hit = rayQueryGetCommittedIntersection(&query);
-        if (hit.kind == RAY_QUERY_INTERSECTION_NONE) { break; }
+        let hit = trace_probe_closest(origin, direction, 1.0 - 0.0001, time);
+        if (hit.hit == 0u) { break; }
         let bary = vec3<f32>(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
-        let surface = reconstruct_triangle_surface(hit.instance_custom_data, hit.primitive_index, bary);
+        let surface = reconstruct_triangle_surface(hit.instance, hit.primitive, bary, time);
         if (surface.valid == 0u) { break; }
-        if (instances[hit.instance_custom_data].material_root == work.material_root) {
+        if (instances[hit.instance].material_root == work.material_root) {
             result.candidate_count += 1u;
             seed = hash_u32(seed + 0x9e3779b9u);
             let u = f32(seed & 0x00ffffffu) / 16777216.0;
@@ -46,8 +85,8 @@ fn sample_subsurface_probe(@builtin(global_invocation_id) id: vec3<u32>) {
                 result.position_error = vec4<f32>(surface.position_error, 0.0);
                 result.normal = vec4<f32>(surface.geometric_normal, 0.0);
                 result.barycentric = vec4<f32>(bary, 0.0);
-                result.instance_index = hit.instance_custom_data;
-                result.primitive_index = hit.primitive_index;
+                result.instance_index = hit.instance;
+                result.primitive_index = hit.primitive;
                 result.valid = 1u;
             }
         }

@@ -68,6 +68,7 @@ pub struct Scene {
     pub geometry_page_count: u32,
     pub geometry_buffer: wgpu::Buffer,
     pub instance_buffer: wgpu::Buffer,
+    pub instance_motion_buffer: wgpu::Buffer,
     pub medium_buffer: wgpu::Buffer,
     pub volume_medium_buffer: wgpu::Buffer,
     pub volume_data_buffer: wgpu::Buffer,
@@ -198,7 +199,7 @@ impl Scene {
                 "Flat camera references an invalid medium.",
             ));
         }
-        let instances = convert_instances(&flat, geometries.len())?;
+        let (instances, instance_motions) = convert_instances(&flat, geometries.len())?;
         let converted_media = convert_media(&flat.media, flat.attributes.spectra.len())?;
         validate_storage_array_size::<super::abi::VolumeMediumRecord>(
             &limits,
@@ -313,6 +314,11 @@ impl Scene {
         let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("pbrt-r4 instance SBO"),
             contents: buffer_contents(&instances),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        let instance_motion_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("pbrt-r4 instance motion SBO"),
+            contents: buffer_contents(&instance_motions),
             usage: wgpu::BufferUsages::STORAGE,
         });
         let medium_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -677,6 +683,7 @@ impl Scene {
                 .map_err(|_| PbrtError::error("WebGPU geometry page count exceeds u32."))?,
             geometry_buffer,
             instance_buffer,
+            instance_motion_buffer,
             medium_buffer,
             volume_medium_buffer,
             volume_data_buffer,
@@ -732,6 +739,7 @@ impl Scene {
             ResourceId::Vertex | ResourceId::Index => None,
             ResourceId::Geometry => Some(self.geometry_buffer.as_entire_binding()),
             ResourceId::Instance => Some(self.instance_buffer.as_entire_binding()),
+            ResourceId::InstanceMotion => Some(self.instance_motion_buffer.as_entire_binding()),
             ResourceId::Medium => Some(self.medium_buffer.as_entire_binding()),
             ResourceId::VolumeMedium => Some(self.volume_medium_buffer.as_entire_binding()),
             ResourceId::VolumeData => Some(self.volume_data_buffer.as_entire_binding()),

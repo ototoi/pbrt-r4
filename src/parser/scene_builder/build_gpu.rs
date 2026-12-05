@@ -213,23 +213,9 @@ impl SceneBuilder {
         return Ok(Arc::new(RwLock::new(root_node)));
     }
 
-    /// Non-camera animated transforms render with their start transform until
-    /// the GPU traces animated instances.
+    /// Animated lights and media render with their start transform, as in
+    /// v4.
     fn warn_gpu_animated_transforms(&self) {
-        let shapes =
-            self.shapes
-                .iter()
-                .chain(&self.animated_shapes)
-                .chain(self.instance_definitions.values().flat_map(|definition| {
-                    definition.shapes.iter().chain(&definition.animated_shapes)
-                }))
-                .filter(|shape| shape.render_from_object.is_animated())
-                .count();
-        let instances = self
-            .instance_uses
-            .iter()
-            .filter(|instance| instance.render_from_instance.is_animated())
-            .count();
         let lights = self
             .lights
             .iter()
@@ -240,15 +226,10 @@ impl SceneBuilder {
             .values()
             .filter(|medium| medium.render_from_medium.is_animated())
             .count();
-        for (count, kind) in [
-            (shapes, "shapes"),
-            (instances, "object instances"),
-            (lights, "lights"),
-            (media, "media"),
-        ] {
+        for (count, kind) in [(lights, "lights"), (media, "media")] {
             if count > 0 {
                 log::warn!(
-                    "WebGPU does not support animated {kind} yet; using the start transform for {count} of them."
+                    "WebGPU does not support animated {kind}; using the start transform for {count} of them."
                 );
             }
         }

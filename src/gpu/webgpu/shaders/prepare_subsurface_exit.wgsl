@@ -12,7 +12,7 @@ fn prepare_subsurface_exit(@builtin(global_invocation_id) id: vec3<u32>) {
     ray.beta *= sp / (result.reservoir_probability * pdf.x);
     ray.r_u *= pdf / pdf.x;
     let frame = reconstruct_triangle_shading_frame(result.instance_index, result.primitive_index,
-        result.barycentric.xyz, result.normal.xyz);
+        result.barycentric.xyz, result.normal.xyz, pixel_sample_states[work.pixel_index].time);
     ray.direction = vec4<f32>(-frame[2], 0.0);
     store_current_ray(work.ray_index, ray);
     var surface = surfaces[work.pixel_index];

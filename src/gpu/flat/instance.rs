@@ -1,4 +1,7 @@
 use super::Transform;
+use crate::util::base::{Float, Point3f};
+use crate::util::geometry::Bounds3f;
+use crate::util::transform::{AnimatedTransform, Matrix4x4, Transform as CpuTransform};
 
 /// Shape-hit coverage, separate from the surface BSDF, as in pbrt-v4 primitives.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -28,10 +31,48 @@ pub struct Instance {
     pub motion: Option<InstanceMotion>,
 }
 
-/// The world transform at the second transform time; `Instance.transform`
-/// holds the first.
+/// World transform at time t: `prefix * interpolate(start, end, t) * suffix`.
+/// Static transforms stay outside the interpolation, as in v4's
+/// `TransformedPrimitive`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InstanceMotion {
-    pub transform_end: Transform,
+    pub prefix: Transform,
+    pub start: Transform,
+    pub end: Transform,
+    pub suffix: Transform,
     pub transform_times: [f32; 2],
+}
+
+fn to_cpu_transform(m: &Transform) -> CpuTransform {
+    CpuTransform::from(Matrix4x4::from(m.map(|value| value as Float)))
+}
+
+impl InstanceMotion {
+    pub fn animated_transform(&self) -> Option<AnimatedTransform> {
+        AnimatedTransform::new(
+            &to_cpu_transform(&self.start),
+            self.transform_times[0] as Float,
+            &to_cpu_transform(&self.end),
+            self.transform_times[1] as Float,
+        )
+    }
+
+    /// World bounds of object-space `bounds` over the whole transform interval.
+    pub fn bounds(&self, bounds: [[f32; 3]; 2]) -> [[f32; 3]; 2] {
+        let point = |p: [f32; 3]| Point3f::new(p[0] as Float, p[1] as Float, p[2] as Float);
+        let object = to_cpu_transform(&self.suffix)
+            .transform_bounds(&Bounds3f::new(&point(bounds[0]), &point(bounds[1])));
+        let moving = match self.animated_transform() {
+            Some(animated) => animated.motion_bounds(&object),
+            None => Bounds3f::union(
+                &to_cpu_transform(&self.start).transform_bounds(&object),
+                &to_cpu_transform(&self.end).transform_bounds(&object),
+            ),
+        };
+        let world = to_cpu_transform(&self.prefix).transform_bounds(&moving);
+        [
+            [world.min.x as f32, world.min.y as f32, world.min.z as f32],
+            [world.max.x as f32, world.max.y as f32, world.max.z as f32],
+        ]
+    }
 }
