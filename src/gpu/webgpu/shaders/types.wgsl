@@ -593,7 +593,7 @@ struct PixelSampleState {
     direct: vec4<f32>,
     indirect: vec4<f32>,
     filter_weight: f32,
-    _filter_padding0: f32,
+    time: f32,
     _filter_padding1: f32,
     _filter_padding2: f32,
 };

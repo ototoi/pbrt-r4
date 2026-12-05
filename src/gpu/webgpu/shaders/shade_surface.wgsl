@@ -14,13 +14,14 @@ fn rotate_from_to(from_direction: vec3<f32>, to_direction: vec3<f32>, value: vec
         + 4.0 * dot(u, v) * v * dot(u, value) / (uu * vv);
 }
 
-fn camera_approximate_dp_dxy(position: vec3<f32>, normal: vec3<f32>) -> mat2x3<f32> {
+fn camera_approximate_dp_dxy(position: vec3<f32>, normal: vec3<f32>, time: f32) -> mat2x3<f32> {
     if (camera.disable_texture_filtering != 0u) {
         return mat2x3<f32>(vec3<f32>(0.0), vec3<f32>(0.0));
     }
-    // shortcut: uses the start camera transform, not the ray time as v4 does; switch when rays carry time (step 2).
-    let camera_position = (camera.world_to_camera * vec4<f32>(position, 1.0)).xyz;
-    let camera_normal = normalize((transpose(camera.camera_to_world) * vec4<f32>(normal, 0.0)).xyz);
+    let camera_to_world = camera_to_world_at(time);
+    let world_to_camera = camera_world_to_camera_at(time, camera_to_world);
+    let camera_position = (world_to_camera * vec4<f32>(position, 1.0)).xyz;
+    let camera_normal = normalize((transpose(camera_to_world) * vec4<f32>(normal, 0.0)).xyz);
     let camera_axis = normalize(camera_position);
     let down_normal = rotate_from_to(camera_axis, vec3<f32>(0.0, 0.0, 1.0), camera_normal);
     let down_position = rotate_from_to(camera_axis, vec3<f32>(0.0, 0.0, 1.0), camera_position);
@@ -37,8 +38,8 @@ fn camera_approximate_dp_dxy(position: vec3<f32>, normal: vec3<f32>) -> mat2x3<f
     }
     let dx_camera = scale * rotate_from_to(vec3<f32>(0.0, 0.0, 1.0), camera_axis, px - down_position);
     let dy_camera = scale * rotate_from_to(vec3<f32>(0.0, 0.0, 1.0), camera_axis, py - down_position);
-    let dx_world = (camera.camera_to_world * vec4<f32>(dx_camera, 0.0)).xyz;
-    let dy_world = (camera.camera_to_world * vec4<f32>(dy_camera, 0.0)).xyz;
+    let dx_world = (camera_to_world * vec4<f32>(dx_camera, 0.0)).xyz;
+    let dy_world = (camera_to_world * vec4<f32>(dy_camera, 0.0)).xyz;
     return mat2x3<f32>(dx_world, dy_world);
 }
 
@@ -158,7 +159,9 @@ fn shade_surface(@builtin(global_invocation_id) global_id: vec3<u32>) {
         dndu = -dndu;
         dndv = -dndv;
     }
-    let dp_dxy = camera_approximate_dp_dxy(position, geometric_normal);
+    let dp_dxy = camera_approximate_dp_dxy(
+        position, geometric_normal, pixel_sample_states[pixel_index].time,
+    );
     let uv_differentials = surface_uv_differentials(dpdu, dpdv, dp_dxy[0], dp_dxy[1]);
     let object_tangent = vertices[geometry.page].values[i0].tangent.xyz * b0
         + vertices[geometry.page].values[i1].tangent.xyz * b1
