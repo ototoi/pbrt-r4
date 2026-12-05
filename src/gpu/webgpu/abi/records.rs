@@ -55,8 +55,32 @@ pub struct Instance {
     pub alpha_kind: u32,
     /// Constant f32 bits or float-texture root index, selected by alpha_kind.
     pub alpha_value: u32,
+    /// Index into the instance motion records; `INVALID_INDEX` when static.
+    pub motion: u32,
+    pub motion_padding: [u32; 3],
     pub world_from_object: [[f32; 4]; 4],
     pub normal_from_object: [[f32; 4]; 4],
+}
+
+/// Decomposed world-from-object keys of an animated instance. The instance
+/// record's `world_from_object` holds the start key.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct InstanceMotionRecord {
+    pub translation: [[f32; 4]; 2],
+    pub rotation: [[f32; 4]; 2],
+    pub scale: [[f32; 4]; 2],
+    pub world_from_object_end: [[f32; 4]; 4],
+    /// World bounds over the transform interval.
+    pub bounds_min: [f32; 4],
+    pub bounds_max: [f32; 4],
+    /// [start time, end time, 0, 0]
+    pub times: [f32; 4],
+    pub instance: u32,
+    /// 0 marks the zeroed placeholder of an empty buffer.
+    pub valid: u32,
+    pub actually_animated: u32,
+    pub padding: u32,
 }
 
 #[repr(C)]

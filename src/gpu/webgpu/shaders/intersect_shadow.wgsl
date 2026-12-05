@@ -5,9 +5,7 @@ fn intersect_shadow(@builtin(global_invocation_id) global_id: vec3<u32>) {
         return;
     }
     var shadow = shadow_rays[ray_index];
-    // Naga emits a default-value assignment for loop-local variables, but
-    // Metal ray queries are not assignable. Reinitialize this query below.
-    var query: ray_query;
+    let time = pixel_sample_states[shadow.pixel_index].time;
     for (var crossing = 0u; ; crossing += 1u) {
         if (crossing > MAX_INTERFACE_CROSSINGS) {
             set_render_error();
@@ -21,20 +19,8 @@ fn intersect_shadow(@builtin(global_invocation_id) global_id: vec3<u32>) {
             shadow_rays[ray_index] = shadow;
             return;
         }
-        rayQueryInitialize(
-            &query,
-            tlas,
-            RayDesc(0u, 0xffu, 0.0, shadow_t, shadow_origin, shadow_direction),
-        );
-        while (rayQueryProceed(&query)) {
-            let candidate = rayQueryGetCandidateIntersection(&query);
-            if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE
-                && alpha_mask_candidate_accept(shadow_origin, shadow_direction, candidate)) {
-                rayQueryConfirmIntersection(&query);
-            }
-        }
-        let intersection = rayQueryGetCommittedIntersection(&query);
-        let hit = intersection.kind != RAY_QUERY_INTERSECTION_NONE;
+        let intersection = trace_closest(shadow_origin, shadow_direction, shadow_t, time);
+        let hit = intersection.hit != 0u;
         let segment_distance = select(
             shadow_t * length(shadow_direction),
             intersection.t * length(shadow_direction),
@@ -264,7 +250,7 @@ fn intersect_shadow(@builtin(global_invocation_id) global_id: vec3<u32>) {
         }
 
         if (hit) {
-            let instance = instances[intersection.instance_custom_data];
+            let instance = instances[intersection.instance];
             if (instance.material_root != 0xffffffffu) {
                 shadow.transmittance = vec4<f32>(0.0);
                 shadow_rays[ray_index] = shadow;
@@ -272,10 +258,11 @@ fn intersect_shadow(@builtin(global_invocation_id) global_id: vec3<u32>) {
             }
 
             let triangle = reconstruct_triangle_surface(
-                intersection.instance_custom_data,
-                intersection.primitive_index,
+                intersection.instance,
+                intersection.primitive,
                 vec3<f32>(1.0 - intersection.barycentrics.x - intersection.barycentrics.y,
                           intersection.barycentrics.x, intersection.barycentrics.y),
+                time,
             );
             if (triangle.valid == 0u) {
                 return;

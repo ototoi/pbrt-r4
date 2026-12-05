@@ -18,6 +18,8 @@ var<storage, read> indices: binding_array<IndexPage>;
 var<storage, read> geometries: array<Geometry>;
 @group(0) @binding(6)
 var<storage, read> instances: array<Instance>;
+@group(0) @binding(82)
+var<storage, read> instance_motions: array<InstanceMotionRecord>;
 @group(0) @binding(7)
 var<uniform> film_params: FilmUniform;
 @group(0) @binding(8)

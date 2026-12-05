@@ -156,6 +156,7 @@ pub fn probe_shader_source() -> String {
         include_str!("shaders/lib/float.wgsl"),
         include_str!("shaders/lib/hash_u32.wgsl"),
         include_str!("shaders/lib/vecmath.wgsl"),
+        include_str!("shaders/lib/animated_transform.wgsl"),
         include_str!("shaders/lib/interaction.wgsl"),
         include_str!("shaders/lib/bssrdf.wgsl"),
         include_str!("shaders/sample_subsurface_probe.wgsl"),
@@ -251,6 +252,7 @@ impl BSSRDFProbePipeline {
             work,
             results,
             error,
+            &scene.instance_motion_buffer,
         ];
         let mut entries = vec![wgpu::BindGroupEntry {
             binding: 0,

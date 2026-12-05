@@ -50,19 +50,71 @@ fn triangle_intersection_geometric_normal(
     return normal;
 }
 
+fn instance_world_from_object_at(instance: Instance, time: f32) -> mat4x4<f32> {
+    if (instance.motion >= arrayLength(&instance_motions)) {
+        return instance.world_from_object;
+    }
+    let motion = instance_motions[instance.motion];
+    if (motion.actually_animated == 0u || time <= motion.times.x) {
+        return instance.world_from_object;
+    }
+    if (motion.times.y <= time) {
+        return motion.world_from_object_end;
+    }
+    let dt = (time - motion.times.x) / (motion.times.y - motion.times.x);
+    return animated_transform_interpolate(motion.translation, motion.rotation, motion.scale, dt);
+}
+
+fn load_instance(instance_index: u32, time: f32) -> Instance {
+    var instance = instances[instance_index];
+    if (instance.motion < arrayLength(&instance_motions)) {
+        instance.world_from_object = instance_world_from_object_at(instance, time);
+        instance.normal_from_object = affine_normal_matrix(instance.world_from_object);
+    }
+    return instance;
+}
+
 fn reconstruct_triangle_surface(
     instance_index: u32,
+    primitive: u32,
+    barycentrics: vec3<f32>,
+    time: f32,
+) -> TriangleSurfaceData {
+    if (instance_index >= arrayLength(&instances)) {
+        set_render_error();
+        return TriangleSurfaceData(
+            vec3<f32>(0.0), vec3<f32>(0.0), vec2<f32>(0.0), vec3<f32>(0.0), 0u,
+        );
+    }
+    return reconstruct_instance_triangle_surface(
+        load_instance(instance_index, time), primitive, barycentrics,
+    );
+}
+
+fn reconstruct_static_triangle_surface(
+    instance_index: u32,
+    primitive: u32,
+    barycentrics: vec3<f32>,
+) -> TriangleSurfaceData {
+    if (instance_index >= arrayLength(&instances)) {
+        set_render_error();
+        return TriangleSurfaceData(
+            vec3<f32>(0.0), vec3<f32>(0.0), vec2<f32>(0.0), vec3<f32>(0.0), 0u,
+        );
+    }
+    return reconstruct_instance_triangle_surface(
+        instances[instance_index], primitive, barycentrics,
+    );
+}
+
+fn reconstruct_instance_triangle_surface(
+    instance: Instance,
     primitive: u32,
     barycentrics: vec3<f32>,
 ) -> TriangleSurfaceData {
     let invalid_surface = TriangleSurfaceData(
         vec3<f32>(0.0), vec3<f32>(0.0), vec2<f32>(0.0), vec3<f32>(0.0), 0u,
     );
-    if (instance_index >= arrayLength(&instances)) {
-        set_render_error();
-        return invalid_surface;
-    }
-    let instance = instances[instance_index];
     if (instance.geometry >= arrayLength(&geometries)) {
         set_render_error();
         return invalid_surface;
@@ -127,8 +179,8 @@ fn triangle_shading_normal(instance: Instance, geometry: Geometry, object_normal
     if (intersection_flips_vertex_normal(geometry.intersection_normal_kind, instance.orientation_flags)) { normal = -normal; }
     return normalize(normal);
 }
-fn reconstruct_triangle_shading_frame(instance_index: u32, primitive: u32, bary: vec3<f32>, geometric_normal: vec3<f32>) -> mat3x3<f32> {
-    let instance = instances[instance_index];
+fn reconstruct_triangle_shading_frame(instance_index: u32, primitive: u32, bary: vec3<f32>, geometric_normal: vec3<f32>, time: f32) -> mat3x3<f32> {
+    let instance = load_instance(instance_index, time);
     let geometry = geometries[instance.geometry];
     let first = geometry.index_offset + primitive * 3u;
     let v0 = vertices[geometry.page].values[geometry.vertex_offset + indices[geometry.page].values[first]];
@@ -148,4 +200,30 @@ fn reconstruct_triangle_shading_frame(instance_index: u32, primitive: u32, bary:
     var x = coordinate_system_x(normal);
     if (dot(bitangent, bitangent) > 0.0) { x = normalize(cross(bitangent, normal)); }
     return mat3x3<f32>(x, cross(normal, x), normal);
+}
+
+struct TraceHit {
+    t: f32,
+    instance: u32,
+    primitive: u32,
+    hit: u32,
+    barycentrics: vec2<f32>,
+};
+
+fn ray_overlaps_bounds(
+    origin: vec3<f32>, direction: vec3<f32>, t_max: f32,
+    bounds_min: vec3<f32>, bounds_max: vec3<f32>,
+) -> bool {
+    let inverse_direction = 1.0 / direction;
+    let t0 = (bounds_min - origin) * inverse_direction;
+    let t1 = (bounds_max - origin) * inverse_direction;
+    let near = min(t0, t1);
+    let far = max(t0, t1);
+    let t_near = max(max(near.x, near.y), max(near.z, 0.0));
+    let t_far = min(min(far.x, far.y), min(far.z, t_max));
+    return t_near <= t_far;
+}
+
+fn animated_object_from_world(motion: InstanceMotionRecord, time: f32) -> mat4x4<f32> {
+    return affine_inverse(instance_world_from_object_at(instances[motion.instance], time));
 }

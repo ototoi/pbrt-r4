@@ -3,6 +3,9 @@ use crate::util::error::PbrtError;
 
 use super::abi::{row_major_to_tlas_transform, validate_affine, Geometry, Instance, Vertex};
 
+pub const TLAS_MASK_STATIC: u8 = 0x01;
+pub const TLAS_MASK_ANIMATED: u8 = 0x02;
+
 pub struct Acceleration {
     pub blases: Vec<wgpu::Blas>,
     pub tlas: wgpu::Tlas,
@@ -94,7 +97,12 @@ pub fn build(
     });
     for (index, (instance, flat_instance)) in instances.iter().zip(flat_instances).enumerate() {
         validate_affine(flat_instance.transform, &format!("Flat instance {index}"))?;
-        let transform = row_major_to_tlas_transform(flat_instance.transform);
+        // Animated instances sit in object space; shaders move the ray instead.
+        let transform = row_major_to_tlas_transform(if flat_instance.motion.is_some() {
+            flat::identity_transform()
+        } else {
+            flat_instance.transform
+        });
         let area_alpha_zero = flat_instance.area_light != flat::INVALID_INDEX
             && lights
                 .get(flat_instance.area_light as usize)
@@ -104,7 +112,13 @@ pub fn build(
             &blases[instance.geometry as usize],
             transform,
             index as u32,
-            if area_alpha_zero { 0 } else { 0xff },
+            if area_alpha_zero {
+                0
+            } else if flat_instance.motion.is_some() {
+                TLAS_MASK_ANIMATED
+            } else {
+                TLAS_MASK_STATIC
+            },
         ));
     }
 

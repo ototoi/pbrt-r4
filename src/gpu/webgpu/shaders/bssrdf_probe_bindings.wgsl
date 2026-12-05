@@ -8,4 +8,5 @@
 @group(0) @binding(7) var<storage, read_write> bssrdf_work: BSSRDFProbeQueue;
 @group(0) @binding(8) var<storage, read_write> bssrdf_results: array<BSSRDFProbeResult>;
 @group(0) @binding(9) var<storage, read_write> bssrdf_error: atomic<u32>;
+@group(0) @binding(10) var<storage, read> instance_motions: array<InstanceMotionRecord>;
 fn set_render_error() { atomicStore(&bssrdf_error, 1u); }

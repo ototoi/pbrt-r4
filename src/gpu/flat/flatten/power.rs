@@ -215,7 +215,7 @@ pub(super) fn scene_radius_squared(
                 | SourceShape::Paraboloid
                 | SourceShape::Hyperboloid
         );
-        if !in_object && !quadric {
+        if !in_object && !quadric && instance.motion.is_none() {
             for vertex in vertices {
                 include(transform_point(&instance.transform, vertex.position));
             }
@@ -235,6 +235,12 @@ pub(super) fn scene_radius_squared(
             }),
         };
         if bounds[0][0] > bounds[1][0] {
+            continue;
+        }
+        if let Some(motion) = &instance.motion {
+            let world = motion.bounds(&instance.transform, bounds);
+            include(world[0]);
+            include(world[1]);
             continue;
         }
         for corner in 0..8 {
