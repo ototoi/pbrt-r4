@@ -1114,6 +1114,7 @@ dependencies = [
  "libm",
  "log",
  "md-5",
+ "naga",
  "nanovdb-rs",
  "nom",
  "ply-rs",
