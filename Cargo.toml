@@ -74,6 +74,8 @@ wgpu = { version = "=30.0.0", optional = true, default-features = false, feature
 ] }
 
 [dev-dependencies]
+# Same naga as wgpu; msl-out checks the Metal translation on any host.
+naga = { version = "=30.0.1", features = ["wgsl-in", "msl-out"] }
 libm = "=0.2.11"
 
 #[profile.release]
