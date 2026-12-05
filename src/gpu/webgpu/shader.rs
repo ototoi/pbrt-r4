@@ -26,6 +26,7 @@ pub const COMMON_LIBRARY: &[(&str, &str)] = &[
     ("filters", include_str!("shaders/lib/filters.wgsl")),
     ("float", include_str!("shaders/lib/float.wgsl")),
     ("vecmath", include_str!("shaders/lib/vecmath.wgsl")),
+    ("camera", include_str!("shaders/lib/camera.wgsl")),
     ("hash_u32", include_str!("shaders/lib/hash_u32.wgsl")),
     ("hash", include_str!("shaders/lib/hash.wgsl")),
     ("color", include_str!("shaders/lib/color.wgsl")),

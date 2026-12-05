@@ -454,5 +454,6 @@ pub struct PixelSampleState {
     pub direct: [f32; 4],
     pub indirect: [f32; 4],
     pub filter_weight: f32,
-    pub filter_padding: [f32; 3],
+    pub time: f32,
+    pub filter_padding: [f32; 2],
 }
