@@ -48,11 +48,17 @@ fn evaluate_textures(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 return;
             }
             let root = texture_roots[attribute_ref.index];
-            let rgb = sample_texture_program(root, surface.uv);
             let result_node = texture_nodes[root.texture_node + root.result];
+            var rgb = vec3<f32>(0.0);
+            var spectrum = vec4<f32>(0.0);
+            if (root.spectral != 0u) {
+                spectrum = sample_spectral_texture_program(root, surface.uv, lambda);
+            } else {
+                rgb = sample_texture_program(root, surface.uv);
+                spectrum = vec4<f32>(rgb.x);
+            }
             let max_value = max(max(rgb.x, rgb.y), rgb.z);
-            var spectrum = vec4<f32>(rgb.x);
-            if (result_node.kind != 0u) {
+            if (root.spectral == 0u && result_node.kind != 0u) {
                 spectrum = vec4<f32>(0.0);
                 if (root.spectrum_type != 1u || !(max_value <= 0.0)) {
                     let scale = select(1.0, 2.0 * max_value, root.spectrum_type == 1u);

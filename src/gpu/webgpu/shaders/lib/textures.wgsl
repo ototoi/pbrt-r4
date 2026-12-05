@@ -431,6 +431,132 @@ fn sample_texture_program(root: TextureRootRecord, uv: vec2<f32>) -> vec3<f32> {
     return values[root.result];
 }
 
+fn texture_leaf_spectrum(
+    rgb: vec3<f32>, node: TextureNodeRecord, root: TextureRootRecord, lambda: vec4<f32>,
+) -> vec4<f32> {
+    if (node.kind == 0u) { return vec4<f32>(rgb.x); }
+    if (root.spectrum_type == 1u) { return rgb_to_unbounded_spectrum4(rgb, lambda, node.color_space); }
+    return rgb_to_spectrum4(rgb, lambda, node.color_space);
+}
+
+fn texture_child_slot(node: TextureNodeRecord, ordinal: u32, local: u32) -> u32 {
+    let index = node.first_child + ordinal;
+    if (ordinal >= node.child_count || index >= arrayLength(&texture_child_indices)) {
+        return 0xffffffffu;
+    }
+    let slot = texture_child_indices[index];
+    return select(0xffffffffu, slot, slot < local);
+}
+
+/// pbrt-v4 turns each leaf into a spectrum before textures combine them;
+/// blending RGB first and converting once differs for saturated colors.
+fn sample_spectral_texture_program(
+    root: TextureRootRecord, uv: vec2<f32>, lambda: vec4<f32>,
+) -> vec4<f32> {
+    var values: array<vec4<f32>, TEXTURE_PROGRAM_CAPACITY>;
+    if (root.instruction_count > TEXTURE_PROGRAM_CAPACITY
+        || root.result >= root.instruction_count) {
+        set_render_error();
+        return vec4<f32>(0.0);
+    }
+    for (var local = 0u; local < root.instruction_count; local++) {
+        let node_index = root.texture_node + local;
+        if (node_index >= arrayLength(&texture_nodes)) { set_render_error(); return vec4<f32>(0.0); }
+        let node = texture_nodes[node_index];
+        let a = texture_child_slot(node, 0u, local);
+        let b = texture_child_slot(node, 1u, local);
+        if (node.operation == TEXTURE_OPERATION_IMAGE) {
+            values[local] = texture_leaf_spectrum(sample_texture_leaf(node_index, uv), node, root, lambda);
+        } else if (node.operation == TEXTURE_OPERATION_CONSTANT) {
+            values[local] = texture_leaf_spectrum(node.constant_value.rgb, node, root, lambda);
+        } else if (node.operation == TEXTURE_OPERATION_SCALE) {
+            if (a == 0xffffffffu || (node.child_count == 2u && b == 0xffffffffu)) {
+                set_render_error(); return vec4<f32>(0.0);
+            }
+            let factor = select(node.constant_value.x, values[b].x, node.child_count == 2u);
+            values[local] = select(values[a] * factor, vec4<f32>(0.0), factor == 0.0);
+        } else if (node.operation == TEXTURE_OPERATION_MIX) {
+            if (a == 0xffffffffu || b == 0xffffffffu) { set_render_error(); return vec4<f32>(0.0); }
+            var amount = node.constant_value.x;
+            if (node.child_count >= 3u) {
+                let amount_slot = texture_child_slot(node, 2u, local);
+                if (amount_slot == 0xffffffffu) { set_render_error(); return vec4<f32>(0.0); }
+                amount = clamp(values[amount_slot].x, 0.0, 1.0);
+            }
+            values[local] = mix(values[a], values[b], amount);
+        } else if (node.operation == TEXTURE_OPERATION_BILERP) {
+            let c = texture_child_slot(node, 2u, local);
+            let d = texture_child_slot(node, 3u, local);
+            if (node.child_count != 4u || a == 0xffffffffu || b == 0xffffffffu
+                || c == 0xffffffffu || d == 0xffffffffu) {
+                set_render_error(); return vec4<f32>(0.0);
+            }
+            let st = mapped_texture_uv(node, uv);
+            values[local] = mix(mix(values[a], values[c], st.x), mix(values[b], values[d], st.x), st.y);
+        } else if (node.operation == TEXTURE_OPERATION_DIRECTION_MIX
+            || node.operation == TEXTURE_OPERATION_CHECKERBOARD) {
+            if (node.child_count != 2u || a == 0xffffffffu || b == 0xffffffffu) {
+                set_render_error(); return vec4<f32>(0.0);
+            }
+            if (node.operation == TEXTURE_OPERATION_DIRECTION_MIX) {
+                let amount = abs((node.mapping * vec4<f32>(material_texture_normal, 0.0)).x);
+                values[local] = mix(values[b], values[a], amount);
+            } else {
+                var odd = false;
+                if (node.mapping_kind == 4u) {
+                    let p = (node.mapping * vec4<f32>(material_texture_position, 1.0)).xyz;
+                    odd = (i32(floor(p.x)) + i32(floor(p.y)) + i32(floor(p.z))) % 2 != 0;
+                } else {
+                    let st = mapped_texture_uv(node, uv);
+                    odd = (i32(floor(st.x)) + i32(floor(st.y))) % 2 != 0;
+                }
+                values[local] = select(values[a], values[b], odd);
+            }
+        // TEXTURE_NOISE_BRANCH_BEGIN
+        } else if (node.operation == TEXTURE_OPERATION_DOTS) {
+            if (node.child_count != 2u || a == 0xffffffffu || b == 0xffffffffu) {
+                set_render_error(); return vec4<f32>(0.0);
+            }
+            let st = mapped_texture_uv(node, uv);
+            let cell = floor(st + vec2<f32>(0.5));
+            var is_inside = false;
+            if (noise(vec3<f32>(cell + vec2<f32>(0.5), 0.5)) > 0.0) {
+                let center = cell + 0.15 * vec2<f32>(
+                    noise(vec3<f32>(cell.x + 1.5, cell.y + 2.8, 0.5)),
+                    noise(vec3<f32>(cell.x + 4.5, cell.y + 9.8, 0.5)),
+                );
+                let delta = st - center;
+                is_inside = dot(delta, delta) < 0.35 * 0.35;
+            }
+            values[local] = select(values[a], values[b], is_inside);
+        } else if (node.operation == TEXTURE_OPERATION_FBM
+            || node.operation == TEXTURE_OPERATION_WRINKLED
+            || node.operation == TEXTURE_OPERATION_WINDY
+            || node.operation == TEXTURE_OPERATION_MARBLE) {
+            let p = mapped_texture_position(node);
+            if (node.operation == TEXTURE_OPERATION_FBM) {
+                values[local] = vec4<f32>(texture_fbm(p, node.constant_value.x, node.constant_value.y, false));
+            } else if (node.operation == TEXTURE_OPERATION_WRINKLED) {
+                values[local] = vec4<f32>(texture_fbm(p, node.constant_value.x, node.constant_value.y, true));
+            } else if (node.operation == TEXTURE_OPERATION_WINDY) {
+                let wind = texture_fbm(0.1 * p, 0.5, 3.0, false);
+                let wave = texture_fbm(p, 0.5, 6.0, false);
+                values[local] = vec4<f32>(abs(wind) * wave);
+            } else {
+                values[local] = texture_leaf_spectrum(texture_marble(
+                    p, node.constant_value.x, node.constant_value.y,
+                    node.constant_value.z, node.constant_value.w,
+                ), node, root, lambda);
+            }
+        // TEXTURE_NOISE_BRANCH_END
+        } else {
+            set_render_error();
+            return vec4<f32>(0.0);
+        }
+    }
+    return values[root.result];
+}
+
 var<private> material_texture_uv: vec2<f32>;
 var<private> material_texture_normal: vec3<f32>;
 var<private> material_texture_position: vec3<f32>;

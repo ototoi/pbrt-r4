@@ -283,16 +283,7 @@ impl Optimizer {
                     value: value * factor,
                 })
             }
-            (
-                Some(Instruction::ConstantRgb {
-                    value, color_space, ..
-                }),
-                ValueType::LinearRgb(expected),
-            ) if *color_space == expected => Some(Instruction::ConstantRgb {
-                dst: 0,
-                value: value.map(|value| value * factor),
-                color_space: *color_space,
-            }),
+            // RGB constants are not folded: pbrt-v4 scales and mixes their spectra.
             _ => None,
         }
     }
@@ -317,27 +308,6 @@ impl Optimizer {
                 dst: 0,
                 value: first * (1.0 - amount) + second * amount,
             }),
-            (
-                Some(Instruction::ConstantRgb {
-                    value: first,
-                    color_space: first_space,
-                    ..
-                }),
-                Some(Instruction::ConstantRgb {
-                    value: second,
-                    color_space: second_space,
-                    ..
-                }),
-                ValueType::LinearRgb(expected),
-            ) if *first_space == expected && *second_space == expected => {
-                Some(Instruction::ConstantRgb {
-                    dst: 0,
-                    value: std::array::from_fn(|index| {
-                        first[index] * (1.0 - amount) + second[index] * amount
-                    }),
-                    color_space: expected,
-                })
-            }
             _ => None,
         }
     }

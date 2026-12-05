@@ -38,7 +38,7 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
         material_texture_position = vec3<f32>(0.0);
         material_texture_normal = vec3<f32>(0.0, 0.0, 1.0);
         sampled_alpha = sample_texture_program(
-            TextureRootRecord(id.x, 1u, 0u, 0u), vec2<f32>(0.5, 0.5),
+            TextureRootRecord(id.x, 1u, 0u, 0u, 0u), vec2<f32>(0.5, 0.5),
         ).x;
         if (candidate.primitive_index == 1u || sampled_alpha > 0.5) {
             rayQueryConfirmIntersection(&query);
