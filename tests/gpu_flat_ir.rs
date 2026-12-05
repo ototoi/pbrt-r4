@@ -123,6 +123,7 @@ fn add_camera_and_named_film(root: &mut Node, camera_params: ParameterDictionary
             kind: "perspective".to_string(),
             params: camera_params,
             medium: None,
+            motion: None,
         },
     }));
     let mut film_params = ParameterDictionary::default();
@@ -893,6 +894,7 @@ fn flatten_node_preserves_explicit_camera_screen_window() {
             kind: "perspective".to_string(),
             params: camera_params,
             medium: None,
+            motion: None,
         },
     }));
     let mut film_params = ParameterDictionary::default();

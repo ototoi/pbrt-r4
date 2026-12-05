@@ -63,6 +63,7 @@ fn plane_scene(context: &Context) -> Scene {
             kind: "perspective".into(),
             params: Default::default(),
             medium: None,
+            motion: None,
         },
     }));
     let mut film_params = ParameterDictionary::default();

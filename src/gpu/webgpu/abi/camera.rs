@@ -1,5 +1,8 @@
 use crate::gpu::flat;
+use crate::util::base::{Float, Vector3f};
 use crate::util::error::PbrtError;
+use crate::util::quaternion::Quaternion;
+use crate::util::transform::{AnimatedTransform, Matrix4x4, Transform};
 
 use super::transform::{
     add3, coordinate_system, dot, inverse_affine, normalize, row_major_to_columns, sub3,
@@ -86,6 +89,7 @@ pub fn camera_uniform(
             camera.lens_radius,
             camera.focal_distance,
         );
+    let motion = camera_motion(camera)?;
     Ok(CameraUniform {
         camera_to_world,
         raster_to_camera,
@@ -109,6 +113,61 @@ pub fn camera_uniform(
         lens_radius: camera.lens_radius,
         focal_distance: camera.focal_distance,
         lens_padding: [0.0; 2],
+        camera_to_world_end: motion.camera_to_world_end,
+        motion_translation: motion.translation,
+        motion_rotation: motion.rotation,
+        motion_scale: motion.scale,
+        motion_times: motion.times,
+        motion_animated: u32::from(motion.animated),
+        motion_padding: [0; 3],
+    })
+}
+
+struct CameraMotionUniform {
+    camera_to_world_end: [[f32; 4]; 4],
+    translation: [[f32; 4]; 2],
+    rotation: [[f32; 4]; 2],
+    scale: [[f32; 4]; 2],
+    times: [f32; 4],
+    animated: bool,
+}
+
+fn camera_motion(camera: &flat::Camera) -> Result<CameraMotionUniform, PbrtError> {
+    let start = row_major_to_columns(camera.camera_to_world);
+    let Some(motion) = &camera.motion else {
+        return Ok(CameraMotionUniform {
+            camera_to_world_end: start,
+            translation: [[0.0; 4]; 2],
+            rotation: [[0.0, 0.0, 0.0, 1.0]; 2],
+            scale: [[1.0, 1.0, 1.0, 0.0]; 2],
+            times: [0.0, 1.0, 0.0, 1.0],
+            animated: false,
+        });
+    };
+    validate_affine(motion.camera_to_world_end, "Camera end")?;
+    let to_transform =
+        |m: flat::Transform| Transform::from(Matrix4x4::from(m.map(|value| value as Float)));
+    let animated = AnimatedTransform::new(
+        &to_transform(camera.camera_to_world),
+        motion.transform_times[0] as Float,
+        &to_transform(motion.camera_to_world_end),
+        motion.transform_times[1] as Float,
+    )
+    .ok_or_else(|| PbrtError::error("WebGPU camera motion decomposition failed."))?;
+    let vector = |v: Vector3f, w: f32| [v.x as f32, v.y as f32, v.z as f32, w];
+    let quaternion = |q: Quaternion| [q.x as f32, q.y as f32, q.z as f32, q.w as f32];
+    Ok(CameraMotionUniform {
+        camera_to_world_end: row_major_to_columns(motion.camera_to_world_end),
+        translation: animated.t.map(|t| vector(t, 0.0)),
+        rotation: animated.r.map(quaternion),
+        scale: animated.s.map(|s| vector(s, 0.0)),
+        times: [
+            motion.transform_times[0],
+            motion.transform_times[1],
+            motion.shutter[0],
+            motion.shutter[1],
+        ],
+        animated: animated.actually_animated,
     })
 }
 

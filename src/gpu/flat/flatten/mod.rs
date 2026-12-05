@@ -3,7 +3,7 @@ use super::portal::{PortalDistributionTexel, PortalImageInfiniteLight};
 use super::{
     build_light_bounds, build_light_bvh, identity_transform, inverse_linear_transform,
     multiply_transform, transform_swaps_handedness, AreaTriangleInput, AttributeKind, AttributeRef,
-    AttributeResources, Camera, CameraKind, DenseSpectrumBuilder, Film, Geometry,
+    AttributeResources, Camera, CameraKind, CameraMotion, DenseSpectrumBuilder, Film, Geometry,
     GeometryResources, ImageInfiniteSamplingRecord, InfiniteLightResources, Instance, Light,
     LightBoundInput, LightGeometryKind, LightKind, LightResources, LightSamplingModel,
     MaterialKind, MaterialResources, Medium, Output, PrimitiveDistributionMap, Scene,

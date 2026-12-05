@@ -5,9 +5,9 @@ use crate::gpu::node::{
     loop_subdiv_mesh_from_params, prepare_triangle_meshes, tessellate_shapes,
     triangle_mesh_from_params, Accelerator, AcceleratorComponent, AlphaMask, AlphaMaskComponent,
     AreaLight as NodeAreaLight, AreaLightComponent, BilinearMeshShape, Camera, CameraComponent,
-    Component, ConeShape, CurvesShape, CylinderShape, DiskShape, Film, FilmComponent, Filter,
-    FilterComponent, HeightFieldShape, HyperboloidShape, Instance, InstanceComponent, Integrator,
-    IntegratorComponent, Light, LightComponent, Material, MaterialComponent, Medium,
+    CameraMotion, Component, ConeShape, CurvesShape, CylinderShape, DiskShape, Film, FilmComponent,
+    Filter, FilterComponent, HeightFieldShape, HyperboloidShape, Instance, InstanceComponent,
+    Integrator, IntegratorComponent, Light, LightComponent, Material, MaterialComponent, Medium,
     MediumComponent, MediumInterface, Node, NodeRef, NurbsShape, Output, OutputComponent,
     ParaboloidShape, Sampler, SamplerComponent, Scene, SceneComponent, Shape, ShapeComponent,
     SphereShape, Texture, TextureComponent, TextureKind as NodeTextureKind, TextureMapping,
@@ -99,7 +99,7 @@ impl SceneBuilder {
 
     pub fn build_gpu_ir_node(&self) -> Result<Arc<RwLock<Node>>, PbrtError> {
         self.check_gpu_medium_support()?;
-        self.check_gpu_animated_transforms()?;
+        self.warn_gpu_animated_transforms();
         let camera_transform = self.build_camera_transform()?;
         let render_from_world = camera_transform.render_from_world();
         let texture_nodes = self.build_texture_resources(&render_from_world)?;
@@ -213,40 +213,45 @@ impl SceneBuilder {
         return Ok(Arc::new(RwLock::new(root_node)));
     }
 
-    fn check_gpu_animated_transforms(&self) -> Result<(), PbrtError> {
-        let has_animated_transform = self.camera_to_world.is_animated()
-            || !self.animated_shapes.is_empty()
-            || self
-                .instance_definitions
-                .values()
-                .any(|definition| !definition.animated_shapes.is_empty())
-            || self
-                .instance_uses
+    /// Non-camera animated transforms render with their start transform until
+    /// the GPU traces animated instances.
+    fn warn_gpu_animated_transforms(&self) {
+        let shapes =
+            self.shapes
                 .iter()
-                .any(|instance| instance.render_from_instance.is_animated())
-            || self
-                .shapes
-                .iter()
-                .any(|shape| shape.render_from_object.is_animated())
-            || self
-                .instance_definitions
-                .values()
-                .flat_map(|definition| &definition.shapes)
-                .any(|shape| shape.render_from_object.is_animated())
-            || self
-                .lights
-                .iter()
-                .any(|light| light.base.render_from_object.is_animated())
-            || self
-                .media
-                .values()
-                .any(|medium| medium.render_from_medium.is_animated());
-        if has_animated_transform {
-            return Err(PbrtError::error(
-                "WebGPU does not support animated scene transforms.",
-            ));
+                .chain(&self.animated_shapes)
+                .chain(self.instance_definitions.values().flat_map(|definition| {
+                    definition.shapes.iter().chain(&definition.animated_shapes)
+                }))
+                .filter(|shape| shape.render_from_object.is_animated())
+                .count();
+        let instances = self
+            .instance_uses
+            .iter()
+            .filter(|instance| instance.render_from_instance.is_animated())
+            .count();
+        let lights = self
+            .lights
+            .iter()
+            .filter(|light| light.base.render_from_object.is_animated())
+            .count();
+        let media = self
+            .media
+            .values()
+            .filter(|medium| medium.render_from_medium.is_animated())
+            .count();
+        for (count, kind) in [
+            (shapes, "shapes"),
+            (instances, "object instances"),
+            (lights, "lights"),
+            (media, "media"),
+        ] {
+            if count > 0 {
+                log::warn!(
+                    "WebGPU does not support animated {kind} yet; using the start transform for {count} of them."
+                );
+            }
         }
-        Ok(())
     }
 
     /// Rejects medium references whose data is not represented in the GPU IR.
@@ -337,11 +342,19 @@ impl SceneBuilder {
         // transform, matching the transform used to generate world-space rays.
         let camera_to_world = self.camera_to_world.to_transform().inverse();
         node.transform = node_transform(&camera_to_world);
+        let motion = self.camera_to_world.is_animated().then(|| CameraMotion {
+            end_transform: node_transform(&self.camera_to_world[1].inverse()),
+            transform_times: [
+                self.transform_start_time as f32,
+                self.transform_end_time as f32,
+            ],
+        });
         node.add_component(Component::Camera(CameraComponent {
             camera: Camera {
                 kind: self.camera_name.clone(),
                 params: self.camera_params.clone(),
                 medium: resolve_node_medium(&self.camera_medium, named_media)?,
+                motion,
             },
         }));
         let mut film_params = self.film_params.clone();

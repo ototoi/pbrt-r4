@@ -205,6 +205,15 @@ struct CameraUniform {
     lens_radius: f32,
     focal_distance: f32,
     _lens_padding: vec2<f32>,
+    camera_to_world_end: mat4x4<f32>,
+    motion_translation: array<vec4<f32>, 2>,
+    motion_rotation: array<vec4<f32>, 2>,
+    motion_scale: array<vec4<f32>, 2>,
+    motion_times: vec4<f32>,
+    motion_animated: u32,
+    _motion_padding0: u32,
+    _motion_padding1: u32,
+    _motion_padding2: u32,
 };
 
 struct ViewportUniform {
