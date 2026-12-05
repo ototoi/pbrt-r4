@@ -98,14 +98,12 @@ fn instance_motion_record(
     instance: &flat::Instance,
     motion: &flat::InstanceMotion,
 ) -> Result<InstanceMotionRecord, PbrtError> {
-    validate_affine(motion.transform_end, &format!("Flat instance {index} end"))?;
-    let animated = motion
-        .animated_transform(&instance.transform)
-        .ok_or_else(|| {
-            PbrtError::error(&format!(
-                "Flat instance {index} motion decomposition failed."
-            ))
-        })?;
+    validate_affine(motion.end, &format!("Flat instance {index} end"))?;
+    let animated = motion.animated_transform().ok_or_else(|| {
+        PbrtError::error(&format!(
+            "Flat instance {index} motion decomposition failed."
+        ))
+    })?;
     let range = &flat.geometry.geometries[instance.geometry as usize];
     let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
     for vertex in &flat.geometry.vertices
@@ -116,7 +114,7 @@ fn instance_motion_record(
             bounds[1][axis] = bounds[1][axis].max(vertex.position[axis]);
         }
     }
-    let [bounds_min, bounds_max] = motion.bounds(&instance.transform, bounds);
+    let [bounds_min, bounds_max] = motion.bounds(bounds);
     let vector = |v: Vector3f| [v.x as f32, v.y as f32, v.z as f32, 0.0];
     Ok(InstanceMotionRecord {
         translation: animated.t.map(vector),
@@ -124,7 +122,8 @@ fn instance_motion_record(
             .r
             .map(|q| [q.x as f32, q.y as f32, q.z as f32, q.w as f32]),
         scale: animated.s.map(vector),
-        world_from_object_end: row_major_to_columns(motion.transform_end),
+        prefix: row_major_to_columns(motion.prefix),
+        suffix: row_major_to_columns(motion.suffix),
         bounds_min: [bounds_min[0], bounds_min[1], bounds_min[2], 0.0],
         bounds_max: [bounds_max[0], bounds_max[1], bounds_max[2], 0.0],
         times: [

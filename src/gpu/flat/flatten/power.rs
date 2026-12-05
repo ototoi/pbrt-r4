@@ -238,7 +238,7 @@ pub(super) fn scene_radius_squared(
             continue;
         }
         if let Some(motion) = &instance.motion {
-            let world = motion.bounds(&instance.transform, bounds);
+            let world = motion.bounds(bounds);
             include(world[0]);
             include(world[1]);
             continue;

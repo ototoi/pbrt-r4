@@ -244,7 +244,10 @@ fn converts_instance_motion_into_records_with_motion_bounds() {
     let mut animated = instance();
     animated.transform = translate(0.0);
     animated.motion = Some(flat::InstanceMotion {
-        transform_end: translate(4.0),
+        prefix: translate(0.0),
+        start: translate(0.0),
+        end: translate(4.0),
+        suffix: translate(0.0),
         transform_times: [0.0, 1.0],
     });
     scene.instances = vec![instance(), animated];
@@ -260,7 +263,6 @@ fn converts_instance_motion_into_records_with_motion_bounds() {
         (1, 1, 1)
     );
     assert_eq!(motion.translation[1][0], 4.0);
-    assert_eq!(motion.world_from_object_end[3][0], 4.0);
     assert_eq!(motion.bounds_min[0], -1.0);
     assert_eq!(motion.bounds_max[0], 5.0);
 }

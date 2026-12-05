@@ -62,15 +62,16 @@ pub struct Instance {
     pub normal_from_object: [[f32; 4]; 4],
 }
 
-/// Decomposed world-from-object keys of an animated instance. The instance
-/// record's `world_from_object` holds the start key.
+/// An animated instance's world transform, `prefix * interpolate(keys) * suffix`.
+/// The instance record's `world_from_object` holds the start.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct InstanceMotionRecord {
     pub translation: [[f32; 4]; 2],
     pub rotation: [[f32; 4]; 2],
     pub scale: [[f32; 4]; 2],
-    pub world_from_object_end: [[f32; 4]; 4],
+    pub prefix: [[f32; 4]; 4],
+    pub suffix: [[f32; 4]; 4],
     /// World bounds over the transform interval.
     pub bounds_min: [f32; 4],
     pub bounds_max: [f32; 4],
