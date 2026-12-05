@@ -1128,10 +1128,13 @@ fn constant_texture_child(
         NodeTextureKind::Float => {
             constant_params.add_float("value", params.get_one_float(slot, default as _));
         }
-        NodeTextureKind::Spectrum => {
-            let spectrum = params.get_one_spectrum(slot, &Spectrum::from(default));
-            constant_params.add_spectrum("value", &spectrum);
-        }
+        NodeTextureKind::Spectrum => match params.get_rgb_array(slot).first() {
+            Some(rgb) => constant_params.add_rgb("value", rgb),
+            None => {
+                let spectrum = params.get_one_spectrum(slot, &Spectrum::from(default));
+                constant_params.add_spectrum("value", &spectrum);
+            }
+        },
     }
     node.components.push(TextureComponent::Texture(Texture {
         name: "constant".to_string(),

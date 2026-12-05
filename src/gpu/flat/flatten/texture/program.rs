@@ -236,10 +236,18 @@ fn instruction(
             }),
             TextureKind::Spectrum => Ok(Instruction::ConstantRgb {
                 dst,
+                // Spectrum::to_rgb integrates under illuminant E, which tints RGB inputs.
                 value: texture
                     .params
-                    .get_one_spectrum("value", &Spectrum::from(0.0))
-                    .to_rgb()
+                    .get_rgb_array("value")
+                    .first()
+                    .copied()
+                    .unwrap_or_else(|| {
+                        texture
+                            .params
+                            .get_one_spectrum("value", &Spectrum::from(0.0))
+                            .to_rgb()
+                    })
                     .map(|value| value as f32),
                 color_space: value_type_color_space(value_type),
             }),
