@@ -1123,15 +1123,19 @@ fn constant_texture_child(
     default: f32,
 ) -> Arc<TextureNode> {
     let mut constant_params = ParameterDictionary::new();
+    constant_params.set_color_space(params.color_space());
     let mut node = TextureNode::new(format!("{parent_name}:{slot}:constant"));
     match kind {
         NodeTextureKind::Float => {
             constant_params.add_float("value", params.get_one_float(slot, default as _));
         }
-        NodeTextureKind::Spectrum => {
-            let spectrum = params.get_one_spectrum(slot, &Spectrum::from(default));
-            constant_params.add_spectrum("value", &spectrum);
-        }
+        NodeTextureKind::Spectrum => match params.get_rgb_array(slot).first() {
+            Some(rgb) => constant_params.add_rgb("value", rgb),
+            None => {
+                let spectrum = params.get_one_spectrum(slot, &Spectrum::from(default));
+                constant_params.add_spectrum("value", &spectrum);
+            }
+        },
     }
     node.components.push(TextureComponent::Texture(Texture {
         name: "constant".to_string(),

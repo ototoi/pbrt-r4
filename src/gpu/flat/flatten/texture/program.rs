@@ -13,6 +13,7 @@ use crate::paramdict::ParameterDictionary;
 use crate::util::error::PbrtError;
 use crate::util::spectrum::Spectrum;
 
+use super::super::lights::rgb_color_space;
 use super::optimize::optimize_texture_program;
 
 pub struct ProgramCompilation {
@@ -117,7 +118,7 @@ impl<'a> Compiler<'a> {
                 }
             }
         } else {
-            value_type(texture.kind, &texture.params)
+            value_type(texture, &texture.params)
         };
         let dst = u32::try_from(self.slot_types.len())
             .map_err(|_| PbrtError::error("Texture program slot table exceeds u32."))?;
@@ -201,11 +202,17 @@ fn texture_component(node: &TextureNode) -> Result<&Texture, PbrtError> {
     })
 }
 
-fn value_type(kind: TextureKind, params: &ParameterDictionary) -> ValueType {
-    match kind {
+fn value_type(texture: &Texture, params: &ParameterDictionary) -> ValueType {
+    // Image colors come from the file; other RGB values are in the scene's color space.
+    let default_color_space = if texture.name == "imagemap" {
+        "sRGB"
+    } else {
+        params.color_space().name
+    };
+    match texture.kind {
         TextureKind::Float => ValueType::Float,
         TextureKind::Spectrum => ValueType::LinearRgb(parse_color_space(
-            &params.get_one_string("colorspace", "sRGB"),
+            &params.get_one_string("colorspace", default_color_space),
         )),
     }
 }
@@ -236,10 +243,26 @@ fn instruction(
             }),
             TextureKind::Spectrum => Ok(Instruction::ConstantRgb {
                 dst,
+                // Spectrum::to_rgb integrates under illuminant E, which tints RGB inputs.
                 value: texture
                     .params
-                    .get_one_spectrum("value", &Spectrum::from(0.0))
-                    .to_rgb()
+                    .get_rgb_array("value")
+                    .first()
+                    .map(|rgb| {
+                        let source = texture.params.color_space();
+                        let target = rgb_color_space(value_type_color_space(value_type));
+                        if std::ptr::eq(source, target) {
+                            *rgb
+                        } else {
+                            target.xyz_to_rgb(source.rgb_to_xyz(*rgb))
+                        }
+                    })
+                    .unwrap_or_else(|| {
+                        texture
+                            .params
+                            .get_one_spectrum("value", &Spectrum::from(0.0))
+                            .to_rgb()
+                    })
                     .map(|value| value as f32),
                 color_space: value_type_color_space(value_type),
             }),

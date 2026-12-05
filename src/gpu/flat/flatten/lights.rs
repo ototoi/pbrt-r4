@@ -28,7 +28,7 @@ use super::power::{
     area_power, distant_power, point_power, spot_power, uniform_infinite_power, ImagePowerSum,
 };
 
-fn rgb_color_space(color_space: ColorSpace) -> &'static RGBColorSpace {
+pub(super) fn rgb_color_space(color_space: ColorSpace) -> &'static RGBColorSpace {
     match color_space {
         ColorSpace::Aces2065 => &ACES2065_1,
         ColorSpace::DciP3 => &DCI_P3,

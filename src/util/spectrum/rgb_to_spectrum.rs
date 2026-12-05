@@ -487,6 +487,15 @@ impl RGBColorSpace {
         ]
     }
 
+    pub fn rgb_to_xyz(&self, rgb: [Float; 3]) -> [Float; 3] {
+        let m = self.rgb_to_xyz_matrix();
+        [
+            m[0][0] * rgb[0] + m[0][1] * rgb[1] + m[0][2] * rgb[2],
+            m[1][0] * rgb[0] + m[1][1] * rgb[1] + m[1][2] * rgb[2],
+            m[2][0] * rgb[0] + m[2][1] * rgb[1] + m[2][2] * rgb[2],
+        ]
+    }
+
     /// RGB coefficients whose dot product gives CIE Y luminance.
     pub fn luminance_vector(&self) -> [Float; 3] {
         self.rgb_to_xyz_matrix()[1]
