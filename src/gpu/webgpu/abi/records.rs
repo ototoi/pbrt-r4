@@ -201,6 +201,8 @@ pub struct TextureRootRecord {
     pub instruction_count: u32,
     pub result: u32,
     pub spectrum_type: u32,
+    /// 1 when the program blends spectra, so leaves become spectra first.
+    pub spectral: u32,
 }
 
 #[repr(C)]
