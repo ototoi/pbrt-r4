@@ -55,8 +55,35 @@ pub struct Instance {
     pub alpha_kind: u32,
     /// Constant f32 bits or float-texture root index, selected by alpha_kind.
     pub alpha_value: u32,
+    /// Index into the instance motion records; `INVALID_INDEX` when static.
+    pub motion: u32,
+    pub motion_padding: [u32; 3],
     pub world_from_object: [[f32; 4]; 4],
     pub normal_from_object: [[f32; 4]; 4],
+}
+
+/// An animated instance's world transform, `prefix * interpolate(keys) * suffix`.
+/// The instance record's `world_from_object` holds the start.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct InstanceMotionRecord {
+    pub translation: [[f32; 4]; 2],
+    pub rotation: [[f32; 4]; 2],
+    pub scale: [[f32; 4]; 2],
+    pub prefix: [[f32; 4]; 4],
+    pub suffix: [[f32; 4]; 4],
+    /// Exact end transform; decomposition drops reflections.
+    pub world_from_object_end: [[f32; 4]; 4],
+    /// World bounds over the transform interval.
+    pub bounds_min: [f32; 4],
+    pub bounds_max: [f32; 4],
+    /// [start time, end time, 0, 0]
+    pub times: [f32; 4],
+    pub instance: u32,
+    /// 0 marks the zeroed placeholder of an empty buffer.
+    pub valid: u32,
+    pub actually_animated: u32,
+    pub padding: u32,
 }
 
 #[repr(C)]
@@ -454,5 +481,6 @@ pub struct PixelSampleState {
     pub direct: [f32; 4],
     pub indirect: [f32; 4],
     pub filter_weight: f32,
-    pub filter_padding: [f32; 3],
+    pub time: f32,
+    pub filter_padding: [f32; 2],
 }

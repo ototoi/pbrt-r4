@@ -3,6 +3,8 @@ const INTERSECTION_NORMAL_KIND_TRIANGLE: u32 = 0u;
 const INTERSECTION_NORMAL_KIND_QUADRIC: u32 = 1u;
 const LIGHT_GEOMETRY_KIND_IMAGE_INFINITE: u32 = 4u;
 const RAY_T_MAX: f32 = 3.402823466e+38;
+const TLAS_MASK_STATIC: u32 = 0x01u;
+const TLAS_MASK_ANIMATED: u32 = 0x02u;
 // Interface-only instances one trace may cross before the render fails.
 const MAX_INTERFACE_CROSSINGS: u32 = 1024u;
 const MACHINE_EPSILON: f32 = 1.1920929e-7;
@@ -327,8 +329,28 @@ struct Instance {
     medium_outside: u32,
     alpha_kind: u32,
     alpha_value: u32,
+    motion: u32,
+    _motion_padding0: u32,
+    _motion_padding1: u32,
+    _motion_padding2: u32,
     world_from_object: mat4x4<f32>,
     normal_from_object: mat4x4<f32>,
+};
+
+struct InstanceMotionRecord {
+    translation: array<vec4<f32>, 2>,
+    rotation: array<vec4<f32>, 2>,
+    scale: array<vec4<f32>, 2>,
+    prefix: mat4x4<f32>,
+    suffix: mat4x4<f32>,
+    world_from_object_end: mat4x4<f32>,
+    bounds_min: vec4<f32>,
+    bounds_max: vec4<f32>,
+    times: vec4<f32>,
+    instance: u32,
+    valid: u32,
+    actually_animated: u32,
+    _padding: u32,
 };
 
 struct MediumRecord {
@@ -593,7 +615,7 @@ struct PixelSampleState {
     direct: vec4<f32>,
     indirect: vec4<f32>,
     filter_weight: f32,
-    _filter_padding0: f32,
+    time: f32,
     _filter_padding1: f32,
     _filter_padding2: f32,
 };
@@ -640,6 +662,7 @@ struct BSSRDFTableRecord {
     rho_offset: u32, radius_offset: u32, profile_offset: u32, rho_eff_offset: u32,
     cdf_offset: u32, rho_count: u32, radius_count: u32, padding: u32,
 }
+// normal.w carries the pixel sample time.
 struct BSSRDFProbeWorkItem {
     position: vec4<f32>, normal: vec4<f32>, sigma_t: vec4<f32>, rho: vec4<f32>,
     sample: vec4<f32>, table_index: u32, material_root: u32, pixel_index: u32, ray_index: u32,

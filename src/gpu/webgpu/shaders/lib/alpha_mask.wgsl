@@ -47,7 +47,7 @@ fn alpha_area_sample_accept(
 ) -> bool {
     if (area_light_is_zero_alpha_sample_only(area_light)) { return true; }
     let instance_index = load_area_instance(area_light);
-    let surface = reconstruct_triangle_surface(instance_index, primitive, barycentrics);
+    let surface = reconstruct_static_triangle_surface(instance_index, primitive, barycentrics);
     if (surface.valid == 0u) { return false; }
     let instance = instances[instance_index];
     let alpha = alpha_mask_value(
@@ -56,7 +56,7 @@ fn alpha_area_sample_accept(
     return alpha_mask_point_accept(alpha, position);
 }
 
-fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: RayIntersection) -> bool {
+fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: RayIntersection, time: f32) -> bool {
     if (hit.instance_custom_data >= arrayLength(&instances)) {
         set_render_error();
         return false;
@@ -66,7 +66,7 @@ fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: Ray
     let b1 = hit.barycentrics.x;
     let b2 = hit.barycentrics.y;
     let surface = reconstruct_triangle_surface(
-        hit.instance_custom_data, hit.primitive_index, vec3<f32>(1.0 - b1 - b2, b1, b2),
+        hit.instance_custom_data, hit.primitive_index, vec3<f32>(1.0 - b1 - b2, b1, b2), time,
     );
     if (surface.valid == 0u) { return false; }
     let alpha = alpha_mask_value(
@@ -77,24 +77,73 @@ fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: Ray
     return alpha_mask_hash(origin, direction) <= alpha;
 }
 
-fn trace_closest_surface(origin: vec3<f32>, direction: vec3<f32>, pixel_index: u32) {
+// Animated instances sit untransformed under TLAS_MASK_ANIMATED; each is
+// traced with the ray moved into its object space at `time`. Affine maps keep
+// the ray parameter, so hit distances compare directly.
+fn trace_closest(
+    origin: vec3<f32>, direction: vec3<f32>, t_max: f32, time: f32,
+) -> TraceHit {
+    var result = TraceHit(t_max, 0u, 0u, 0u, vec2<f32>(0.0));
     var query: ray_query;
-    rayQueryInitialize(&query, tlas, RayDesc(0u, 0xffu, 0.0, RAY_T_MAX, origin, direction));
+    rayQueryInitialize(&query, tlas, RayDesc(0u, TLAS_MASK_STATIC, 0.0, t_max, origin, direction));
     while (rayQueryProceed(&query)) {
         let candidate = rayQueryGetCandidateIntersection(&query);
         if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE
-            && alpha_mask_candidate_accept(origin, direction, candidate)) {
+            && alpha_mask_candidate_accept(origin, direction, candidate, time)) {
             rayQueryConfirmIntersection(&query);
         }
     }
-    let intersection = rayQueryGetCommittedIntersection(&query);
-    if (intersection.kind == RAY_QUERY_INTERSECTION_NONE) {
+    let static_hit = rayQueryGetCommittedIntersection(&query);
+    if (static_hit.kind != RAY_QUERY_INTERSECTION_NONE) {
+        result = TraceHit(
+            static_hit.t, static_hit.instance_custom_data, static_hit.primitive_index, 1u,
+            static_hit.barycentrics,
+        );
+    }
+    for (var index = 0u; index < arrayLength(&instance_motions); index += 1u) {
+        let motion = instance_motions[index];
+        if (motion.valid == 0u || !ray_overlaps_bounds(
+            origin, direction, result.t, motion.bounds_min.xyz, motion.bounds_max.xyz,
+        )) {
+            continue;
+        }
+        let object_from_world = animated_object_from_world(motion, time);
+        let object_origin = (object_from_world * vec4<f32>(origin, 1.0)).xyz;
+        let object_direction = (object_from_world * vec4<f32>(direction, 0.0)).xyz;
+        rayQueryInitialize(&query, tlas, RayDesc(
+            RAY_FLAG_FORCE_NO_OPAQUE, TLAS_MASK_ANIMATED, 0.0, result.t,
+            object_origin, object_direction,
+        ));
+        while (rayQueryProceed(&query)) {
+            let candidate = rayQueryGetCandidateIntersection(&query);
+            if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE
+                && candidate.instance_custom_data == motion.instance
+                && alpha_mask_candidate_accept(origin, direction, candidate, time)) {
+                rayQueryConfirmIntersection(&query);
+            }
+        }
+        let animated_hit = rayQueryGetCommittedIntersection(&query);
+        if (animated_hit.kind != RAY_QUERY_INTERSECTION_NONE) {
+            result = TraceHit(
+                animated_hit.t, animated_hit.instance_custom_data, animated_hit.primitive_index,
+                1u, animated_hit.barycentrics,
+            );
+        }
+    }
+    return result;
+}
+
+fn trace_closest_surface(origin: vec3<f32>, direction: vec3<f32>, pixel_index: u32) {
+    let hit = trace_closest(
+        origin, direction, RAY_T_MAX, pixel_sample_states[pixel_index].time,
+    );
+    if (hit.hit == 0u) {
         surfaces[pixel_index].hit = 0u;
     } else {
-        surfaces[pixel_index].t = intersection.t;
+        surfaces[pixel_index].t = hit.t;
         surfaces[pixel_index].hit = 1u;
-        surfaces[pixel_index].instance_custom_data = intersection.instance_custom_data;
-        surfaces[pixel_index].primitive_index = intersection.primitive_index;
-        surfaces[pixel_index].barycentric = vec4<f32>(intersection.barycentrics, 0.0, 0.0);
+        surfaces[pixel_index].instance_custom_data = hit.instance;
+        surfaces[pixel_index].primitive_index = hit.primitive;
+        surfaces[pixel_index].barycentric = vec4<f32>(hit.barycentrics, 0.0, 0.0);
     }
 }

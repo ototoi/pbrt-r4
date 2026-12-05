@@ -184,6 +184,7 @@ fn instance_node(name: &str, target: &Arc<RwLock<Node>>, offset: [f32; 3]) -> Ar
         instance: NodeInstance {
             target: Arc::clone(target),
             transform,
+            motion: None,
         },
     }));
     Arc::new(RwLock::new(node))

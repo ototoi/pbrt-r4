@@ -433,7 +433,7 @@ fn separate_probe_pipeline_remains_below_wavefront_requirements() {
         }
         assert_eq!(global.binding.as_ref().unwrap().group, 0);
     }
-    assert_eq!((storage, acceleration), (9, 1));
+    assert_eq!((storage, acceleration), (10, 1));
     for noise in [false, true] {
         for nanovdb in [false, true] {
             let required = BindingReport::for_stages(

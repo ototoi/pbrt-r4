@@ -13,44 +13,6 @@ fn sample_uniform_disk_concentric(u: vec2<f32>) -> vec2<f32> {
     return radius * vec2<f32>(cos(theta), sin(theta));
 }
 
-fn camera_motion_slerp(t: f32, q1: vec4<f32>, q2: vec4<f32>) -> vec4<f32> {
-    let c = clamp(dot(q1, q2), 0.0, 1.0);
-    if (c > 1.0 - 1.1920929e-7) {
-        return q1;
-    }
-    let theta = acos(c);
-    return (q1 * sin((1.0 - t) * theta) + q2 * sin(t * theta)) / sin(theta);
-}
-
-// AnimatedTransform::interpolate for the camera-to-world keys.
-fn camera_to_world_at(time: f32) -> mat4x4<f32> {
-    if (camera.motion_animated == 0u || time <= camera.motion_times.x) {
-        return camera.camera_to_world;
-    }
-    if (camera.motion_times.y <= time) {
-        return camera.camera_to_world_end;
-    }
-    let dt = (time - camera.motion_times.x) / (camera.motion_times.y - camera.motion_times.x);
-    let t = mix(camera.motion_translation[0].xyz, camera.motion_translation[1].xyz, dt);
-    let q = camera_motion_slerp(dt, camera.motion_rotation[0], camera.motion_rotation[1]);
-    let s = mix(camera.motion_scale[0].xyz, camera.motion_scale[1].xyz, dt);
-    let xx = q.x * q.x;
-    let yy = q.y * q.y;
-    let zz = q.z * q.z;
-    let xy = q.x * q.y;
-    let xz = q.x * q.z;
-    let yz = q.y * q.z;
-    let wx = q.x * q.w;
-    let wy = q.y * q.w;
-    let wz = q.z * q.w;
-    return mat4x4<f32>(
-        vec4<f32>(1.0 - 2.0 * (yy + zz), 2.0 * (xy + wz), 2.0 * (xz - wy), 0.0) * s.x,
-        vec4<f32>(2.0 * (xy - wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz + wx), 0.0) * s.y,
-        vec4<f32>(2.0 * (xz + wy), 2.0 * (yz - wx), 1.0 - 2.0 * (xx + yy), 0.0) * s.z,
-        vec4<f32>(t, 1.0),
-    );
-}
-
 @compute @workgroup_size(8, 8, 1)
 fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (global_id.x >= viewport.tile_width || global_id.y >= viewport.tile_height) {
@@ -83,7 +45,9 @@ fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (camera.disable_pixel_jitter == 0u) {
         time_u = sampler_get_1d(pixel_index, 3u);
     }
-    let camera_to_world = camera_to_world_at(mix(camera.motion_times.z, camera.motion_times.w, time_u));
+    let time = mix(camera.motion_times.z, camera.motion_times.w, time_u);
+    pixel_sample_states[pixel_index].time = time;
+    let camera_to_world = camera_to_world_at(time);
     var origin = (camera_to_world * vec4<f32>(0.0, 0.0, 0.0, 1.0)).xyz;
     var direction = normalize((camera_to_world * vec4<f32>(camera_point.xyz, 0.0)).xyz);
     if (camera.lens_radius > 0.0) {

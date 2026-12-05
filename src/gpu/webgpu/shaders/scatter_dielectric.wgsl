@@ -76,7 +76,8 @@ fn scatter_dielectric(@builtin(global_invocation_id) global_id: vec3<u32>) {
                     atomicStore(&bssrdf_work.state.overflow, 1u); set_render_error(); return;
                 }
                 bssrdf_work.items[index] = BSSRDFProbeWorkItem(surface.position,
-                    vec4<f32>(normal, 0.0), sigma_t, rho, sample, material.table_index,
+                    vec4<f32>(normal, pixel_sample_states[pixel_index].time), sigma_t, rho,
+                    sample, material.table_index,
                     surface.material_root, pixel_index, ray_index);
                 var entry_ray = ray;
                 entry_ray.beta = next_beta;

@@ -81,7 +81,9 @@ Material "interface"
     assert_eq!(instance.material_root, INVALID_INDEX);
     assert_eq!(instance.alpha, AlphaMask::Constant(0.5));
     assert!(scene.materials.nodes.is_empty());
-    let gpu = convert_instances(&scene, scene.geometry.geometries.len()).unwrap();
+    let gpu = convert_instances(&scene, scene.geometry.geometries.len())
+        .unwrap()
+        .0;
     assert_eq!(gpu[0].alpha_kind, ALPHA_MASK_CONSTANT);
     assert_eq!(f32::from_bits(gpu[0].alpha_value), 0.5);
 }
@@ -105,7 +107,9 @@ Material "diffuse"
     assert_eq!(scene.materials.nodes.len(), 1);
     assert_eq!(scene.materials.nodes[0].attributes.len(), 1);
     assert_eq!(scene.materials.nodes[0].attributes[0].name, "reflectance");
-    let gpu = convert_instances(&scene, scene.geometry.geometries.len()).unwrap();
+    let gpu = convert_instances(&scene, scene.geometry.geometries.len())
+        .unwrap()
+        .0;
     assert_eq!(
         (gpu[0].alpha_kind, gpu[0].alpha_value),
         (ALPHA_MASK_TEXTURE, root)
@@ -160,12 +164,12 @@ fn instance_alpha_conversion_rejects_invalid_values_and_texture_roots() {
     }
     for value in [-0.5, -0.0, 0.0, 0.5, 1.0, 1.5] {
         scene.instances[0].alpha = AlphaMask::Constant(value);
-        let gpu = convert_instances(&scene, 1).unwrap();
+        let gpu = convert_instances(&scene, 1).unwrap().0;
         assert_eq!(gpu[0].alpha_value, value.to_bits());
     }
     scene.instances[0].alpha = AlphaMask::Opaque;
     assert_eq!(
-        convert_instances(&scene, 1).unwrap()[0].alpha_kind,
+        convert_instances(&scene, 1).unwrap().0[0].alpha_kind,
         ALPHA_MASK_OPAQUE
     );
 }

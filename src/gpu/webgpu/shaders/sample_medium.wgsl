@@ -378,6 +378,7 @@ fn sample_medium(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 surface.primitive_index,
                 vec3<f32>(1.0 - surface.barycentric.x - surface.barycentric.y,
                           surface.barycentric.x, surface.barycentric.y),
+                pixel_sample_states[pixel_index].time,
             );
             if (triangle.valid == 0u) { return; }
             var boundary = surface;

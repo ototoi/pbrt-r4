@@ -749,6 +749,122 @@ Shape "sphere"
     let root = root.read().unwrap();
     let shape = root.children.last().unwrap().read().unwrap();
     assert_eq!(shape.transform.matrix[3], 0.0);
+    let motion = shape.motion.as_ref().unwrap();
+    assert_eq!(motion.end_transform.matrix[3], 1.0);
+    assert_eq!(motion.transform_times, [0.0, 1.0]);
+}
+
+fn flat_scene_from(scene: &str) -> pbrt_r4::gpu::flat::Scene {
+    let mut builder = SceneBuilder::new();
+    parse_string(scene, &mut builder).expect("scene should parse");
+    let root = builder.build_gpu_ir_node().unwrap();
+    {
+        let mut node = root.write().unwrap();
+        tessellate_shapes(&mut node).unwrap();
+        prepare_triangle_meshes(&mut node).unwrap();
+    }
+    pbrt_r4::gpu::flat::flatten_node(root).unwrap()
+}
+
+#[test]
+fn flatten_carries_animated_shape_world_motion() {
+    let scene = flat_scene_from(
+        r#"
+AttributeBegin
+Translate 0 2 0
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+Shape "sphere"
+AttributeEnd
+Shape "sphere"
+"#,
+    );
+    // SceneBuilder emits static shapes before animated ones.
+    let animated = &scene.instances[1];
+    let motion = animated.motion.as_ref().unwrap();
+    assert_eq!(animated.transform[3], 0.0);
+    assert_eq!(animated.transform[7], 2.0);
+    let end = world_end(motion);
+    assert_eq!(end[3], 1.0);
+    assert_eq!(end[7], 2.0);
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_carries_animated_object_instance_motion() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+Translate 0 0 3
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    let motion = scene.instances[0].motion.as_ref().unwrap();
+    assert_eq!(scene.instances[0].transform[3], 0.0);
+    let end = world_end(motion);
+    assert_eq!(end[3], 1.0);
+    assert_eq!(end[11], 3.0);
+}
+
+fn world_end(motion: &pbrt_r4::gpu::flat::InstanceMotion) -> [f32; 16] {
+    use pbrt_r4::gpu::flat::multiply_transform;
+    multiply_transform(
+        &multiply_transform(&motion.prefix, &motion.end),
+        &motion.suffix,
+    )
+}
+
+#[test]
+fn flatten_interpolates_animated_instance_before_static_child_transform() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+Translate 2 0 0
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Rotate 90 0 0 1
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    let motion = scene.instances[0].motion.as_ref().unwrap();
+    let animated = motion.animated_transform().unwrap();
+    let middle = animated.interpolate(0.5).m.m;
+    let middle: [f32; 16] = std::array::from_fn(|i| middle[i] as f32);
+    let world = pbrt_r4::gpu::flat::multiply_transform(
+        &pbrt_r4::gpu::flat::multiply_transform(&motion.prefix, &middle),
+        &motion.suffix,
+    );
+    let center = [world[3], world[7], world[11]];
+    let half = std::f32::consts::SQRT_2;
+    assert!((center[0] - half).abs() < 1e-4, "{center:?}");
+    assert!((center[1] - half).abs() < 1e-4, "{center:?}");
+}
+
+#[test]
+fn flatten_keeps_start_transform_for_nested_motion() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_none());
 }
 
 #[test]
@@ -1440,4 +1556,35 @@ fn triangle_mesh_accepts_empty_normals_in_cpu_and_gpu() {
         .unwrap()
         .normals
         .is_none());
+}
+
+#[test]
+fn flatten_animated_shape_ignores_animation_handedness() {
+    let scene = flat_scene_from(
+        r#"
+AttributeBegin
+Scale -1 1 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+Shape "disk"
+AttributeEnd
+"#,
+    );
+    let disk = &scene.instances[0];
+    assert!(disk.motion.is_some());
+    assert!(!disk.shape_transform_swaps_handedness);
+}
+
+#[test]
+fn flatten_static_camera_keeps_shutter_interval() {
+    let scene = flat_scene_from(
+        r#"
+Camera "perspective" "float shutteropen" 2 "float shutterclose" 3
+Film "rgb" "integer xresolution" 1 "integer yresolution" 1
+WorldBegin
+Shape "sphere"
+"#,
+    );
+    assert_eq!(scene.camera.motion.as_ref().unwrap().shutter, [2.0, 3.0]);
 }
