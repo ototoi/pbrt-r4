@@ -52,7 +52,7 @@ dirs = { version = "=6.0.0", optional = true }
 # webgpu
 
 [target.'cfg(windows)'.dependencies]
-wgpu = { version = "=30.0.0", optional = true, default-features = false, features = [
+wgpu = { version = "=31.0.1", optional = true, default-features = false, features = [
     "std",
     "wgsl",
     "dx12",
@@ -60,14 +60,14 @@ wgpu = { version = "=30.0.0", optional = true, default-features = false, feature
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-wgpu = { version = "=30.0.0", optional = true, default-features = false, features = [
+wgpu = { version = "=31.0.1", optional = true, default-features = false, features = [
     "std",
     "wgsl",
     "vulkan",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-wgpu = { version = "=30.0.0", optional = true, default-features = false, features = [
+wgpu = { version = "=31.0.1", optional = true, default-features = false, features = [
     "std",
     "wgsl",
     "metal",
@@ -75,7 +75,7 @@ wgpu = { version = "=30.0.0", optional = true, default-features = false, feature
 
 [dev-dependencies]
 # Same naga as wgpu; msl-out checks the Metal translation on any host.
-naga = { version = "=30.0.1", features = ["wgsl-in", "msl-out"] }
+naga = { version = "=31.0.1", features = ["wgsl-in", "msl-out"] }
 libm = "=0.2.11"
 
 #[profile.release]

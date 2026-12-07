@@ -43,6 +43,7 @@ fn noise_table_storage() {
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::Performance,
         trace: wgpu::Trace::Off,
+        default_queue: Default::default(),
     }))
     .expect("WebGPU device creation failed");
 
@@ -153,6 +154,7 @@ fn noise_table_storage() {
                         format: wgpu::TextureFormat::R8Uint,
                         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                         view_formats: &[],
+                        texture_binding_view_dimension: None,
                     });
                     let values = permutation
                         .iter()
@@ -188,6 +190,7 @@ fn noise_table_storage() {
                         format: wgpu::TextureFormat::R8Uint,
                         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                         view_formats: &[],
+                        texture_binding_view_dimension: None,
                     });
                     let mut values = vec![0u8; 256 * 257];
                     for a in 0..256usize {
@@ -323,6 +326,7 @@ fn noise_pair_texture_upload() {
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::Performance,
         trace: wgpu::Trace::Off,
+        default_queue: Default::default(),
     }))
     .expect("WebGPU device creation failed");
     let mut expected = vec![0u8; 256 * 256];
@@ -344,6 +348,7 @@ fn noise_pair_texture_upload() {
         format: wgpu::TextureFormat::R8Uint,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     queue.write_texture(
         texture.as_image_copy(),

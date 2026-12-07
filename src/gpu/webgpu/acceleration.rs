@@ -119,6 +119,8 @@ pub fn build(
             } else {
                 TLAS_MASK_STATIC
             },
+            0,
+            wgpu::AccelerationStructureInstanceFlags::empty(),
         ));
     }
 

@@ -704,6 +704,7 @@ fn selected_formats_reduce_native_texture_allocations() {
             format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     };
     let selected: Vec<_> = formats.into_iter().map(create).collect();

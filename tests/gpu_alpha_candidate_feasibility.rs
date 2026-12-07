@@ -123,6 +123,8 @@ fn non_opaque_candidates_can_be_rejected_or_confirmed_using_a_texture() {
         [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
         0,
         0xff,
+        0,
+        wgpu::AccelerationStructureInstanceFlags::empty(),
     ));
 
     let textures: Vec<_> = [0u8, 255u8]
@@ -141,6 +143,7 @@ fn non_opaque_candidates_can_be_rejected_or_confirmed_using_a_texture() {
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             context.queue.write_texture(
                 texture.as_image_copy(),
