@@ -439,7 +439,18 @@ fn inverse_radical_inverse(base: u32, inverse_in: u32, digit_count: u32) -> u32 
     return index;
 }
 
+var<private> halton_index_cache_key: vec3<u32> = vec3<u32>(0xffffffffu);
+var<private> halton_index_cache_value: u32;
+
 fn halton_index(pixel: vec2<u32>, sample_index: u32) -> u32 {
+    let key = vec3<u32>(pixel, sample_index);
+    if (all(key == halton_index_cache_key)) { return halton_index_cache_value; }
+    halton_index_cache_key = key;
+    halton_index_cache_value = halton_index_uncached(pixel, sample_index);
+    return halton_index_cache_value;
+}
+
+fn halton_index_uncached(pixel: vec2<u32>, sample_index: u32) -> u32 {
     let base_scales = halton_base_scales();
     let base_exponents = halton_base_exponents();
     let mult_inverse = halton_mult_inverse();
