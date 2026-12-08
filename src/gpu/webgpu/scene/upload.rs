@@ -158,6 +158,7 @@ pub fn upload_texture_images(
             format: upload.format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         for (mip_level, level) in mipmap.levels.iter().enumerate() {
             let [level_width, level_height] = level.resolution;
@@ -225,6 +226,7 @@ pub(super) fn upload_measured_atlas(
                 format: wgpu::TextureFormat::Rgba32Float,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             });
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
