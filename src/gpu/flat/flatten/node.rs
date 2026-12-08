@@ -529,8 +529,9 @@ pub fn flatten_node_ref(
     Ok(())
 }
 
-/// Composes the world motion of a node. A single `AnimatedTransform` cannot
-/// represent two animated levels, so nested motion keeps the start transform.
+/// Composes the world motion of a node. Nested motion is collapsed into one
+/// world-space start/end pair when the two levels can be represented by a
+/// single `AnimatedTransform`.
 fn combine_motion(
     parent_transform: &Transform,
     parent_motion: Option<&InstanceMotion>,
@@ -551,9 +552,47 @@ fn combine_motion(
             suffix: identity_transform(),
             transform_times: local.transform_times,
         }),
-        (Some(_), Some(_)) => {
-            builder.nested_motion_count += 1;
-            None
+        (Some(parent), Some(local)) => {
+            let composed = compose_nested_motion(parent, local_transform, local);
+            if composed.is_decomposable() {
+                Some(composed)
+            } else {
+                builder.nested_motion_count += 1;
+                None
+            }
         }
+    }
+}
+
+fn compose_nested_motion(
+    parent: &InstanceMotion,
+    local_transform: &Transform,
+    local: &NodeMotion,
+) -> InstanceMotion {
+    // At the union interval's endpoints each level is clamped to its own
+    // start or end, so the world endpoints are products of those matrices.
+    let start = multiply_transform(
+        &multiply_transform(
+            &multiply_transform(&parent.prefix, &parent.start),
+            &parent.suffix,
+        ),
+        local_transform,
+    );
+    let end = multiply_transform(
+        &multiply_transform(
+            &multiply_transform(&parent.prefix, &parent.end),
+            &parent.suffix,
+        ),
+        &local.end_transform.matrix,
+    );
+    InstanceMotion {
+        prefix: identity_transform(),
+        start,
+        end,
+        suffix: identity_transform(),
+        transform_times: [
+            parent.transform_times[0].min(local.transform_times[0]),
+            parent.transform_times[1].max(local.transform_times[1]),
+        ],
     }
 }

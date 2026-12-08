@@ -85,7 +85,7 @@ pub fn flatten_node_with_material_override(
     )?;
     if builder.nested_motion_count > 0 {
         log::warn!(
-            "WebGPU does not support nested animated transforms; using the start transform for {} of them.",
+            "WebGPU could not compose {} nested animated transform(s); using the start transform.",
             builder.nested_motion_count
         );
     }

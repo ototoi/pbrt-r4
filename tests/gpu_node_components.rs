@@ -849,7 +849,7 @@ ObjectInstance "ball"
 }
 
 #[test]
-fn flatten_keeps_start_transform_for_nested_motion() {
+fn flatten_composes_nested_motion_world_transform() {
     let scene = flat_scene_from(
         r#"
 ObjectBegin "ball"
@@ -864,7 +864,178 @@ ActiveTransform All
 ObjectInstance "ball"
 "#,
     );
+    let motion = scene.instances[0]
+        .motion
+        .as_ref()
+        .expect("nested motion should be composed");
+    assert_eq!(motion.prefix, pbrt_r4::gpu::flat::identity_transform());
+    assert_eq!(motion.suffix, pbrt_r4::gpu::flat::identity_transform());
+    assert_eq!(motion.transform_times, [0.0, 1.0]);
+    assert_eq!(motion.start, pbrt_r4::gpu::flat::identity_transform());
+    let end = world_end(motion);
+    assert_eq!(end[3], 1.0);
+    assert_eq!(end[7], 1.0);
+    assert_eq!(end[11], 0.0);
+}
+
+#[test]
+fn flatten_composes_rotating_child_under_moving_parent() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "wheel"
+ActiveTransform EndTime
+Rotate 90 0 0 1
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 2 0 0
+ActiveTransform All
+ObjectInstance "wheel"
+"#,
+    );
+    let motion = scene.instances[0]
+        .motion
+        .as_ref()
+        .expect("nested motion should be composed");
+    assert_eq!(motion.start, pbrt_r4::gpu::flat::identity_transform());
+    let end = world_end(motion);
+    // Translate(2,0,0) * RotateZ(90): x maps to y, then moves by 2 along x.
+    let expected = [
+        0.0, -1.0, 0.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    for (i, (a, e)) in end.iter().zip(expected).enumerate() {
+        assert!((a - e).abs() < 1e-5, "index {i}: {end:?}");
+    }
+}
+
+#[test]
+fn flatten_composes_nested_motion_over_the_union_of_time_ranges() {
+    let scene = flat_scene_from(
+        r#"
+TransformTimes 0.5 1.5
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+TransformTimes 0 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    let motion = scene.instances[0]
+        .motion
+        .as_ref()
+        .expect("nested motion should be composed");
+    assert_eq!(motion.transform_times, [0.0, 1.5]);
+    let end = world_end(motion);
+    assert_eq!((end[3], end[7], end[11]), (1.0, 1.0, 0.0));
+}
+
+#[test]
+fn flatten_keeps_start_transform_when_nested_motion_cannot_compose() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Scale 0 1 1
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
     assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_keeps_start_transform_when_nested_motion_hides_a_reflection() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Scale -1 1 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    // Interpolating the decomposed endpoints would drop the mirror.
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_keeps_start_transform_for_a_hidden_reflection_far_from_the_origin() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Translate 3000 0 0
+Scale -1 1 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_keeps_start_transform_for_a_hidden_reflection_beside_a_large_scale() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Scale -1 3000 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_composes_nested_motion_under_a_non_uniform_scale() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Translate 3000 0 0
+Scale 1 3000 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_some());
 }
 
 #[test]
