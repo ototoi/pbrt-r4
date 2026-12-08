@@ -86,6 +86,17 @@ fn evaluate_coated_child(parent: u32, parent_kind: u32, slot: u32, input: Attrib
     return e;
 }
 
+// Readers use values[0..6) except hair, which fills values[8]; skip the unused slots to save bandwidth.
+fn store_attributes_eval_work_item(index: u32, e: AttributesEvalWorkItem) {
+    attributes_eval_work_items[index].material_node = e.material_node;
+    attributes_eval_work_items[index].child_work_item0 = e.child_work_item0;
+    attributes_eval_work_items[index].child_work_item1 = e.child_work_item1;
+    attributes_eval_work_items[index].bxdf_kind = e.bxdf_kind;
+    attributes_eval_work_items[index].selected_child_work_item = e.selected_child_work_item;
+    let count = select(6u, 9u, e.bxdf_kind == MATERIAL_KIND_HAIR);
+    for (var i = 0u; i < count; i++) { attributes_eval_work_items[index].values[i] = e.values[i]; }
+}
+
 fn resolved_bump_material_node(material_root: MaterialRoot, attributes_base: u32) -> u32 {
     var node_index = material_root.node_offset;
     for (var depth = 0u; depth < material_root.node_count; depth++) {
@@ -188,7 +199,7 @@ fn evaluate_attributes(@builtin(global_invocation_id) id: vec3<u32>) {
         if (node.child0 != 0xffffffffu) { e.child_work_item0 = base + node.child0 - material_root.node_offset; }
         if (node.child1 != 0xffffffffu) { e.child_work_item1 = base + node.child1 - material_root.node_offset; }
         if (e.bxdf_kind == MATERIAL_KIND_MIX) { if (node.child0 == 0xffffffffu || node.child1 == 0xffffffffu) { set_render_error(); return; } let amount = clamp(e.values[0].x, 0.0, 1.0); e.selected_child_work_item = select(e.child_work_item1, e.child_work_item0, samples.indirect.x < amount); }
-        attributes_eval_work_items[base + node_index - material_root.node_offset] = e; node_index = next_material_node(material_root, node_index);
+        store_attributes_eval_work_item(base + node_index - material_root.node_offset, e); node_index = next_material_node(material_root, node_index);
     }
     if (surface.flags == 0u) {
         apply_surface_bump(pixel, surface, material_root, base);
