@@ -879,6 +879,83 @@ ObjectInstance "ball"
 }
 
 #[test]
+fn flatten_composes_rotating_child_under_moving_parent() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "wheel"
+ActiveTransform EndTime
+Rotate 90 0 0 1
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 2 0 0
+ActiveTransform All
+ObjectInstance "wheel"
+"#,
+    );
+    let motion = scene.instances[0]
+        .motion
+        .as_ref()
+        .expect("nested motion should be composed");
+    assert_eq!(motion.start, pbrt_r4::gpu::flat::identity_transform());
+    let end = world_end(motion);
+    // Translate(2,0,0) * RotateZ(90): x maps to y, then moves by 2 along x.
+    let expected = [
+        0.0, -1.0, 0.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    for (i, (a, e)) in end.iter().zip(expected).enumerate() {
+        assert!((a - e).abs() < 1e-5, "index {i}: {end:?}");
+    }
+}
+
+#[test]
+fn flatten_composes_nested_motion_over_the_union_of_time_ranges() {
+    let scene = flat_scene_from(
+        r#"
+TransformTimes 0.5 1.5
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+TransformTimes 0 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    let motion = scene.instances[0]
+        .motion
+        .as_ref()
+        .expect("nested motion should be composed");
+    assert_eq!(motion.transform_times, [0.0, 1.5]);
+    let end = world_end(motion);
+    assert_eq!((end[3], end[7], end[11]), (1.0, 1.0, 0.0));
+}
+
+#[test]
+fn flatten_keeps_start_transform_when_nested_motion_cannot_compose() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Scale 0 1 1
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
 fn scene_builder_gpu_camera_node_carries_camera_motion() {
     let mut builder = SceneBuilder::new();
     builder.camera_to_world[0] = pbrt_r4::util::transform::Transform::translate(-1.0, 0.0, 0.0);
