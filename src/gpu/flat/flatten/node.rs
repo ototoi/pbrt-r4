@@ -537,7 +537,7 @@ fn combine_motion(
     parent_motion: Option<&InstanceMotion>,
     local_transform: &Transform,
     local_motion: Option<&NodeMotion>,
-    builder: &mut FlatBuilder,
+    _builder: &mut FlatBuilder,
 ) -> Option<InstanceMotion> {
     match (parent_motion, local_motion) {
         (None, None) => None,
@@ -552,33 +552,40 @@ fn combine_motion(
             suffix: identity_transform(),
             transform_times: local.transform_times,
         }),
-        (Some(parent), Some(local)) if parent.transform_times == local.transform_times => {
-            let start = multiply_transform(
-                &multiply_transform(
-                    &multiply_transform(&parent.prefix, &parent.start),
-                    &parent.suffix,
-                ),
-                local_transform,
-            );
-            let end = multiply_transform(
-                &multiply_transform(
-                    &multiply_transform(&parent.prefix, &parent.end),
-                    &parent.suffix,
-                ),
-                &local.end_transform.matrix,
-            );
-            Some(InstanceMotion {
-                prefix: identity_transform(),
-                start,
-                end,
-                suffix: identity_transform(),
-                transform_times: parent.transform_times,
-            })
-        }
-        (Some(_), Some(_)) => {
-            builder.nested_motion_count += 1;
-            None
-        }
+        (Some(parent), Some(local)) => Some(compose_nested_motion(parent, local_transform, local)),
+    }
+}
+
+fn compose_nested_motion(
+    parent: &InstanceMotion,
+    local_transform: &Transform,
+    local: &NodeMotion,
+) -> InstanceMotion {
+    // At the union interval's endpoints each level is clamped to its own
+    // start or end, so the world endpoints are products of those matrices.
+    let start = multiply_transform(
+        &multiply_transform(
+            &multiply_transform(&parent.prefix, &parent.start),
+            &parent.suffix,
+        ),
+        local_transform,
+    );
+    let end = multiply_transform(
+        &multiply_transform(
+            &multiply_transform(&parent.prefix, &parent.end),
+            &parent.suffix,
+        ),
+        &local.end_transform.matrix,
+    );
+    InstanceMotion {
+        prefix: identity_transform(),
+        start,
+        end,
+        suffix: identity_transform(),
+        transform_times: [
+            parent.transform_times[0].min(local.transform_times[0]),
+            parent.transform_times[1].max(local.transform_times[1]),
+        ],
     }
 }
 
@@ -658,6 +665,48 @@ mod tests {
         assert_eq!(composed.prefix, identity_transform());
         assert_eq!(composed.suffix, identity_transform());
         assert_eq!(composed.transform_times, [0.0, 1.0]);
+        assert_matrix_eq(&composed.start, &expected_start);
+        assert_matrix_eq(&composed.end, &expected_end);
+    }
+
+    #[test]
+    fn combine_motion_uses_union_of_differing_time_ranges() {
+        let parent = InstanceMotion {
+            prefix: translation(0.0, 0.0, 10.0),
+            start: translation(1.0, 0.0, 0.0),
+            end: translation(2.0, 0.0, 0.0),
+            suffix: translation(0.0, 5.0, 0.0),
+            transform_times: [0.0, 1.0],
+        };
+        let local_start = translation(0.0, 1.0, 0.0);
+        let local = node_motion(rotation_z(90.0), [0.5, 1.5]);
+        let mut builder = FlatBuilder::default();
+
+        let composed = combine_motion(
+            &identity_transform(),
+            Some(&parent),
+            &local_start,
+            Some(&local),
+            &mut builder,
+        )
+        .expect("nested motion with differing time ranges should compose");
+
+        let expected_start = multiply_transform(
+            &multiply_transform(
+                &multiply_transform(&parent.prefix, &parent.start),
+                &parent.suffix,
+            ),
+            &local_start,
+        );
+        let expected_end = multiply_transform(
+            &multiply_transform(
+                &multiply_transform(&parent.prefix, &parent.end),
+                &parent.suffix,
+            ),
+            &local.end_transform.matrix,
+        );
+        assert_eq!(builder.nested_motion_count, 0);
+        assert_eq!(composed.transform_times, [0.0, 1.5]);
         assert_matrix_eq(&composed.start, &expected_start);
         assert_matrix_eq(&composed.end, &expected_end);
     }
