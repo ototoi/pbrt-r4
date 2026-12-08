@@ -22,7 +22,7 @@ use super::super::material::MaterialKind;
 use super::super::profile;
 use super::super::stage::ComputeStageId;
 use super::dispatch::{dispatch, dispatch_count, dispatch_indirect};
-use super::tiles::{compute_tiles, tile_grid_dims, DEFAULT_DISPLAY_UPDATE_INTERVAL};
+use super::tiles::{compute_tiles, tile_grid_dims};
 
 impl super::WavefrontPathIntegrator {
     fn sample_queued_lights(&self, encoder: &mut wgpu::CommandEncoder) {
@@ -561,7 +561,6 @@ impl super::WavefrontPathIntegrator {
         let mut reporter = self
             .show_progress
             .then(|| ProgressReporter::new(total_iterations as usize, &self.scene.output.filename));
-        let mut last_display_update = Instant::now();
         log::info!(
             "GPU render: starting samples={samples_per_pixel} depth={} tiles={tile_count}",
             self.scene.render_settings.max_depth,
@@ -608,11 +607,7 @@ impl super::WavefrontPathIntegrator {
                 );
                 self.film.complete_sample()?;
                 log::info!("GPU render: sample {sample_index} complete");
-                let completed_iterations = self.film.completed_samples();
-                if !self.film.has_no_display()
-                    && (last_display_update.elapsed() >= DEFAULT_DISPLAY_UPDATE_INTERVAL
-                        || completed_iterations == total_iterations)
-                {
+                if !self.film.has_no_display() && sample_index + 1 == samples_per_pixel {
                     let mut display_encoder = self.context.device.create_command_encoder(
                         &wgpu::CommandEncoderDescriptor {
                             label: Some("pbrt-r4 WebGPU display readback encoder"),
@@ -631,7 +626,6 @@ impl super::WavefrontPathIntegrator {
                     if let Err(error) = self.film.update_display() {
                         log::warn!("WebGPU Film display update failed: {error}");
                     }
-                    last_display_update = Instant::now();
                 }
                 if let Some(reporter) = reporter.as_mut() {
                     reporter.update(1);
