@@ -56,15 +56,21 @@ fn exact_trs(m: &Transform) -> bool {
     };
     let rebuilt =
         Matrix4x4::translate(t.x, t.y, t.z) * r.to_matrix() * Matrix4x4::scale(s.x, s.y, s.z);
-    // Translation is copied exactly; compare only the linear part, so a
-    // distant translation cannot widen the tolerance.
-    let linear = |i: usize| (0..3).contains(&(i / 4)) && (0..3).contains(&(i % 4));
-    let size = (0..16)
-        .filter(|&i| linear(i))
-        .fold(Float::EPSILON, |a, i| a.max(m.m[i].abs()));
-    (0..16)
-        .filter(|&i| linear(i))
-        .all(|i| (m.m[i] - rebuilt.m[i]).abs() <= 1e-3 * size)
+    let a = |r: usize, c: usize| m.m[4 * r + c];
+    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
+        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
+        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    // TRS cannot hold a reflection.
+    if det <= 0.0 {
+        return false;
+    }
+    // Translation is copied exactly. Compare each axis (column) of the
+    // linear part against its own length, so a large scale or translation
+    // elsewhere cannot widen the tolerance.
+    (0..3).all(|c| {
+        let length = (0..3).map(|r| a(r, c) * a(r, c)).sum::<Float>().sqrt();
+        (0..3).all(|r| (a(r, c) - rebuilt.m[4 * r + c]).abs() <= 1e-3 * length)
+    })
 }
 
 impl InstanceMotion {

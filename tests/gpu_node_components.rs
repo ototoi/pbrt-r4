@@ -998,6 +998,47 @@ ObjectInstance "ball"
 }
 
 #[test]
+fn flatten_keeps_start_transform_for_a_hidden_reflection_beside_a_large_scale() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Scale -1 3000 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
+fn flatten_composes_nested_motion_under_a_non_uniform_scale() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Translate 3000 0 0
+Scale 1 3000 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    assert!(scene.instances[0].motion.is_some());
+}
+
+#[test]
 fn scene_builder_gpu_camera_node_carries_camera_motion() {
     let mut builder = SceneBuilder::new();
     builder.camera_to_world[0] = pbrt_r4::util::transform::Transform::translate(-1.0, 0.0, 0.0);
