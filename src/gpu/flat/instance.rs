@@ -56,10 +56,15 @@ fn exact_trs(m: &Transform) -> bool {
     };
     let rebuilt =
         Matrix4x4::translate(t.x, t.y, t.z) * r.to_matrix() * Matrix4x4::scale(s.x, s.y, s.z);
-    let size = m.m.iter().fold(1.0 as Float, |a, v| a.max(v.abs()));
-    m.m.iter()
-        .zip(rebuilt.m.iter())
-        .all(|(a, b)| (a - b).abs() <= 1e-3 * size)
+    // Translation is copied exactly; compare only the linear part, so a
+    // distant translation cannot widen the tolerance.
+    let linear = |i: usize| (0..3).contains(&(i / 4)) && (0..3).contains(&(i % 4));
+    let size = (0..16)
+        .filter(|&i| linear(i))
+        .fold(Float::EPSILON, |a, i| a.max(m.m[i].abs()));
+    (0..16)
+        .filter(|&i| linear(i))
+        .all(|i| (m.m[i] - rebuilt.m[i]).abs() <= 1e-3 * size)
 }
 
 impl InstanceMotion {
