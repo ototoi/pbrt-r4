@@ -537,7 +537,7 @@ fn combine_motion(
     parent_motion: Option<&InstanceMotion>,
     local_transform: &Transform,
     local_motion: Option<&NodeMotion>,
-    _builder: &mut FlatBuilder,
+    builder: &mut FlatBuilder,
 ) -> Option<InstanceMotion> {
     match (parent_motion, local_motion) {
         (None, None) => None,
@@ -552,7 +552,15 @@ fn combine_motion(
             suffix: identity_transform(),
             transform_times: local.transform_times,
         }),
-        (Some(parent), Some(local)) => Some(compose_nested_motion(parent, local_transform, local)),
+        (Some(parent), Some(local)) => {
+            let composed = compose_nested_motion(parent, local_transform, local);
+            if composed.is_decomposable() {
+                Some(composed)
+            } else {
+                builder.nested_motion_count += 1;
+                None
+            }
+        }
     }
 }
 
@@ -709,6 +717,32 @@ mod tests {
         assert_eq!(composed.transform_times, [0.0, 1.5]);
         assert_matrix_eq(&composed.start, &expected_start);
         assert_matrix_eq(&composed.end, &expected_end);
+    }
+
+    #[test]
+    fn combine_motion_falls_back_when_composed_matrix_cannot_be_decomposed() {
+        let parent = InstanceMotion {
+            prefix: identity_transform(),
+            start: identity_transform(),
+            end: translation(1.0, 0.0, 0.0),
+            suffix: identity_transform(),
+            transform_times: [0.0, 1.0],
+        };
+        let mut singular = identity_transform();
+        singular[0] = 0.0;
+        let local = node_motion(singular, [0.0, 1.0]);
+        let mut builder = FlatBuilder::default();
+
+        let composed = combine_motion(
+            &identity_transform(),
+            Some(&parent),
+            &identity_transform(),
+            Some(&local),
+            &mut builder,
+        );
+
+        assert!(composed.is_none());
+        assert_eq!(builder.nested_motion_count, 1);
     }
 
     #[test]

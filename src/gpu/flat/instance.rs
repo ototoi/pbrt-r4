@@ -1,6 +1,7 @@
 use super::Transform;
 use crate::util::base::{Float, Point3f};
 use crate::util::geometry::Bounds3f;
+use crate::util::transform::decompose::decompose;
 use crate::util::transform::{AnimatedTransform, Matrix4x4, Transform as CpuTransform};
 
 /// Shape-hit coverage, separate from the surface BSDF, as in pbrt-v4 primitives.
@@ -48,6 +49,15 @@ fn to_cpu_transform(m: &Transform) -> CpuTransform {
 }
 
 impl InstanceMotion {
+    /// Returns whether both endpoint matrices can be decomposed into the
+    /// translation/rotation/scale representation used by `AnimatedTransform`.
+    pub fn is_decomposable(&self) -> bool {
+        const EPS: Float = Float::EPSILON * 1e+2;
+        let start = Matrix4x4::from(self.start.map(|value| value as Float));
+        let end = Matrix4x4::from(self.end.map(|value| value as Float));
+        decompose(&start, EPS, 100).is_some() && decompose(&end, EPS, 100).is_some()
+    }
+
     pub fn animated_transform(&self) -> Option<AnimatedTransform> {
         AnimatedTransform::new(
             &to_cpu_transform(&self.start),
