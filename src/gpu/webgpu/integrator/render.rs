@@ -10,13 +10,13 @@ use crate::util::misc::ProgressReporter;
 use super::super::abi::{
     QueueState, QUEUE_DISPATCH_SLOT_CURRENT_RAY, QUEUE_DISPATCH_SLOT_DIRECT_EVAL,
     QUEUE_DISPATCH_SLOT_ESCAPED, QUEUE_DISPATCH_SLOT_HIT_AREA, QUEUE_DISPATCH_SLOT_MATERIAL_EVAL,
-    QUEUE_DISPATCH_SLOT_MEDIUM_SCATTER, QUEUE_DISPATCH_SLOT_NEXT_RAY,
-    QUEUE_DISPATCH_SLOT_SAMPLE_AREA_LIGHT, QUEUE_DISPATCH_SLOT_SAMPLE_IMAGE_INFINITE_LIGHT,
-    QUEUE_DISPATCH_SLOT_SAMPLE_OTHER_LIGHT, QUEUE_DISPATCH_SLOT_SCATTER_COATED,
-    QUEUE_DISPATCH_SLOT_SCATTER_CONDUCTOR, QUEUE_DISPATCH_SLOT_SCATTER_DIELECTRIC,
-    QUEUE_DISPATCH_SLOT_SCATTER_DIFFUSE, QUEUE_DISPATCH_SLOT_SCATTER_DIFFUSE_TRANSMISSION,
-    QUEUE_DISPATCH_SLOT_SCATTER_HAIR, QUEUE_DISPATCH_SLOT_SCATTER_MEASURED,
-    QUEUE_DISPATCH_SLOT_SCATTER_THIN_DIELECTRIC, QUEUE_DISPATCH_SLOT_SHADOW, WORKGROUP_SIZE,
+    QUEUE_DISPATCH_SLOT_MEDIUM_SCATTER, QUEUE_DISPATCH_SLOT_SAMPLE_AREA_LIGHT,
+    QUEUE_DISPATCH_SLOT_SAMPLE_IMAGE_INFINITE_LIGHT, QUEUE_DISPATCH_SLOT_SAMPLE_OTHER_LIGHT,
+    QUEUE_DISPATCH_SLOT_SCATTER_COATED, QUEUE_DISPATCH_SLOT_SCATTER_CONDUCTOR,
+    QUEUE_DISPATCH_SLOT_SCATTER_DIELECTRIC, QUEUE_DISPATCH_SLOT_SCATTER_DIFFUSE,
+    QUEUE_DISPATCH_SLOT_SCATTER_DIFFUSE_TRANSMISSION, QUEUE_DISPATCH_SLOT_SCATTER_HAIR,
+    QUEUE_DISPATCH_SLOT_SCATTER_MEASURED, QUEUE_DISPATCH_SLOT_SCATTER_THIN_DIELECTRIC,
+    QUEUE_DISPATCH_SLOT_SHADOW, WORKGROUP_SIZE,
 };
 use super::super::material::MaterialKind;
 use super::super::profile;
@@ -76,7 +76,12 @@ impl super::WavefrontPathIntegrator {
     }
 
     fn bind_groups(&self, id: ComputeStageId) -> &[wgpu::BindGroup; 2] {
-        self.bind_groups
+        let bind_groups = if self.rays_swapped.get() {
+            &self.swapped_bind_groups
+        } else {
+            &self.bind_groups
+        };
+        bind_groups
             .get(&id)
             .expect("stage bind group is registered")
     }
@@ -432,13 +437,6 @@ impl super::WavefrontPathIntegrator {
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("pbrt-r4 next-ray queue encoder"),
                 });
-        dispatch_indirect(
-            &mut next_encoder,
-            self.pipeline.stage(ComputeStageId::SwapRayQueues),
-            self.bind_groups(ComputeStageId::SwapRayQueues),
-            &self.queues.queue_dispatch_args,
-            QUEUE_DISPATCH_SLOT_NEXT_RAY,
-        );
         dispatch(
             &mut next_encoder,
             self.pipeline.stage(ComputeStageId::ResetNextRayQueue),
@@ -456,6 +454,7 @@ impl super::WavefrontPathIntegrator {
             1,
         );
         self.context.queue.submit(Some(next_encoder.finish()));
+        self.rays_swapped.set(!self.rays_swapped.get());
     }
 
     fn prepare_sample(&self, workgroups_x: u32, workgroups_y: u32) {
@@ -515,6 +514,7 @@ impl super::WavefrontPathIntegrator {
         workgroups_y: u32,
     ) -> Result<(), PbrtError> {
         self.scene.viewport.sample_index = sample_index;
+        self.rays_swapped.set(false);
         self.context
             .queue
             .write_buffer(&self.viewport_buffer, 0, bytes_of(&self.scene.viewport));

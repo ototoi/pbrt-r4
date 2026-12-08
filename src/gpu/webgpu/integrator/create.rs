@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -283,13 +284,20 @@ impl super::WavefrontPathIntegrator {
                 size: None,
             })
             .collect();
-        let make_entry = |binding: BindingSpec| -> Result<wgpu::BindGroupEntry<'_>, PbrtError> {
+        let make_entry = |binding: BindingSpec,
+                          rays_swapped: bool|
+         -> Result<wgpu::BindGroupEntry<'_>, PbrtError> {
+            let resource_id = match binding.resource {
+                ResourceId::CurrentRay if rays_swapped => ResourceId::NextRay,
+                ResourceId::NextRay if rays_swapped => ResourceId::CurrentRay,
+                resource => resource,
+            };
             let resource = scene
-                .binding_resource(binding.resource)
-                .or_else(|| queues.binding_resource(binding.resource))
-                .or_else(|| film.binding_resource(binding.resource))
-                .or_else(|| noise_resources.binding_resource(binding.resource))
-                .or_else(|| match binding.resource {
+                .binding_resource(resource_id)
+                .or_else(|| queues.binding_resource(resource_id))
+                .or_else(|| film.binding_resource(resource_id))
+                .or_else(|| noise_resources.binding_resource(resource_id))
+                .or_else(|| match resource_id {
                     ResourceId::CameraParams => Some(camera_buffer.as_entire_binding()),
                     ResourceId::SampleParams => Some(viewport_buffer.as_entire_binding()),
                     ResourceId::FilmParams => Some(film_params_buffer.as_entire_binding()),
@@ -326,33 +334,38 @@ impl super::WavefrontPathIntegrator {
                 resource,
             })
         };
-        let make_bind_group =
-            |stage_spec: &ComputeStageSpec| -> Result<[wgpu::BindGroup; 2], PbrtError> {
-                let stage_pipeline = pipeline.stage(stage_spec.id);
-                let create_group = |group: usize| -> Result<wgpu::BindGroup, PbrtError> {
-                    let entries = canonical_bindings
-                        .iter()
-                        .filter(|binding| {
-                            binding.group == group as u32
-                                && stage_pipeline
-                                    .used_bindings()
-                                    .contains(&(binding.group, binding.binding))
-                        })
-                        .copied()
-                        .map(make_entry)
-                        .collect::<Result<Vec<_>, _>>()?;
-                    Ok(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some(stage_spec.label),
-                        layout: &stage_pipeline.bind_group_layouts[group],
-                        entries: &entries,
-                    }))
-                };
-                Ok([create_group(0)?, create_group(1)?])
+        let make_bind_group = |stage_spec: &ComputeStageSpec,
+                               rays_swapped: bool|
+         -> Result<[wgpu::BindGroup; 2], PbrtError> {
+            let stage_pipeline = pipeline.stage(stage_spec.id);
+            let create_group = |group: usize| -> Result<wgpu::BindGroup, PbrtError> {
+                let entries = canonical_bindings
+                    .iter()
+                    .filter(|binding| {
+                        binding.group == group as u32
+                            && stage_pipeline
+                                .used_bindings()
+                                .contains(&(binding.group, binding.binding))
+                    })
+                    .copied()
+                    .map(|binding| make_entry(binding, rays_swapped))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some(stage_spec.label),
+                    layout: &stage_pipeline.bind_group_layouts[group],
+                    entries: &entries,
+                }))
             };
+            Ok([create_group(0)?, create_group(1)?])
+        };
         let t = Instant::now();
         let bind_groups = COMPUTE_STAGES
             .iter()
-            .map(|stage| Ok((stage.id, make_bind_group(stage)?)))
+            .map(|stage| Ok((stage.id, make_bind_group(stage, false)?)))
+            .collect::<Result<HashMap<_, _>, PbrtError>>()?;
+        let swapped_bind_groups = COMPUTE_STAGES
+            .iter()
+            .map(|stage| Ok((stage.id, make_bind_group(stage, true)?)))
             .collect::<Result<HashMap<_, _>, PbrtError>>()?;
         profile::record_phase("bind groups", t.elapsed());
         log::info!("GPU create: bind groups ready");
@@ -369,6 +382,8 @@ impl super::WavefrontPathIntegrator {
             pipeline,
             profiler,
             bind_groups,
+            swapped_bind_groups,
+            rays_swapped: Cell::new(false),
             rendered: false,
             show_progress,
             tile_width,

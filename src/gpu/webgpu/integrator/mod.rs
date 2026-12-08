@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -30,6 +31,9 @@ pub struct WavefrontPathIntegrator {
     pipeline: Pipeline,
     profiler: Option<Arc<GpuProfiler>>,
     bind_groups: HashMap<ComputeStageId, [wgpu::BindGroup; 2]>,
+    /// Same as `bind_groups` with the current and next ray queues exchanged.
+    swapped_bind_groups: HashMap<ComputeStageId, [wgpu::BindGroup; 2]>,
+    rays_swapped: Cell<bool>,
     rendered: bool,
     show_progress: bool,
     tile_width: u32,
