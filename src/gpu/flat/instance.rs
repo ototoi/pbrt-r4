@@ -48,14 +48,27 @@ fn to_cpu_transform(m: &Transform) -> CpuTransform {
     CpuTransform::from(Matrix4x4::from(m.map(|value| value as Float)))
 }
 
+fn exact_trs(m: &Transform) -> bool {
+    const EPS: Float = Float::EPSILON * 1e+2;
+    let m = Matrix4x4::from(m.map(|value| value as Float));
+    let Some((t, r, s)) = decompose(&m, EPS, 100) else {
+        return false;
+    };
+    let rebuilt =
+        Matrix4x4::translate(t.x, t.y, t.z) * r.to_matrix() * Matrix4x4::scale(s.x, s.y, s.z);
+    let size = m.m.iter().fold(1.0 as Float, |a, v| a.max(v.abs()));
+    m.m.iter()
+        .zip(rebuilt.m.iter())
+        .all(|(a, b)| (a - b).abs() <= 1e-3 * size)
+}
+
 impl InstanceMotion {
-    /// Returns whether both endpoint matrices can be decomposed into the
-    /// translation/rotation/scale representation used by `AnimatedTransform`.
+    /// Returns whether both endpoint matrices survive the
+    /// translation/rotation/scale decomposition used for interpolation.
+    /// A reflection or shear decomposes but is lost, so the rebuilt matrix
+    /// must match the endpoint.
     pub fn is_decomposable(&self) -> bool {
-        const EPS: Float = Float::EPSILON * 1e+2;
-        let start = Matrix4x4::from(self.start.map(|value| value as Float));
-        let end = Matrix4x4::from(self.end.map(|value| value as Float));
-        decompose(&start, EPS, 100).is_some() && decompose(&end, EPS, 100).is_some()
+        exact_trs(&self.start) && exact_trs(&self.end)
     }
 
     pub fn animated_transform(&self) -> Option<AnimatedTransform> {

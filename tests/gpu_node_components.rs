@@ -956,6 +956,27 @@ ObjectInstance "ball"
 }
 
 #[test]
+fn flatten_keeps_start_transform_when_nested_motion_hides_a_reflection() {
+    let scene = flat_scene_from(
+        r#"
+ObjectBegin "ball"
+ActiveTransform EndTime
+Translate 0 1 0
+ActiveTransform All
+Shape "sphere"
+ObjectEnd
+Scale -1 1 1
+ActiveTransform EndTime
+Translate 1 0 0
+ActiveTransform All
+ObjectInstance "ball"
+"#,
+    );
+    // Interpolating the decomposed endpoints would drop the mirror.
+    assert!(scene.instances[0].motion.is_none());
+}
+
+#[test]
 fn scene_builder_gpu_camera_node_carries_camera_motion() {
     let mut builder = SceneBuilder::new();
     builder.camera_to_world[0] = pbrt_r4::util::transform::Transform::translate(-1.0, 0.0, 0.0);
