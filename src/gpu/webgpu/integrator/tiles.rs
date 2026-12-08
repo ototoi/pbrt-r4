@@ -1,7 +1,3 @@
-use std::time::Duration;
-
-pub(super) const DEFAULT_DISPLAY_UPDATE_INTERVAL: Duration = Duration::from_millis(500);
-
 /// Default side length of a square wavefront tile. Tiles are processed
 /// strictly sequentially (never in parallel); the goal is bounding the size
 /// of every per-pixel wavefront buffer, not speed. See
