@@ -529,8 +529,9 @@ pub fn flatten_node_ref(
     Ok(())
 }
 
-/// Composes the world motion of a node. A single `AnimatedTransform` cannot
-/// represent two animated levels, so nested motion keeps the start transform.
+/// Composes the world motion of a node. Nested motion is collapsed into one
+/// world-space start/end pair when the two levels can be represented by a
+/// single `AnimatedTransform`.
 fn combine_motion(
     parent_transform: &Transform,
     parent_motion: Option<&InstanceMotion>,
@@ -551,9 +552,150 @@ fn combine_motion(
             suffix: identity_transform(),
             transform_times: local.transform_times,
         }),
+        (Some(parent), Some(local)) if parent.transform_times == local.transform_times => {
+            let start = multiply_transform(
+                &multiply_transform(
+                    &multiply_transform(&parent.prefix, &parent.start),
+                    &parent.suffix,
+                ),
+                local_transform,
+            );
+            let end = multiply_transform(
+                &multiply_transform(
+                    &multiply_transform(&parent.prefix, &parent.end),
+                    &parent.suffix,
+                ),
+                &local.end_transform.matrix,
+            );
+            Some(InstanceMotion {
+                prefix: identity_transform(),
+                start,
+                end,
+                suffix: identity_transform(),
+                transform_times: parent.transform_times,
+            })
+        }
         (Some(_), Some(_)) => {
             builder.nested_motion_count += 1;
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn translation(x: f32, y: f32, z: f32) -> Transform {
+        let mut transform = identity_transform();
+        transform[3] = x;
+        transform[7] = y;
+        transform[11] = z;
+        transform
+    }
+
+    fn rotation_z(degrees: f32) -> Transform {
+        let radians = degrees.to_radians();
+        let (sin, cos) = radians.sin_cos();
+        [
+            cos, -sin, 0.0, 0.0, sin, cos, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ]
+    }
+
+    fn node_motion(end: Transform, transform_times: [f32; 2]) -> NodeMotion {
+        NodeMotion {
+            end_transform: crate::gpu::node::Transform { matrix: end },
+            transform_times,
+        }
+    }
+
+    fn assert_matrix_eq(actual: &Transform, expected: &Transform) {
+        for i in 0..16 {
+            assert!(
+                (actual[i] - expected[i]).abs() < 1e-5,
+                "matrix index {i}: actual {actual:?}, expected {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn combine_motion_composes_translated_parent_and_rotating_child() {
+        let parent = InstanceMotion {
+            prefix: translation(0.0, 0.0, 10.0),
+            start: translation(1.0, 0.0, 0.0),
+            end: translation(2.0, 0.0, 0.0),
+            suffix: translation(0.0, 5.0, 0.0),
+            transform_times: [0.0, 1.0],
+        };
+        let local_start = identity_transform();
+        let local = node_motion(rotation_z(90.0), [0.0, 1.0]);
+        let mut builder = FlatBuilder::default();
+
+        let composed = combine_motion(
+            &identity_transform(),
+            Some(&parent),
+            &local_start,
+            Some(&local),
+            &mut builder,
+        )
+        .expect("nested motion should compose");
+
+        let expected_start = multiply_transform(
+            &multiply_transform(
+                &multiply_transform(&parent.prefix, &parent.start),
+                &parent.suffix,
+            ),
+            &local_start,
+        );
+        let expected_end = multiply_transform(
+            &multiply_transform(
+                &multiply_transform(&parent.prefix, &parent.end),
+                &parent.suffix,
+            ),
+            &local.end_transform.matrix,
+        );
+        assert_eq!(builder.nested_motion_count, 0);
+        assert_eq!(composed.prefix, identity_transform());
+        assert_eq!(composed.suffix, identity_transform());
+        assert_eq!(composed.transform_times, [0.0, 1.0]);
+        assert_matrix_eq(&composed.start, &expected_start);
+        assert_matrix_eq(&composed.end, &expected_end);
+    }
+
+    #[test]
+    fn combine_motion_composes_three_levels() {
+        let first = InstanceMotion {
+            prefix: identity_transform(),
+            start: identity_transform(),
+            end: translation(1.0, 0.0, 0.0),
+            suffix: identity_transform(),
+            transform_times: [0.0, 1.0],
+        };
+        let second_start = identity_transform();
+        let second = node_motion(translation(0.0, 1.0, 0.0), [0.0, 1.0]);
+        let mut builder = FlatBuilder::default();
+        let parent = combine_motion(
+            &identity_transform(),
+            Some(&first),
+            &second_start,
+            Some(&second),
+            &mut builder,
+        )
+        .expect("first two levels should compose");
+
+        let third_start = identity_transform();
+        let third = node_motion(translation(0.0, 0.0, 1.0), [0.0, 1.0]);
+        let composed = combine_motion(
+            &identity_transform(),
+            Some(&parent),
+            &third_start,
+            Some(&third),
+            &mut builder,
+        )
+        .expect("third level should compose");
+
+        assert_eq!(builder.nested_motion_count, 0);
+        assert_matrix_eq(&composed.start, &identity_transform());
+        assert_matrix_eq(&composed.end, &translation(1.0, 1.0, 1.0));
     }
 }

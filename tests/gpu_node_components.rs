@@ -849,7 +849,7 @@ ObjectInstance "ball"
 }
 
 #[test]
-fn flatten_keeps_start_transform_for_nested_motion() {
+fn flatten_composes_nested_motion_world_transform() {
     let scene = flat_scene_from(
         r#"
 ObjectBegin "ball"
@@ -864,7 +864,18 @@ ActiveTransform All
 ObjectInstance "ball"
 "#,
     );
-    assert!(scene.instances[0].motion.is_none());
+    let motion = scene.instances[0]
+        .motion
+        .as_ref()
+        .expect("nested motion should be composed");
+    assert_eq!(motion.prefix, pbrt_r4::gpu::flat::identity_transform());
+    assert_eq!(motion.suffix, pbrt_r4::gpu::flat::identity_transform());
+    assert_eq!(motion.transform_times, [0.0, 1.0]);
+    assert_eq!(motion.start, pbrt_r4::gpu::flat::identity_transform());
+    let end = world_end(motion);
+    assert_eq!(end[3], 1.0);
+    assert_eq!(end[7], 1.0);
+    assert_eq!(end[11], 0.0);
 }
 
 #[test]
