@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
-/// `--gpu-tile-size`: a square tile side in pixels, or `auto` for tiles as
-/// large as the wavefront memory budget allows.
+/// `--gpu-tile-size`: a square tile side in pixels, or `auto` (also `0`) for
+/// tiles as large as the wavefront memory budget allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuTileSize {
     Square(u32),
@@ -16,9 +16,10 @@ impl FromStr for GpuTileSize {
             return Ok(Self::Auto);
         }
         match value.parse::<u32>() {
-            Ok(size) if size > 0 => Ok(Self::Square(size)),
-            _ => Err(format!(
-                "expected a positive number of pixels or `auto`, got `{value}`"
+            Ok(0) => Ok(Self::Auto),
+            Ok(size) => Ok(Self::Square(size)),
+            Err(_) => Err(format!(
+                "expected a number of pixels or `auto`, got `{value}`"
             )),
         }
     }
