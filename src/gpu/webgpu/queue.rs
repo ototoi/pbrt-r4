@@ -45,6 +45,41 @@ pub struct TypedQueueSizes {
 }
 
 impl TypedQueueSizes {
+    fn all(&self) -> [u64; 22] {
+        [
+            self.surfaces,
+            self.pixel_sample_states,
+            self.current_rays,
+            self.next_rays,
+            self.shadow_rays,
+            self.material_ray_indices,
+            self.attributes_eval_work_items,
+            self.texture_eval_results,
+            self.hit_area_ray_indices,
+            self.escaped_ray_indices,
+            self.direct_light_samples,
+            self.light_sample_work_items,
+            self.direct_eval_ray_indices,
+            self.scatter_diffuse_ray_indices,
+            self.scatter_diffuse_transmission_ray_indices,
+            self.scatter_conductor_ray_indices,
+            self.scatter_dielectric_ray_indices,
+            self.scatter_thin_dielectric_ray_indices,
+            self.scatter_measured_ray_indices,
+            self.scatter_coated_ray_indices,
+            self.scatter_hair_ray_indices,
+            self.medium_scatter_indices,
+        ]
+    }
+
+    pub fn total(&self) -> u64 {
+        self.all().iter().sum()
+    }
+
+    pub fn largest(&self) -> u64 {
+        self.all().into_iter().max().unwrap_or(0)
+    }
+
     pub fn new(
         pixel_count: u64,
         attributes_eval_stride: u64,
