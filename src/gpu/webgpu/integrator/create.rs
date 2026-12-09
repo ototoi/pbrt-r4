@@ -10,7 +10,7 @@ use crate::gpu::flat;
 use crate::gpu::flat::texture::{ProceduralOperation, TextureInstruction};
 use crate::util::error::PbrtError;
 
-use super::super::abi::{BSSRDFProbeResult, BSSRDFProbeWorkItem};
+use super::super::abi::{BSSRDFProbeResult, BSSRDFProbeWorkItem, WORKGROUP_SIZE};
 use super::super::binding_report::BindingReport;
 use super::super::bssrdf::BSSRDFProbePipeline;
 use super::super::context::Context;
@@ -199,6 +199,9 @@ impl super::WavefrontPathIntegrator {
                     scene.viewport.region_width,
                     scene.viewport.region_height,
                     max_pixels,
+                    limits
+                        .max_compute_workgroups_per_dimension
+                        .saturating_mul(WORKGROUP_SIZE),
                 )
             }
         };

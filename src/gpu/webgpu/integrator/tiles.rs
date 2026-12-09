@@ -5,11 +5,20 @@
 /// `docs/webgpu-tile-rendering-design_ja.md` in the devkit repo.
 pub(super) const DEFAULT_GPU_WAVEFRONT_BUDGET_BYTES: u64 = 2 << 30;
 
-/// Whole rows of the region, as many as `max_pixels` allows.
-pub(super) fn auto_tile_dims(region_width: u32, region_height: u32, max_pixels: u64) -> (u32, u32) {
+/// Whole rows of the region, as many as `max_pixels` allows, with neither
+/// side longer than `max_side`.
+pub(super) fn auto_tile_dims(
+    region_width: u32,
+    region_height: u32,
+    max_pixels: u64,
+    max_side: u32,
+) -> (u32, u32) {
     let max_pixels = max_pixels.max(1);
-    let width = u64::from(region_width.max(1)).min(max_pixels);
-    let height = (max_pixels / width).clamp(1, u64::from(region_height.max(1)));
+    let max_side = u64::from(max_side.max(1));
+    let width = u64::from(region_width.max(1)).min(max_pixels).min(max_side);
+    let height = (max_pixels / width)
+        .min(max_side)
+        .clamp(1, u64::from(region_height.max(1)));
     (width as u32, height as u32)
 }
 
