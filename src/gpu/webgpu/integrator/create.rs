@@ -8,9 +8,10 @@ use wgpu::util::DeviceExt;
 
 use crate::gpu::flat;
 use crate::gpu::flat::texture::{ProceduralOperation, TextureInstruction};
+use crate::gpu::GpuTileSize;
 use crate::util::error::PbrtError;
 
-use super::super::abi::{BSSRDFProbeResult, BSSRDFProbeWorkItem};
+use super::super::abi::{BSSRDFProbeResult, BSSRDFProbeWorkItem, WORKGROUP_SIZE};
 use super::super::binding_report::BindingReport;
 use super::super::bssrdf::BSSRDFProbePipeline;
 use super::super::context::Context;
@@ -20,11 +21,11 @@ use super::super::noise::NoiseRuntimeResources;
 use super::super::pipeline::Pipeline;
 use super::super::profile;
 use super::super::profile::GpuProfiler;
-use super::super::queue::Queues;
+use super::super::queue::{Queues, TypedQueueSizes};
 use super::super::scene::{texture_binding_counts, Scene};
 use super::super::stage::{ComputeStageSpec, COMPUTE_STAGES};
 use super::super::stages::{canonical_wavefront_bindings, BindingSpec, ResourceId};
-use super::tiles::DEFAULT_GPU_TILE_SIZE;
+use super::tiles::{auto_tile_dims, DEFAULT_GPU_TILE_SIZE, DEFAULT_GPU_WAVEFRONT_BUDGET_BYTES};
 
 impl super::WavefrontPathIntegrator {
     pub fn create(flat_scene: flat::Scene) -> Result<Self, PbrtError> {
@@ -34,7 +35,7 @@ impl super::WavefrontPathIntegrator {
     pub fn create_with_progress(
         flat_scene: flat::Scene,
         show_progress: bool,
-        tile_size: Option<u32>,
+        tile_size: Option<GpuTileSize>,
     ) -> Result<Self, PbrtError> {
         let attributes_eval_stride =
             u64::from(flat::max_attributes_eval_work_items_per_surface(&flat_scene)?.max(1));
@@ -171,9 +172,41 @@ impl super::WavefrontPathIntegrator {
             contents: bytes_of(&scene.light_table),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
-        let tile_size = tile_size.unwrap_or(DEFAULT_GPU_TILE_SIZE).max(1);
-        let tile_width = tile_size.min(scene.viewport.region_width);
-        let tile_height = tile_size.min(scene.viewport.region_height);
+        let (tile_width, tile_height) =
+            match tile_size.unwrap_or(GpuTileSize::Square(DEFAULT_GPU_TILE_SIZE)) {
+                GpuTileSize::Square(size) => {
+                    let size = size.max(1);
+                    (
+                        size.min(scene.viewport.region_width),
+                        size.min(scene.viewport.region_height),
+                    )
+                }
+                GpuTileSize::Auto => {
+                    let per_pixel =
+                        TypedQueueSizes::new(1, attributes_eval_stride, texture_eval_stride)?;
+                    let mut total = per_pixel.total();
+                    let mut largest = per_pixel.largest();
+                    if scene.material_table.have_subsurface != 0 {
+                        let work = std::mem::size_of::<BSSRDFProbeWorkItem>() as u64;
+                        let result = std::mem::size_of::<BSSRDFProbeResult>() as u64;
+                        total += work + result;
+                        largest = largest.max(work).max(result);
+                    }
+                    let limits = device.limits();
+                    let largest = largest.max(1);
+                    let max_pixels = (DEFAULT_GPU_WAVEFRONT_BUDGET_BYTES / total.max(1))
+                        .min(u64::from(limits.max_storage_buffer_binding_size) / largest)
+                        .min(limits.max_buffer_size / largest);
+                    auto_tile_dims(
+                        scene.viewport.region_width,
+                        scene.viewport.region_height,
+                        max_pixels,
+                        limits
+                            .max_compute_workgroups_per_dimension
+                            .saturating_mul(WORKGROUP_SIZE),
+                    )
+                }
+            };
         scene.viewport.tile_x = scene.viewport.region_x;
         scene.viewport.tile_y = scene.viewport.region_y;
         scene.viewport.tile_width = tile_width;
