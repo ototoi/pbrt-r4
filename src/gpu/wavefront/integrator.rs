@@ -22,7 +22,7 @@ mod _impl {
         pub fn create_with_progress(
             _scene: Scene,
             _show_progress: bool,
-            _tile_size: Option<u32>,
+            _tile_size: Option<crate::gpu::GpuTileSize>,
         ) -> Result<Self, PbrtError> {
             Err(PbrtError::error("GPU integrator not implemented yet"))
         }

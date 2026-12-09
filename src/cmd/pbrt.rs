@@ -235,11 +235,12 @@ struct CommandOptions {
     #[arg(long = "gpu-profile", default_value = "false")]
     pub gpu_profile: bool,
 
-    /// GPU wavefront tile side length in pixels (square tiles). Tiles are
-    /// processed sequentially to bound per-pixel wavefront buffer sizes;
-    /// smaller tiles use less memory but render slower. By default tiles fill a 2 GiB wavefront budget.
-    #[arg(long = "gpu-tile-size", value_name = "pixels")]
-    pub gpu_tile_size: Option<u32>,
+    /// GPU wavefront tile side length in pixels (square tiles), or `auto`
+    /// for tiles as large as a 2 GiB wavefront memory budget allows. Tiles
+    /// are processed sequentially to bound per-pixel wavefront buffer sizes;
+    /// smaller tiles use less memory but render slower. Defaults to 512.
+    #[arg(long = "gpu-tile-size", value_name = "pixels|auto")]
+    pub gpu_tile_size: Option<pbrt_r4::gpu::GpuTileSize>,
 
     /// Use Wavefront for rendering.
     #[arg(long, default_value = "false")]

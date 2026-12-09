@@ -1,8 +1,12 @@
-/// Without `--gpu-tile-size`, tiles are as large as this budget for the
-/// per-pixel wavefront buffers allows. Tiles are processed strictly
-/// sequentially; every depth of every tile pays a fixed dispatch cost, so
-/// fewer, larger tiles render faster. See
+/// Default side length of a square wavefront tile. Tiles are processed
+/// strictly sequentially (never in parallel); the goal is bounding the size
+/// of every per-pixel wavefront buffer, not speed. See
 /// `docs/webgpu-tile-rendering-design_ja.md` in the devkit repo.
+pub(super) const DEFAULT_GPU_TILE_SIZE: u32 = 512;
+
+/// With `--gpu-tile-size auto`, tiles are as large as this budget for the
+/// per-pixel wavefront buffers allows. Every depth of every tile pays a fixed
+/// dispatch cost, so fewer, larger tiles render faster.
 pub(super) const DEFAULT_GPU_WAVEFRONT_BUDGET_BYTES: u64 = 2 << 30;
 
 /// Whole rows of the region, as many as `max_pixels` allows, with neither
