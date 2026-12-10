@@ -83,27 +83,10 @@ impl super::WavefrontPathIntegrator {
         self.film.add_display(display);
     }
 
-    fn reset_depth_queues(&self, encoder: &mut wgpu::CommandEncoder, depth: u32) {
+    fn reset_depth_queues(&self, encoder: &mut wgpu::CommandEncoder) {
         self.queues.reset_medium_scatter(encoder);
         if self.bssrdf_probe.is_some() {
             self.queues.reset_state(encoder, &self.bssrdf_work, 0);
-        }
-        if depth != 0 {
-            dispatch(
-                encoder,
-                self.pipeline.stage(ComputeStageId::ResetShadowQueue),
-                self.bind_groups(ComputeStageId::ResetShadowQueue),
-                1,
-                1,
-            );
-            dispatch(
-                encoder,
-                self.pipeline
-                    .stage(ComputeStageId::ResetClassificationQueues),
-                self.bind_groups(ComputeStageId::ResetClassificationQueues),
-                1,
-                1,
-            );
         }
     }
 
@@ -393,15 +376,6 @@ impl super::WavefrontPathIntegrator {
             1,
             1,
         );
-        // reset_next_ray_queue has just committed the next
-        // depth's current-ray count.
-        dispatch(
-            encoder,
-            self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
-            self.bind_groups(ComputeStageId::PrepareQueueDispatch),
-            1,
-            1,
-        );
         self.rays_swapped.set(!self.rays_swapped.get());
     }
 
@@ -470,7 +444,7 @@ impl super::WavefrontPathIntegrator {
                 });
         self.prepare_sample(&mut encoder, workgroups_x, workgroups_y);
         for depth in 0..=self.scene.render_settings.max_depth {
-            self.reset_depth_queues(&mut encoder, depth);
+            self.reset_depth_queues(&mut encoder);
             self.trace_medium_segments(&mut encoder);
             self.evaluate_surface(&mut encoder, depth);
             if depth < self.scene.render_settings.max_depth {
