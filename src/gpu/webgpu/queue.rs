@@ -45,6 +45,41 @@ pub struct TypedQueueSizes {
 }
 
 impl TypedQueueSizes {
+    fn all(&self) -> [u64; 22] {
+        [
+            self.surfaces,
+            self.pixel_sample_states,
+            self.current_rays,
+            self.next_rays,
+            self.shadow_rays,
+            self.material_ray_indices,
+            self.attributes_eval_work_items,
+            self.texture_eval_results,
+            self.hit_area_ray_indices,
+            self.escaped_ray_indices,
+            self.direct_light_samples,
+            self.light_sample_work_items,
+            self.direct_eval_ray_indices,
+            self.scatter_diffuse_ray_indices,
+            self.scatter_diffuse_transmission_ray_indices,
+            self.scatter_conductor_ray_indices,
+            self.scatter_dielectric_ray_indices,
+            self.scatter_thin_dielectric_ray_indices,
+            self.scatter_measured_ray_indices,
+            self.scatter_coated_ray_indices,
+            self.scatter_hair_ray_indices,
+            self.medium_scatter_indices,
+        ]
+    }
+
+    pub fn total(&self) -> u64 {
+        self.all().iter().sum()
+    }
+
+    pub fn largest(&self) -> u64 {
+        self.all().into_iter().max().unwrap_or(0)
+    }
+
     pub fn new(
         pixel_count: u64,
         attributes_eval_stride: u64,
@@ -166,7 +201,7 @@ pub struct Queues {
     pub medium_scatter_indices: wgpu::Buffer,
     pub queue_dispatch_args: wgpu::Buffer,
     state_readback: wgpu::Buffer,
-    capacity: u32,
+    empty_state: wgpu::Buffer,
 }
 
 impl Queues {
@@ -325,26 +360,35 @@ impl Queues {
                 usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
-            capacity,
+            empty_state: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("pbrt-r4 empty queue state"),
+                contents: bytes_of(&state),
+                usage: wgpu::BufferUsages::COPY_SRC,
+            }),
         })
     }
 
-    pub fn reset_medium_scatter(&self, queue: &wgpu::Queue) {
-        self.write_count(
-            queue,
-            std::mem::offset_of!(QueueCounters, medium_scatter),
-            0,
+    pub fn reset_medium_scatter(&self, encoder: &mut wgpu::CommandEncoder) {
+        self.reset_state(
+            encoder,
+            &self.counters,
+            std::mem::offset_of!(QueueCounters, medium_scatter) as u64,
         );
     }
 
-    fn write_count(&self, queue: &wgpu::Queue, offset: usize, count: u32) {
-        let state = QueueState {
-            count,
-            capacity: self.capacity,
-            overflow: 0,
-            padding: 0,
-        };
-        queue.write_buffer(&self.counters, offset as u64, bytes_of(&state));
+    pub fn reset_state(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        buffer: &wgpu::Buffer,
+        offset: u64,
+    ) {
+        encoder.copy_buffer_to_buffer(
+            &self.empty_state,
+            0,
+            buffer,
+            offset,
+            std::mem::size_of::<QueueState>() as u64,
+        );
     }
 
     pub fn copy_state_to_readback(&self, encoder: &mut wgpu::CommandEncoder) {

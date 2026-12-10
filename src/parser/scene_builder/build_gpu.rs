@@ -39,7 +39,7 @@ impl SceneBuilder {
     pub fn build_gpu_with_progress(
         &self,
         show_progress: bool,
-        tile_size: Option<u32>,
+        tile_size: Option<crate::gpu::GpuTileSize>,
     ) -> Result<Arc<RwLock<WavefrontPathIntegrator>>, PbrtError> {
         if let Some(error) = self.import_errors.first() {
             return Err(PbrtError::error(error));

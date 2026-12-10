@@ -8,8 +8,8 @@ use crate::util::error::PbrtError;
 use crate::util::misc::ProgressReporter;
 
 use super::super::abi::{
-    QueueState, QUEUE_DISPATCH_SLOT_CURRENT_RAY, QUEUE_DISPATCH_SLOT_DIRECT_EVAL,
-    QUEUE_DISPATCH_SLOT_ESCAPED, QUEUE_DISPATCH_SLOT_HIT_AREA, QUEUE_DISPATCH_SLOT_MATERIAL_EVAL,
+    QUEUE_DISPATCH_SLOT_CURRENT_RAY, QUEUE_DISPATCH_SLOT_DIRECT_EVAL, QUEUE_DISPATCH_SLOT_ESCAPED,
+    QUEUE_DISPATCH_SLOT_HIT_AREA, QUEUE_DISPATCH_SLOT_MATERIAL_EVAL,
     QUEUE_DISPATCH_SLOT_MEDIUM_SCATTER, QUEUE_DISPATCH_SLOT_SAMPLE_AREA_LIGHT,
     QUEUE_DISPATCH_SLOT_SAMPLE_IMAGE_INFINITE_LIGHT, QUEUE_DISPATCH_SLOT_SAMPLE_OTHER_LIGHT,
     QUEUE_DISPATCH_SLOT_SCATTER_COATED, QUEUE_DISPATCH_SLOT_SCATTER_CONDUCTOR,
@@ -60,19 +60,12 @@ impl super::WavefrontPathIntegrator {
         }
     }
 
-    fn trace_shadow_rays(&self) {
-        let mut encoder =
-            self.context
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("pbrt-r4 shadow segment encoder"),
-                });
+    fn trace_shadow_rays(&self, encoder: &mut wgpu::CommandEncoder) {
         self.dispatch_queue(
-            &mut encoder,
+            encoder,
             ComputeStageId::IntersectShadow,
             QUEUE_DISPATCH_SLOT_SHADOW,
         );
-        self.context.queue.submit(Some(encoder.finish()));
     }
 
     fn bind_groups(&self, id: ComputeStageId) -> &[wgpu::BindGroup; 2] {
@@ -90,61 +83,21 @@ impl super::WavefrontPathIntegrator {
         self.film.add_display(display);
     }
 
-    fn reset_depth_queues(&self, depth: u32) {
-        self.queues.reset_medium_scatter(&self.context.queue);
+    fn reset_depth_queues(&self, encoder: &mut wgpu::CommandEncoder) {
+        self.queues.reset_medium_scatter(encoder);
         if self.bssrdf_probe.is_some() {
-            self.context.queue.write_buffer(
-                &self.bssrdf_work,
-                0,
-                bytes_of(&QueueState {
-                    count: 0,
-                    capacity: self.tile_width * self.tile_height,
-                    overflow: 0,
-                    padding: 0,
-                }),
-            );
-        }
-        if depth != 0 {
-            let mut reset_encoder =
-                self.context
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("pbrt-r4 wavefront queue reset encoder"),
-                    });
-            dispatch(
-                &mut reset_encoder,
-                self.pipeline.stage(ComputeStageId::ResetShadowQueue),
-                self.bind_groups(ComputeStageId::ResetShadowQueue),
-                1,
-                1,
-            );
-            dispatch(
-                &mut reset_encoder,
-                self.pipeline
-                    .stage(ComputeStageId::ResetClassificationQueues),
-                self.bind_groups(ComputeStageId::ResetClassificationQueues),
-                1,
-                1,
-            );
-            self.context.queue.submit(Some(reset_encoder.finish()));
+            self.queues.reset_state(encoder, &self.bssrdf_work, 0);
         }
     }
 
-    fn trace_medium_segments(&self) {
-        let mut encoder =
-            self.context
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("pbrt-r4 medium segment encoder"),
-                });
+    fn trace_medium_segments(&self, encoder: &mut wgpu::CommandEncoder) {
         for id in [
             ComputeStageId::IntersectPrimaryRays,
             ComputeStageId::SampleMedium,
         ] {
-            self.dispatch_queue(&mut encoder, id, QUEUE_DISPATCH_SLOT_CURRENT_RAY);
+            self.dispatch_queue(encoder, id, QUEUE_DISPATCH_SLOT_CURRENT_RAY);
         }
-        self.dispatch_single(&mut encoder, ComputeStageId::PrepareQueueDispatch);
-        self.context.queue.submit(Some(encoder.finish()));
+        self.dispatch_single(encoder, ComputeStageId::PrepareQueueDispatch);
     }
 
     fn dispatch_single(&self, encoder: &mut wgpu::CommandEncoder, id: ComputeStageId) {
@@ -161,15 +114,9 @@ impl super::WavefrontPathIntegrator {
         );
     }
 
-    fn evaluate_surface(&self, depth: u32) {
-        let mut encoder =
-            self.context
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("pbrt-r4 wavefront surface encoder"),
-                });
+    fn evaluate_surface(&self, encoder: &mut wgpu::CommandEncoder, depth: u32) {
         dispatch_indirect(
-            &mut encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::HandleEscapedRays),
             self.bind_groups(ComputeStageId::HandleEscapedRays),
             &self.queues.queue_dispatch_args,
@@ -179,7 +126,7 @@ impl super::WavefrontPathIntegrator {
         // last prepare_queue_dispatch call, so shade_surface can
         // reuse that same slot.
         dispatch_indirect(
-            &mut encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::ShadeSurface),
             self.bind_groups(ComputeStageId::ShadeSurface),
             &self.queues.queue_dispatch_args,
@@ -188,14 +135,14 @@ impl super::WavefrontPathIntegrator {
         // shade_surface has just finished populating the hit-area
         // and material-eval queues for this depth.
         dispatch(
-            &mut encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
             self.bind_groups(ComputeStageId::PrepareQueueDispatch),
             1,
             1,
         );
         dispatch_indirect(
-            &mut encoder,
+            encoder,
             self.pipeline
                 .stage(ComputeStageId::HandleEmissiveIntersection),
             self.bind_groups(ComputeStageId::HandleEmissiveIntersection),
@@ -203,14 +150,14 @@ impl super::WavefrontPathIntegrator {
             QUEUE_DISPATCH_SLOT_HIT_AREA,
         );
         dispatch_indirect(
-            &mut encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::EvaluateTextures),
             self.bind_groups(ComputeStageId::EvaluateTextures),
             &self.queues.queue_dispatch_args,
             QUEUE_DISPATCH_SLOT_MATERIAL_EVAL,
         );
         dispatch_indirect(
-            &mut encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::EvaluateAttributes),
             self.bind_groups(ComputeStageId::EvaluateAttributes),
             &self.queues.queue_dispatch_args,
@@ -225,7 +172,7 @@ impl super::WavefrontPathIntegrator {
         // are never read at that point either way.
         if depth < self.scene.render_settings.max_depth {
             dispatch_indirect(
-                &mut encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::ClassifySurfaceScatter),
                 self.bind_groups(ComputeStageId::ClassifySurfaceScatter),
                 &self.queues.queue_dispatch_args,
@@ -233,14 +180,14 @@ impl super::WavefrontPathIntegrator {
             );
             // The surface and medium input queue counts are final now.
             dispatch(
-                &mut encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
                 self.bind_groups(ComputeStageId::PrepareQueueDispatch),
                 1,
                 1,
             );
             dispatch_indirect(
-                &mut encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::SelectSurfaceLight),
                 self.bind_groups(ComputeStageId::SelectSurfaceLight),
                 &self.queues.queue_dispatch_args,
@@ -251,17 +198,17 @@ impl super::WavefrontPathIntegrator {
                 .contains(&ComputeStageId::SelectMediumLight)
             {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::SelectMediumLight),
                     self.bind_groups(ComputeStageId::SelectMediumLight),
                     &self.queues.queue_dispatch_args,
                     QUEUE_DISPATCH_SLOT_MEDIUM_SCATTER,
                 );
             }
-            self.sample_queued_lights(&mut encoder);
+            self.sample_queued_lights(encoder);
             if !self.idle_stages.contains(&ComputeStageId::ScatterMedium) {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterMedium),
                     self.bind_groups(ComputeStageId::ScatterMedium),
                     &self.queues.queue_dispatch_args,
@@ -270,7 +217,7 @@ impl super::WavefrontPathIntegrator {
             }
             if !self.idle_stages.contains(&ComputeStageId::ScatterDiffuse) {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterDiffuse),
                     self.bind_groups(ComputeStageId::ScatterDiffuse),
                     &self.queues.queue_dispatch_args,
@@ -282,7 +229,7 @@ impl super::WavefrontPathIntegrator {
                 .contains(&ComputeStageId::ScatterDiffuseTransmission)
             {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline
                         .stage(ComputeStageId::ScatterDiffuseTransmission),
                     self.bind_groups(ComputeStageId::ScatterDiffuseTransmission),
@@ -292,7 +239,7 @@ impl super::WavefrontPathIntegrator {
             }
             if !self.idle_stages.contains(&ComputeStageId::ScatterConductor) {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterConductor),
                     self.bind_groups(ComputeStageId::ScatterConductor),
                     &self.queues.queue_dispatch_args,
@@ -304,7 +251,7 @@ impl super::WavefrontPathIntegrator {
                 .contains(&ComputeStageId::ScatterDielectric)
             {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterDielectric),
                     self.bind_groups(ComputeStageId::ScatterDielectric),
                     &self.queues.queue_dispatch_args,
@@ -316,7 +263,7 @@ impl super::WavefrontPathIntegrator {
                 .contains(&ComputeStageId::ScatterThinDielectric)
             {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterThinDielectric),
                     self.bind_groups(ComputeStageId::ScatterThinDielectric),
                     &self.queues.queue_dispatch_args,
@@ -325,7 +272,7 @@ impl super::WavefrontPathIntegrator {
             }
             if !self.idle_stages.contains(&ComputeStageId::ScatterMeasured) {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterMeasured),
                     self.bind_groups(ComputeStageId::ScatterMeasured),
                     &self.queues.queue_dispatch_args,
@@ -334,7 +281,7 @@ impl super::WavefrontPathIntegrator {
             }
             if !self.idle_stages.contains(&ComputeStageId::ScatterCoated) {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterCoated),
                     self.bind_groups(ComputeStageId::ScatterCoated),
                     &self.queues.queue_dispatch_args,
@@ -343,7 +290,7 @@ impl super::WavefrontPathIntegrator {
             }
             if !self.idle_stages.contains(&ComputeStageId::ScatterHair) {
                 dispatch_indirect(
-                    &mut encoder,
+                    encoder,
                     self.pipeline.stage(ComputeStageId::ScatterHair),
                     self.bind_groups(ComputeStageId::ScatterHair),
                     &self.queues.queue_dispatch_args,
@@ -353,35 +300,27 @@ impl super::WavefrontPathIntegrator {
             // The scatter stages have just finished appending this
             // depth's shadow rays and next-depth bounce rays.
             dispatch(
-                &mut encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
                 self.bind_groups(ComputeStageId::PrepareQueueDispatch),
                 1,
                 1,
             );
-            self.context.queue.submit(Some(encoder.finish()));
         } else {
-            self.context.queue.submit(Some(encoder.finish()));
         }
     }
 
-    fn sample_subsurface(&self) -> Result<(), PbrtError> {
+    fn sample_subsurface(&self, encoder: &mut wgpu::CommandEncoder) -> Result<(), PbrtError> {
         if let Some((probe, bindings)) = &self.bssrdf_probe {
-            let mut sss_encoder =
-                self.context
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("subsurface scattering"),
-                    });
             dispatch(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::ResetShadowQueue),
                 self.bind_groups(ComputeStageId::ResetShadowQueue),
                 1,
                 1,
             );
             dispatch(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline
                     .stage(ComputeStageId::ResetClassificationQueues),
                 self.bind_groups(ComputeStageId::ResetClassificationQueues),
@@ -389,90 +328,72 @@ impl super::WavefrontPathIntegrator {
                 1,
             );
             let capacity = self.tile_width * self.tile_height;
-            probe.encode(&mut sss_encoder, bindings, capacity);
+            probe.encode(encoder, bindings, capacity);
             dispatch_count(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::PrepareSubsurfaceExit),
                 self.bind_groups(ComputeStageId::PrepareSubsurfaceExit),
                 capacity,
             );
             dispatch(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
                 self.bind_groups(ComputeStageId::PrepareQueueDispatch),
                 1,
                 1,
             );
             dispatch_indirect(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::SelectSurfaceLight),
                 self.bind_groups(ComputeStageId::SelectSurfaceLight),
                 &self.queues.queue_dispatch_args,
                 QUEUE_DISPATCH_SLOT_DIRECT_EVAL,
             );
-            self.sample_queued_lights(&mut sss_encoder);
+            self.sample_queued_lights(encoder);
             dispatch_count(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::ScatterSubsurfaceExit),
                 self.bind_groups(ComputeStageId::ScatterSubsurfaceExit),
                 capacity,
             );
             dispatch(
-                &mut sss_encoder,
+                encoder,
                 self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
                 self.bind_groups(ComputeStageId::PrepareQueueDispatch),
                 1,
                 1,
             );
-            self.context.queue.submit(Some(sss_encoder.finish()));
-            self.trace_shadow_rays();
+            self.trace_shadow_rays(encoder);
         }
         Ok(())
     }
 
-    fn advance_ray_queue(&self) {
-        let mut next_encoder =
-            self.context
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("pbrt-r4 next-ray queue encoder"),
-                });
+    fn advance_ray_queue(&self, encoder: &mut wgpu::CommandEncoder) {
         dispatch(
-            &mut next_encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::ResetNextRayQueue),
             self.bind_groups(ComputeStageId::ResetNextRayQueue),
             1,
             1,
         );
-        // reset_next_ray_queue has just committed the next
-        // depth's current-ray count.
-        dispatch(
-            &mut next_encoder,
-            self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
-            self.bind_groups(ComputeStageId::PrepareQueueDispatch),
-            1,
-            1,
-        );
-        self.context.queue.submit(Some(next_encoder.finish()));
         self.rays_swapped.set(!self.rays_swapped.get());
     }
 
-    fn prepare_sample(&self, workgroups_x: u32, workgroups_y: u32) {
-        let mut sample_encoder =
-            self.context
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("pbrt-r4 diffuse command encoder"),
-                });
+    fn prepare_sample(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        workgroups_x: u32,
+        workgroups_y: u32,
+    ) {
         dispatch(
-            &mut sample_encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::PrepareSample),
             self.bind_groups(ComputeStageId::PrepareSample),
             workgroups_x,
             workgroups_y,
         );
         dispatch(
-            &mut sample_encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::GenerateCameraRays),
             self.bind_groups(ComputeStageId::GenerateCameraRays),
             workgroups_x,
@@ -481,30 +402,27 @@ impl super::WavefrontPathIntegrator {
         // Every pixel emits a primary ray, so the current-ray queue's
         // count is final as soon as generate_camera_rays completes.
         dispatch(
-            &mut sample_encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::PrepareQueueDispatch),
             self.bind_groups(ComputeStageId::PrepareQueueDispatch),
             1,
             1,
         );
-        self.context.queue.submit(Some(sample_encoder.finish()));
     }
 
-    fn accumulate_sample(&self, workgroups_x: u32, workgroups_y: u32) {
-        let mut accumulate_encoder =
-            self.context
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("pbrt-r4 sample accumulation encoder"),
-                });
+    fn accumulate_sample(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        workgroups_x: u32,
+        workgroups_y: u32,
+    ) {
         dispatch(
-            &mut accumulate_encoder,
+            encoder,
             self.pipeline.stage(ComputeStageId::AccumulateSample),
             self.bind_groups(ComputeStageId::AccumulateSample),
             workgroups_x,
             workgroups_y,
         );
-        self.context.queue.submit(Some(accumulate_encoder.finish()));
     }
 
     fn render_sample(
@@ -518,18 +436,25 @@ impl super::WavefrontPathIntegrator {
         self.context
             .queue
             .write_buffer(&self.viewport_buffer, 0, bytes_of(&self.scene.viewport));
-        self.prepare_sample(workgroups_x, workgroups_y);
+        let mut encoder =
+            self.context
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("pbrt-r4 wavefront sample encoder"),
+                });
+        self.prepare_sample(&mut encoder, workgroups_x, workgroups_y);
         for depth in 0..=self.scene.render_settings.max_depth {
-            self.reset_depth_queues(depth);
-            self.trace_medium_segments();
-            self.evaluate_surface(depth);
+            self.reset_depth_queues(&mut encoder);
+            self.trace_medium_segments(&mut encoder);
+            self.evaluate_surface(&mut encoder, depth);
             if depth < self.scene.render_settings.max_depth {
-                self.trace_shadow_rays();
-                self.sample_subsurface()?;
-                self.advance_ray_queue();
+                self.trace_shadow_rays(&mut encoder);
+                self.sample_subsurface(&mut encoder)?;
+                self.advance_ray_queue(&mut encoder);
             }
         }
-        self.accumulate_sample(workgroups_x, workgroups_y);
+        self.accumulate_sample(&mut encoder, workgroups_x, workgroups_y);
+        self.context.queue.submit(Some(encoder.finish()));
         if let Some(p) = &self.profiler {
             p.collect(&self.context.device, &self.context.queue)?;
         }
