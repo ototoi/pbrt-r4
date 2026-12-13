@@ -437,7 +437,7 @@ fn texture_leaf_spectrum(
     rgb: vec3<f32>, node: TextureNodeRecord, root: TextureRootRecord, lambda: vec4<f32>,
 ) -> vec4<f32> {
     if (node.kind == 0u) { return vec4<f32>(rgb.x); }
-    if (root.spectrum_type == 1u) { return rgb_to_unbounded_spectrum4(rgb, lambda, node.color_space); }
+    if (node.kind == 2u || root.spectrum_type == 1u) { return rgb_to_unbounded_spectrum4(rgb, lambda, node.color_space); }
     return rgb_to_spectrum4(rgb, lambda, node.color_space);
 }
 
@@ -475,8 +475,12 @@ fn sample_spectral_texture_program(
             if (a == 0xffffffffu || (node.child_count == 2u && b == 0xffffffffu)) {
                 set_render_error(); return vec4<f32>(0.0);
             }
-            let factor = select(node.constant_value.x, values[b].x, node.child_count == 2u);
-            values[local] = select(values[a] * factor, vec4<f32>(0.0), factor == 0.0);
+            if (node.child_count == 2u && node.constant_value.y != 0.0) {
+                values[local] = values[a] * values[b];
+            } else {
+                let factor = select(node.constant_value.x, values[b].x, node.child_count == 2u);
+                values[local] = select(values[a] * factor, vec4<f32>(0.0), factor == 0.0);
+            }
         } else if (node.operation == TEXTURE_OPERATION_MIX) {
             if (a == 0xffffffffu || b == 0xffffffffu) { set_render_error(); return vec4<f32>(0.0); }
             var amount = node.constant_value.x;

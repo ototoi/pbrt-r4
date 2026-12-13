@@ -187,7 +187,7 @@ pub(super) fn lower_texture_library(
     binding_plan: &TextureBindingPlan,
     binding_view_offset: usize,
 ) -> Result<(Vec<TextureNodeRecord>, Vec<u32>, Vec<TextureRootRecord>), PbrtError> {
-    let mut nodes = Vec::new();
+    let mut nodes: Vec<TextureNodeRecord> = Vec::new();
     let mut children = Vec::new();
     let mut program_offsets = Vec::with_capacity(library.programs.len());
     for program in &library.programs {
@@ -220,6 +220,8 @@ pub(super) fn lower_texture_library(
                     TextureValueType::LinearRgb(_)
                 ) {
                     lowered.constant_value[1] = 1.0;
+                    // The spectral VM uplifts an RGB scale factor as unbounded, like the CPU.
+                    nodes[offset as usize + *scale as usize].kind = 2;
                 }
             }
             nodes.push(TextureNodeRecord {
