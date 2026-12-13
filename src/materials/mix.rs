@@ -12,7 +12,6 @@ use std::sync::Arc;
 pub struct MixMaterial {
     materials: [Arc<Material>; 2],
     amount: Arc<FloatTexture>,
-    has_emission: bool,
 }
 
 impl MixMaterial {
@@ -20,12 +19,11 @@ impl MixMaterial {
         MixMaterial {
             materials: [Arc::clone(m0), Arc::clone(m1)],
             amount: Arc::clone(amount),
-            has_emission: m0.has_emission() || m1.has_emission(),
         }
     }
 
-    pub fn has_emission(&self) -> bool {
-        self.has_emission
+    pub fn materials(&self) -> &[Arc<Material>; 2] {
+        &self.materials
     }
 
     pub fn choose_material<E: TextureEvaluator>(
