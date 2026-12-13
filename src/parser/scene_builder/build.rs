@@ -184,16 +184,20 @@ impl SceneBuilder {
         // already-built materials, matching SceneBuilder eager semantics).
         let (materials, named_materials, default_material) =
             self.realize_materials(&float_tex, &spectrum_tex)?;
-        if (self.integrator_name == "sppm" || self.integrator_name == "lightpath")
-            && materials
-                .iter()
-                .chain(named_materials.values())
-                .any(|m| m.has_emission())
+        if materials
+            .iter()
+            .chain(named_materials.values())
+            .any(|m| m.has_emission())
         {
-            warn!(
-                "\"emissive\" materials do not illuminate the scene with the \"{}\" integrator.",
-                self.integrator_name
-            );
+            match self.integrator_name.as_str() {
+                "sppm" => warn!(
+                    "\"emissive\" materials emit no photons with the \"sppm\" integrator; their light is only gathered along camera paths."
+                ),
+                "lightpath" => warn!(
+                    "\"emissive\" materials do not illuminate the scene with the \"lightpath\" integrator."
+                ),
+                _ => {}
+            }
         }
         #[cfg(feature = "mesh-accel")]
         let mesh_grouping = {
