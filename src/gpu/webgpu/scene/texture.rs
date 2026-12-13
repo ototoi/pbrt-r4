@@ -221,7 +221,17 @@ pub(super) fn lower_texture_library(
                 ) {
                     lowered.constant_value[1] = 1.0;
                     // The spectral VM uplifts an RGB scale factor as unbounded, like the CPU.
-                    nodes[offset as usize + *scale as usize].kind = 2;
+                    // shortcut: a slot shared with `tex` is marked too; split it if that case appears.
+                    let mut pending = vec![*scale];
+                    while let Some(slot) = pending.pop() {
+                        let node = &mut nodes[offset as usize + slot as usize];
+                        if node.kind != 0 {
+                            node.kind = 2;
+                        }
+                        pending.extend(texture_instruction_operands(
+                            &program.instructions[slot as usize],
+                        ));
+                    }
                 }
             }
             nodes.push(TextureNodeRecord {

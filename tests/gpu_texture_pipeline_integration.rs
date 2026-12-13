@@ -479,3 +479,39 @@ fn rgb_scale_factor_matches_the_cpu_per_channel() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn composite_rgb_scale_factor_is_unbounded_like_the_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let scene = directory.path().join("composite-scale.pbrt");
+    std::fs::write(
+        &scene,
+        scale_scene(false)
+            .replace(r#""integer pixelsamples" [ 1 ]"#, r#""integer pixelsamples" [ 256 ]"#)
+            .replace(r#""rgb tex" [ 0.8 0.6 0.4 ]"#, r#""rgb tex" [ 0.4 0.3 0.2 ]"#)
+            .replace(
+            r#""float scale" [ 0.5 ]"#,
+            r#""texture scale" [ "factor" ]"#,
+        ).replace(
+            "Texture \"scaled\"",
+            r#"Texture "factor" "spectrum" "checkerboard" "float uscale" [ 4 ] "float vscale" [ 4 ]
+    "rgb tex1" [ 2 1 0.5 ] "rgb tex2" [ 1 2 1 ]
+Texture "scaled""#,
+        ),
+    )
+    .unwrap();
+    let gpu = render(&scene, directory.path(), "composite-scale-gpu.exr", true);
+    let cpu = render(&scene, directory.path(), "composite-scale-cpu.exr", false);
+    let channel = |pixels: &[RGBSpectrum], c: usize| -> f32 {
+        pixels.iter().map(|pixel| pixel.to_rgb()[c]).sum()
+    };
+    for c in 0..3 {
+        let (g, r) = (channel(&gpu, c), channel(&cpu, c));
+        assert!(r > 0.0, "channel {c}: CPU reference is black");
+        assert!(
+            (g - r).abs() / r < 0.1,
+            "channel {c}: GPU {g} differs from CPU {r}"
+        );
+    }
+}
