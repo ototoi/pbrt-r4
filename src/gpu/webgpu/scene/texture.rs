@@ -187,7 +187,7 @@ pub(super) fn lower_texture_library(
     binding_plan: &TextureBindingPlan,
     binding_view_offset: usize,
 ) -> Result<(Vec<TextureNodeRecord>, Vec<u32>, Vec<TextureRootRecord>), PbrtError> {
-    let mut nodes = Vec::new();
+    let mut nodes: Vec<TextureNodeRecord> = Vec::new();
     let mut children = Vec::new();
     let mut program_offsets = Vec::with_capacity(library.programs.len());
     for program in &library.programs {
@@ -204,13 +204,26 @@ pub(super) fn lower_texture_library(
             let first_child = u32::try_from(children.len())
                 .map_err(|_| PbrtError::error("Texture child table exceeds u32."))?;
             children.extend(operands.iter().copied());
-            let lowered = lower_texture_instruction(
+            let mut lowered = lower_texture_instruction(
                 instruction,
                 program.slot_types[instruction_index],
                 &library.image_views,
                 binding_plan,
                 binding_view_offset,
             )?;
+            if let TextureInstruction::Scale {
+                scale: Some(scale), ..
+            } = instruction
+            {
+                if matches!(
+                    program.slot_types[*scale as usize],
+                    TextureValueType::LinearRgb(_)
+                ) {
+                    lowered.constant_value[1] = 1.0;
+                    // The spectral VM uplifts an RGB scale factor as unbounded, like the CPU.
+                    nodes[offset as usize + *scale as usize].kind = 2;
+                }
+            }
             nodes.push(TextureNodeRecord {
                 kind: lowered.kind,
                 first_child,

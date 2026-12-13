@@ -80,6 +80,8 @@ impl TextureLibrary {
                         }
                         if scale.is_some_and(|slot| {
                             program.slot_types[slot as usize] != ValueType::Float
+                                && program.slot_types[slot as usize]
+                                    != program.slot_types[*dst as usize]
                         }) {
                             return Err(PbrtError::error(
                                 "Texture scale factor must be a float value.",

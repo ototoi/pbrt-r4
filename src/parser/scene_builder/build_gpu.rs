@@ -981,6 +981,11 @@ fn materialize_texture_node(
             ));
         }
         texture_keys.retain(|key| params.get_key_name(key) != "tex");
+        if kind == NodeTextureKind::Spectrum && spectrum_scale_literal(&params) {
+            children.push(constant_texture_child(
+                &node.name, "scale", kind, &params, 1.0,
+            ));
+        }
     }
 
     if matches!(operation_name, "mix" | "directionmix" | "dots" | "bilerp")
@@ -1078,9 +1083,14 @@ fn append_texture_children(
     for name in names.iter() {
         let operation_name = implementation_name(node);
         let slot = params.get_key_name(key);
-        let child_kind = if (operation_name == Some("mix") && slot == "amount")
-            || (operation_name == Some("scale") && slot == "scale")
+        let child_kind = if operation_name == Some("scale")
+            && slot == "scale"
+            && !(kind == NodeTextureKind::Spectrum
+                && !lookup.contains_key(&(NodeTextureKind::Float, name.clone()))
+                && lookup.contains_key(&(NodeTextureKind::Spectrum, name.clone())))
         {
+            NodeTextureKind::Float
+        } else if operation_name == Some("mix") && slot == "amount" {
             NodeTextureKind::Float
         } else {
             kind
@@ -1111,6 +1121,16 @@ fn append_texture_children(
         )?);
     }
     Ok(())
+}
+
+fn spectrum_scale_literal(params: &ParameterDictionary) -> bool {
+    params.get_keys().iter().any(|key| {
+        params.get_key_name(key) == "scale"
+            && matches!(
+                params.get_key_type(key).as_str(),
+                "rgb" | "spectrum" | "blackbody"
+            )
+    })
 }
 
 fn constant_texture_child(

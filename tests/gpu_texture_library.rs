@@ -433,11 +433,7 @@ fn texture_library_rejects_a_non_float_dynamic_scale_slot() {
     let library = pbrt_r4::gpu::flat::texture::TextureLibrary {
         programs: vec![pbrt_r4::gpu::flat::texture::TypedTextureProgram {
             instructions: vec![
-                TextureInstruction::ConstantRgb {
-                    dst: 0,
-                    value: [0.2; 3],
-                    color_space: ColorSpace::Srgb,
-                },
+                TextureInstruction::ConstantFloat { dst: 0, value: 0.2 },
                 TextureInstruction::ConstantRgb {
                     dst: 1,
                     value: [0.5; 3],
@@ -450,14 +446,11 @@ fn texture_library_rejects_a_non_float_dynamic_scale_slot() {
                     constant_scale: 1.0,
                 },
             ],
-            slot_types: vec![rgb_type; 3],
+            slot_types: vec![TextureValueType::Float, rgb_type, TextureValueType::Float],
             slot_last_use: vec![2; 3],
             result: 2,
         }],
-        roots: vec![TextureRoot::Spectrum {
-            program: 0,
-            spectrum_type: SpectrumType::Albedo,
-        }],
+        roots: vec![TextureRoot::Float { program: 0 }],
         mipmaps: Vec::new(),
         image_views: Vec::new(),
     };

@@ -99,7 +99,10 @@ impl Optimizer {
                 let (scale, constant_scale) = match scale {
                     Some(scale) => {
                         let scale = self.resolve(scale)?;
-                        require_type("scale factor", ValueType::Float, self.type_of(scale)?)?;
+                        let scale_type = self.type_of(scale)?;
+                        if scale_type != value_type {
+                            require_type("scale factor", ValueType::Float, scale_type)?;
+                        }
                         match self.constant_float(scale) {
                             Some(value) => (None, value),
                             None => (Some(scale), constant_scale),
