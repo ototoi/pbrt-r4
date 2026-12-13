@@ -350,6 +350,23 @@ pub fn register_material_source(
                 "GPU mix material must contain exactly two material references.",
             ));
         }
+    } else if kind == MaterialKind::Add {
+        let mut children = Vec::new();
+        for (_, child) in &source_material.material_attributes {
+            children.push(register_material_source(child, builder, None)?);
+        }
+        if children.is_empty() {
+            return Err(PbrtError::error(
+                "Material \"add\" needs at least one material in \"materials\".",
+            ));
+        }
+        while children.len() > 2 {
+            let tail = children.split_off(1);
+            let nested = register_add_pair(source_material, &tail, builder)?;
+            children.push(nested);
+        }
+        attributes.push(add_scatter_attribute(&children, builder)?);
+        material_children = children;
     }
 
     let index = u32::try_from(builder.materials.source_nodes.len()).map_err(|_| {
@@ -367,6 +384,73 @@ pub fn register_material_source(
         .materials
         .source_materials
         .push(Arc::clone(source_material));
+    Ok(index)
+}
+
+fn emission_only(source_node: u32, builder: &FlatBuilder) -> bool {
+    let node = &builder.materials.source_nodes[source_node as usize];
+    match node.kind {
+        MaterialKind::Emissive => true,
+        MaterialKind::Add => node
+            .children
+            .iter()
+            .all(|&child| emission_only(child, builder)),
+        _ => false,
+    }
+}
+
+fn add_scatter_attribute(
+    children: &[u32],
+    builder: &mut FlatBuilder,
+) -> Result<AttributeRef, PbrtError> {
+    let scattering: Vec<usize> = children
+        .iter()
+        .enumerate()
+        .filter(|(_, &child)| !emission_only(child, builder))
+        .map(|(slot, _)| slot)
+        .collect();
+    if scattering.len() > 1 {
+        return Err(PbrtError::error(
+            "Material \"add\" only adds emission: it can have at most one scattering material.",
+        ));
+    }
+    let slot = scattering.first().map_or(-1.0, |&slot| slot as f32);
+    super::push_scalar_attribute(builder, "scatter", slot)
+}
+
+fn register_add_pair(
+    source_material: &Arc<NodeMaterial>,
+    children: &[u32],
+    builder: &mut FlatBuilder,
+) -> Result<u32, PbrtError> {
+    let mut children = children.to_vec();
+    while children.len() > 2 {
+        let tail = children.split_off(1);
+        let nested = register_add_pair(source_material, &tail, builder)?;
+        children.push(nested);
+    }
+    let attributes = vec![add_scatter_attribute(&children, builder)?];
+    let index = u32::try_from(builder.materials.source_nodes.len()).map_err(|_| {
+        PbrtError::error("The flattened material source-node table exceeds the u32 index range.")
+    })?;
+    builder.materials.source_nodes.push(MaterialSourceNode {
+        kind: MaterialKind::Add,
+        source_kind: "add".to_string(),
+        attributes,
+        children,
+        displacement_texture_root: INVALID_INDEX,
+        bssrdf_index: INVALID_INDEX,
+    });
+    builder
+        .materials
+        .source_materials
+        .push(Arc::new(NodeMaterial {
+            name: format!("{}:add{}", source_material.name, index),
+            kind: "add".to_string(),
+            params: source_material.params.clone(),
+            material_attributes: Vec::new(),
+            texture_attributes: Vec::new(),
+        }));
     Ok(index)
 }
 
