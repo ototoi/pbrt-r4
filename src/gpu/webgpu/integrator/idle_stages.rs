@@ -32,7 +32,7 @@ fn scatter_stage(kind: MaterialKind) -> Option<ComputeStageId> {
             Some(ComputeStageId::ScatterCoated)
         }
         MaterialKind::Hair => Some(ComputeStageId::ScatterHair),
-        MaterialKind::Mix => None,
+        MaterialKind::Mix | MaterialKind::Emissive | MaterialKind::Add => None,
     }
 }
 
@@ -96,7 +96,7 @@ mod tests {
         LightKind::PortalImageInfinite,
     ];
 
-    const ALL_KINDS: [MaterialKind; 12] = [
+    const ALL_KINDS: [MaterialKind; 14] = [
         MaterialKind::Diffuse,
         MaterialKind::Dielectric,
         MaterialKind::ThinDielectric,
@@ -109,6 +109,8 @@ mod tests {
         MaterialKind::Measured,
         MaterialKind::Subsurface,
         MaterialKind::Hair,
+        MaterialKind::Emissive,
+        MaterialKind::Add,
     ];
 
     fn wgsl_name(kind: MaterialKind) -> &'static str {
@@ -125,6 +127,8 @@ mod tests {
             MaterialKind::Measured => "MATERIAL_KIND_MEASURED",
             MaterialKind::Subsurface => "MATERIAL_KIND_SUBSURFACE",
             MaterialKind::Hair => "MATERIAL_KIND_HAIR",
+            MaterialKind::Emissive => "MATERIAL_KIND_EMISSIVE",
+            MaterialKind::Add => "MATERIAL_KIND_ADD",
         }
     }
 

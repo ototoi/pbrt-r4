@@ -266,6 +266,32 @@ impl SceneBuilder {
         materials: &mut [Arc<Material>],
     ) -> Result<(), PbrtError> {
         for index in 0..materials.len() {
+            if materials[index].kind == "add" {
+                let names = materials[index]
+                    .params
+                    .get_strings_ref("materials")
+                    .map(|names| names.to_vec())
+                    .unwrap_or_default();
+                let mut children = Vec::new();
+                for (slot, name) in names.iter().enumerate() {
+                    let child_index = *self.named_materials.get(name).ok_or_else(|| {
+                        PbrtError::error(&format!(
+                            "Add material references unknown material \"{}\".",
+                            name
+                        ))
+                    })?;
+                    let child = materials.get(child_index).cloned().ok_or_else(|| {
+                        PbrtError::error("Add material reference is out of range.")
+                    })?;
+                    children.push((slot.to_string(), child));
+                }
+                Arc::get_mut(&mut materials[index])
+                    .ok_or_else(|| {
+                        PbrtError::error("GPU material graph has unexpected shared ownership.")
+                    })?
+                    .material_attributes = children;
+                continue;
+            }
             if materials[index].kind != "mix" {
                 continue;
             }

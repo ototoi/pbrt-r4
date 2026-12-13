@@ -8,8 +8,11 @@ use super::{
 };
 use crate::gpu::flat::MaterialKind;
 use crate::gpu::node::Material as NodeMaterial;
+use crate::gpu::node::TextureComponent;
 use crate::util::error::PbrtError;
-use crate::util::spectrum::{lookup_named_spectrum, Spectrum, SpectrumType};
+use crate::util::spectrum::{
+    lookup_named_spectrum, spectrum_to_photometric, Spectrum, SpectrumType,
+};
 
 pub fn build_material_attributes(
     source_material: &NodeMaterial,
@@ -32,6 +35,8 @@ pub fn build_material_attributes(
             diffuse_transmission_attributes(source_material, builder)
         }
         MaterialKind::Hair => hair_attributes(source_material, builder),
+        MaterialKind::Emissive => emissive_attributes(source_material, builder),
+        MaterialKind::Add => Ok(Vec::new()),
         MaterialKind::Measured => Err(PbrtError::error(
             "Measured material attributes are built from the BSDF library.",
         )),
@@ -290,6 +295,56 @@ fn coated_conductor_attributes(
             "use_reflectance",
             if has_reflectance { 1.0 } else { 0.0 },
         )?,
+    ])
+}
+
+// The CPU keeps each Illuminant texture's own color space illuminant.
+fn texture_illuminant(source_material: &NodeMaterial, key: &str) -> Option<Spectrum> {
+    let (_, node) = source_material
+        .texture_attributes
+        .iter()
+        .find(|(name, _)| name == key)?;
+    node.components
+        .iter()
+        .find_map(|component| match component {
+            TextureComponent::Texture(texture) => Some(Spectrum::from(
+                texture.params.color_space().illuminant.to_dense(),
+            )),
+            TextureComponent::Mapping(_) => None,
+        })
+}
+
+fn emissive_attributes(
+    source_material: &NodeMaterial,
+    builder: &mut FlatBuilder,
+) -> Result<Vec<AttributeRef>, PbrtError> {
+    let params = &source_material.params;
+    let color_space = params.color_space();
+    let illuminant = Spectrum::from(color_space.illuminant.to_dense());
+    let scale = params.get_one_float("scale", 1.0);
+    let two_sided = params.get_one_bool("twosided", false);
+    let (l, l_illuminant, photometric) =
+        if let Some(texture) = texture_attribute_ref_unbounded(source_material, "L", builder)? {
+            (
+                texture,
+                texture_illuminant(source_material, "L").unwrap_or_else(|| illuminant.clone()),
+                spectrum_to_photometric(&illuminant),
+            )
+        } else {
+            let l = params.get_one_spectrum_typed("L", &illuminant, SpectrumType::Illuminant);
+            let photometric = spectrum_to_photometric(&l);
+            (
+                push_spectrum_attribute(builder, "L", &l)?,
+                Spectrum::from(1.0),
+                photometric,
+            )
+        };
+    let scale = scale / if photometric > 0.0 { photometric } else { 1.0 };
+    Ok(vec![
+        l,
+        push_spectrum_attribute(builder, "illuminant", &l_illuminant)?,
+        push_scalar_attribute(builder, "scale", scale as f32)?,
+        push_scalar_attribute(builder, "twosided", if two_sided { 1.0 } else { 0.0 })?,
     ])
 }
 
