@@ -309,7 +309,13 @@ impl Integrator for SPPMIntegrator {
                                 l_pkt += beta * w_l * le;
                             }
                         }
-                        l_pkt += beta * si.intr.material_le(-ray.ray.d, &lambda);
+                        l_pkt += beta
+                            * si.intr.material_le_from_ray(
+                                &ray,
+                                self.camera.as_ref(),
+                                sampler.samples_per_pixel(),
+                                &lambda,
+                            );
                         if !l_pkt.is_black() {
                             let rgb = film
                                 .read()

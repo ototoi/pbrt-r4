@@ -454,6 +454,20 @@ impl SurfaceInteraction {
         SampledSpectrum::zero()
     }
 
+    pub fn material_le_from_ray(
+        &mut self,
+        ray: &RayDifferential,
+        camera: &Camera,
+        samples_per_pixel: u32,
+        lambda: &SampledWavelengths,
+    ) -> SampledSpectrum {
+        if !self.material.as_ref().is_some_and(|m| m.has_emission()) {
+            return SampledSpectrum::zero();
+        }
+        self.compute_differentials(ray, camera, samples_per_pixel);
+        self.material_le(-ray.ray.d, lambda)
+    }
+
     pub fn material_le(&self, w: Vector3f, lambda: &SampledWavelengths) -> SampledSpectrum {
         match self.material.as_ref() {
             Some(material) if material.has_emission() => material.le(
