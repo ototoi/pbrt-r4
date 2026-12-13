@@ -3,8 +3,9 @@ use crate::bsdf::BSDF;
 use crate::interaction::SurfaceInteraction;
 use crate::paramdict::*;
 use crate::util::base::Float;
+use crate::util::base::{Normal3f, Vector3f};
 use crate::util::error::*;
-use crate::util::spectrum::SampledWavelengths;
+use crate::util::spectrum::{SampledSpectrum, SampledWavelengths};
 
 use super::bssrdf::BSSRDF;
 use crate::materials::CoatedConductorMaterial;
@@ -13,6 +14,7 @@ use crate::materials::ConductorMaterial;
 use crate::materials::DielectricMaterial;
 use crate::materials::DiffuseMaterial;
 use crate::materials::DiffuseTransmissionMaterial;
+use crate::materials::EmissiveMaterial;
 use crate::materials::HairMaterial;
 use crate::materials::InterfaceMaterial;
 use crate::materials::MaterialEvalContext;
@@ -39,6 +41,7 @@ pub enum Material {
     Measured(MeasuredMaterial),
     Mix(MixMaterial),
     Subsurface(SubsurfaceMaterial),
+    Emissive(EmissiveMaterial),
 }
 
 impl Material {
@@ -56,6 +59,7 @@ impl Material {
             Self::Measured(_) => 10.0,
             Self::Mix(_) => 11.0,
             Self::CoatedConductor(_) => 12.0,
+            Self::Emissive(_) => 13.0,
         }
     }
     /// Create a material from name and parameters
@@ -103,6 +107,7 @@ impl Material {
             "conductor" => Material::Conductor(ConductorMaterial::create(params)?),
             "measured" => Material::Measured(MeasuredMaterial::create(params)?),
             "subsurface" => Material::Subsurface(SubsurfaceMaterial::create(params)?),
+            "emissive" => Material::Emissive(EmissiveMaterial::create(params)?),
             "mix" => {
                 return Err(PbrtError::error(
                     "Material \"mix\" requires named-material resolution by the scene builder.",
@@ -149,6 +154,7 @@ impl Material {
                     .apply_displacement(si)
             }
             Material::Subsurface(m) => m.apply_displacement(si),
+            Material::Emissive(_) => {}
         }
     }
 
@@ -186,6 +192,7 @@ impl Material {
             Material::Subsurface(m) => {
                 BxDF::Dielectric(Box::new(m.get_bxdf(tex_eval, ctx, lambda)))
             }
+            Material::Emissive(m) => BxDF::Diffuse(Box::new(m.get_bxdf())),
         }
     }
 
@@ -202,6 +209,32 @@ impl Material {
                 .get_bssrdf(tex_eval, ctx, lambda),
             Material::Subsurface(m) => m.get_bssrdf(tex_eval, ctx, lambda).map(BSSRDF::Tabulated),
             _ => None,
+        }
+    }
+
+    pub fn has_emission(&self) -> bool {
+        match self {
+            Material::Emissive(_) => true,
+            Material::Mix(m) => m.materials().iter().any(|m| m.has_emission()),
+            _ => false,
+        }
+    }
+
+    pub fn le<E: TextureEvaluator>(
+        &self,
+        tex_eval: &E,
+        ctx: &MaterialEvalContext,
+        n: &Normal3f,
+        w: &Vector3f,
+        lambda: &SampledWavelengths,
+    ) -> SampledSpectrum {
+        match self {
+            Material::Emissive(m) => m.le(tex_eval, ctx, n, w, lambda),
+            Material::Mix(m) => m
+                .choose_material(tex_eval, ctx)
+                .as_ref()
+                .le(tex_eval, ctx, n, w, lambda),
+            _ => SampledSpectrum::zero(),
         }
     }
 

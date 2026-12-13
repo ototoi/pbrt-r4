@@ -309,6 +309,7 @@ impl Integrator for SPPMIntegrator {
                                 l_pkt += beta * w_l * le;
                             }
                         }
+                        l_pkt += beta * si.intr.material_le(-ray.ray.d, &lambda);
                         if !l_pkt.is_black() {
                             let rgb = film
                                 .read()

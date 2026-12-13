@@ -108,6 +108,7 @@ impl RayIntegrator for SimplePathIntegrator {
             if !self.sample_lights || specular_bounce {
                 l += beta * si.intr.le(-ray.ray.d, lambda);
             }
+            l += beta * si.intr.material_le(-ray.ray.d, lambda);
 
             // End path if maximum depth reached
             let d = depth;

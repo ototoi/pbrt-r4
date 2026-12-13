@@ -454,6 +454,19 @@ impl SurfaceInteraction {
         SampledSpectrum::zero()
     }
 
+    pub fn material_le(&self, w: Vector3f, lambda: &SampledWavelengths) -> SampledSpectrum {
+        match self.material.as_ref() {
+            Some(material) if material.has_emission() => material.le(
+                &UniversalTextureEvaluator,
+                &MaterialEvalContext::from(self),
+                &self.n,
+                &w,
+                lambda,
+            ),
+            _ => SampledSpectrum::zero(),
+        }
+    }
+
     pub fn get_medium(&self, w: &Vector3f) -> Option<Arc<Medium>> {
         if Vector3f::dot(w, &self.n) > 0.0 {
             return self.medium_interface.get_outside();

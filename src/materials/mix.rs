@@ -22,6 +22,10 @@ impl MixMaterial {
         }
     }
 
+    pub fn materials(&self) -> &[Arc<Material>; 2] {
+        &self.materials
+    }
+
     pub fn choose_material<E: TextureEvaluator>(
         &self,
         tex_eval: &E,

@@ -239,6 +239,7 @@ impl RayIntegrator for PathIntegrator {
                     l += beta * w_l * le;
                 }
             }
+            l += beta * si.intr.material_le(-ray.ray.d, lambda);
 
             // Get BSDF and skip over medium boundaries
             let bsdf = match si.intr.get_bsdf(

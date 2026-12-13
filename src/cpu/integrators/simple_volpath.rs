@@ -192,7 +192,7 @@ impl RayIntegrator for SimpleVolPathIntegrator {
                     return l;
                 }
             };
-            l += si.intr.le(-ray.ray.d, lambda) * beta;
+            l += (si.intr.le(-ray.ray.d, lambda) + si.intr.material_le(-ray.ray.d, lambda)) * beta;
 
             // Handle surface intersection along ray path
             let mut isect = si.intr;

@@ -542,6 +542,13 @@ impl RayIntegrator for VolPathIntegrator {
                     }
                 }
             }
+            let mle = isect.material_le(-ray.ray.d, lambda);
+            if !mle.is_black() {
+                let avg = r_u.average();
+                if avg > 0.0 {
+                    l += beta * mle / avg;
+                }
+            }
 
             // Get BSDF and skip over medium boundaries
             let mut bsdf = match isect.get_bsdf(
