@@ -193,7 +193,7 @@ impl RayIntegrator for SimpleVolPathIntegrator {
                 }
             };
             l += (si.intr.le(-ray.ray.d, lambda)
-                + si.intr.material_le_from_ray(
+                + si.intr.emissive_le(
                     &ray,
                     self.base.camera.as_ref(),
                     sampler.samples_per_pixel(),

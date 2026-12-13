@@ -310,7 +310,7 @@ impl Integrator for SPPMIntegrator {
                             }
                         }
                         l_pkt += beta
-                            * si.intr.material_le_from_ray(
+                            * si.intr.emissive_le(
                                 &ray,
                                 self.camera.as_ref(),
                                 sampler.samples_per_pixel(),

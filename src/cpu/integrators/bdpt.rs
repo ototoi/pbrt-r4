@@ -1238,13 +1238,13 @@ pub fn connect_bdpt(
     }
 
     let mut sampled_opt: Option<Vertex> = None;
-    let mut material_le = SampledSpectrum::zero();
+    let mut emissive_le = SampledSpectrum::zero();
     if s == 0 {
         let pt = &camera_vertices[(t - 1) as usize];
         if let Some(si) = pt.si.as_ref() {
             let w = camera_vertices[(t - 2) as usize].p() - pt.p();
             if w.length_squared() > 0.0 {
-                material_le = si.material_le(w.normalize(), lambda) * pt.beta;
+                emissive_le = si.eval_emissive_le(w.normalize(), lambda) * pt.beta;
             }
         }
         if pt.is_light() {
@@ -1354,7 +1354,7 @@ pub fn connect_bdpt(
     }
 
     if l_pkt.is_black() {
-        return (material_le, p_raster);
+        return (emissive_le, p_raster);
     }
     let mis = mis_weight(
         base,
@@ -1366,7 +1366,7 @@ pub fn connect_bdpt(
         light_sampler,
         light_tracing_splat_scale,
     );
-    (l_pkt * mis + material_le, p_raster)
+    (l_pkt * mis + emissive_le, p_raster)
 }
 
 // ============================================================================

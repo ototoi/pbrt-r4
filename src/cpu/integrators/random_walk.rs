@@ -65,7 +65,7 @@ impl RandomWalkIntegrator {
         // Get emitted radiance at surface intersection
         let wo = -ray.ray.d;
         let le = si.intr.le(wo, lambda)
-            + si.intr.material_le_from_ray(
+            + si.intr.emissive_le(
                 ray,
                 self.base.camera.as_ref(),
                 sampler.samples_per_pixel(),

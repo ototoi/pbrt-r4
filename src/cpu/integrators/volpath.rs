@@ -542,7 +542,7 @@ impl RayIntegrator for VolPathIntegrator {
                     }
                 }
             }
-            let mle = isect.material_le_from_ray(
+            let mle = isect.emissive_le(
                 &ray,
                 self.base.camera.as_ref(),
                 sampler.samples_per_pixel(),
