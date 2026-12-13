@@ -1,3 +1,4 @@
+pub mod add;
 pub mod coated_conductor;
 pub mod coated_diffuse;
 pub mod conductor;
@@ -15,6 +16,7 @@ pub mod subsurface;
 pub mod thin_dielectric;
 
 // pbrt-v4
+pub use add::*;
 pub use coated_conductor::*;
 pub use coated_diffuse::*;
 pub use conductor::*;

@@ -52,6 +52,7 @@ use crate::cpu::integrators::create_integrator;
 use crate::cpu::integrators::integrator::Integrator;
 use crate::cpu::primitive::*;
 use crate::film::Film;
+use crate::materials::AddMaterial;
 use crate::materials::MixMaterial;
 use crate::media::medium::Medium;
 use crate::media::medium_interface::MediumInterface;
@@ -1533,6 +1534,25 @@ fn build_material(
             Ok(m) => return Ok(Arc::new(Material::Mix(m))),
             Err(e) => return Err(e),
         }
+    }
+    if name == "add" {
+        let names = mp
+            .params
+            .get_strings_ref("materials")
+            .map(|names| names.to_vec())
+            .unwrap_or_default();
+        let children = names
+            .iter()
+            .map(|n| {
+                named_materials.get(n).cloned().ok_or_else(|| {
+                    PbrtError::error(&format!(
+                        "Add material references unknown material \"{}\".",
+                        n
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(Arc::new(Material::Add(AddMaterial::new(&children)?)));
     }
     Ok(Arc::new(make_material(name, mp)?))
 }
