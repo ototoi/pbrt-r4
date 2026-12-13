@@ -83,6 +83,13 @@ fn gpu_emissive_matches_cpu() {
         ),
         0.03,
     );
+    assert_gpu_matches_cpu(
+        "emissive texture L in another color space",
+        &format!(
+            "{LIGHT}\nAttributeBegin\nColorSpace \"aces2065-1\"\nTexture \"glow\" \"spectrum\" \"constant\" \"rgb value\" [0.2 0.4 0.8]\nAttributeEnd\nMaterial \"emissive\" \"texture L\" \"glow\"\n{QUAD}"
+        ),
+        0.03,
+    );
     let back = render(
         &format!(
             "{LIGHT}\nMaterial \"emissive\" \"rgb L\" [1 1 1]\nAttributeBegin\nRotate 180 0 1 0\n{QUAD}\nAttributeEnd"

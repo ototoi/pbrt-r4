@@ -8,6 +8,7 @@ use super::{
 };
 use crate::gpu::flat::MaterialKind;
 use crate::gpu::node::Material as NodeMaterial;
+use crate::gpu::node::TextureComponent;
 use crate::util::error::PbrtError;
 use crate::util::spectrum::{
     lookup_named_spectrum, spectrum_to_photometric, Spectrum, SpectrumType,
@@ -297,6 +298,22 @@ fn coated_conductor_attributes(
     ])
 }
 
+// The CPU keeps each Illuminant texture's own color space illuminant.
+fn texture_illuminant(source_material: &NodeMaterial, key: &str) -> Option<Spectrum> {
+    let (_, node) = source_material
+        .texture_attributes
+        .iter()
+        .find(|(name, _)| name == key)?;
+    node.components
+        .iter()
+        .find_map(|component| match component {
+            TextureComponent::Texture(texture) => Some(Spectrum::from(
+                texture.params.color_space().illuminant.to_dense(),
+            )),
+            TextureComponent::Mapping(_) => None,
+        })
+}
+
 fn emissive_attributes(
     source_material: &NodeMaterial,
     builder: &mut FlatBuilder,
@@ -310,7 +327,7 @@ fn emissive_attributes(
         if let Some(texture) = texture_attribute_ref_unbounded(source_material, "L", builder)? {
             (
                 texture,
-                illuminant.clone(),
+                texture_illuminant(source_material, "L").unwrap_or_else(|| illuminant.clone()),
                 spectrum_to_photometric(&illuminant),
             )
         } else {
