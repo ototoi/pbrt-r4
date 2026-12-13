@@ -239,6 +239,13 @@ impl RayIntegrator for PathIntegrator {
                     l += beta * w_l * le;
                 }
             }
+            l += beta
+                * si.intr.emissive_le(
+                    &ray,
+                    self.base.camera.as_ref(),
+                    sampler.samples_per_pixel(),
+                    lambda,
+                );
 
             // Get BSDF and skip over medium boundaries
             let bsdf = match si.intr.get_bsdf(

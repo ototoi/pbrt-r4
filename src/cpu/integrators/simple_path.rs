@@ -108,6 +108,13 @@ impl RayIntegrator for SimplePathIntegrator {
             if !self.sample_lights || specular_bounce {
                 l += beta * si.intr.le(-ray.ray.d, lambda);
             }
+            l += beta
+                * si.intr.emissive_le(
+                    &ray,
+                    self.base.camera.as_ref(),
+                    sampler.samples_per_pixel(),
+                    lambda,
+                );
 
             // End path if maximum depth reached
             let d = depth;
