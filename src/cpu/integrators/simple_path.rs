@@ -109,7 +109,7 @@ impl RayIntegrator for SimplePathIntegrator {
                 l += beta * si.intr.le(-ray.ray.d, lambda);
             }
             l += beta
-                * si.intr.material_le_from_ray(
+                * si.intr.emissive_le(
                     &ray,
                     self.base.camera.as_ref(),
                     sampler.samples_per_pixel(),
