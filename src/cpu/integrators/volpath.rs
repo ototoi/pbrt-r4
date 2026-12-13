@@ -542,7 +542,12 @@ impl RayIntegrator for VolPathIntegrator {
                     }
                 }
             }
-            let mle = isect.material_le(-ray.ray.d, lambda);
+            let mle = isect.material_le_from_ray(
+                &ray,
+                self.base.camera.as_ref(),
+                sampler.samples_per_pixel(),
+                lambda,
+            );
             if !mle.is_black() {
                 let avg = r_u.average();
                 if avg > 0.0 {

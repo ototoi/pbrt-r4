@@ -183,7 +183,7 @@ impl RayIntegrator for SimpleVolPathIntegrator {
             }
 
             // Add emission to surviving ray
-            let si = match si {
+            let mut si = match si {
                 Some(s) => s,
                 None => {
                     for light in self.base.infinite_lights.iter() {
@@ -192,7 +192,14 @@ impl RayIntegrator for SimpleVolPathIntegrator {
                     return l;
                 }
             };
-            l += (si.intr.le(-ray.ray.d, lambda) + si.intr.material_le(-ray.ray.d, lambda)) * beta;
+            l += (si.intr.le(-ray.ray.d, lambda)
+                + si.intr.material_le_from_ray(
+                    &ray,
+                    self.base.camera.as_ref(),
+                    sampler.samples_per_pixel(),
+                    lambda,
+                ))
+                * beta;
 
             // Handle surface intersection along ray path
             let mut isect = si.intr;

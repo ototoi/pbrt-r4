@@ -5,6 +5,7 @@ use std::sync::Arc;
 pub struct AddMaterial {
     scatter: Option<Arc<Material>>,
     emitters: Vec<Arc<Material>>,
+    has_emission: bool,
 }
 
 impl AddMaterial {
@@ -37,11 +38,21 @@ impl AddMaterial {
                 scatter = Some(s);
             }
         }
-        Ok(AddMaterial { scatter, emitters })
+        let has_emission =
+            !emitters.is_empty() || scatter.as_ref().is_some_and(|s| s.has_emission());
+        Ok(AddMaterial {
+            scatter,
+            emitters,
+            has_emission,
+        })
     }
 
     pub fn scatter(&self) -> Option<&Arc<Material>> {
         self.scatter.as_ref()
+    }
+
+    pub fn has_emission(&self) -> bool {
+        self.has_emission
     }
 
     pub fn emitters(&self) -> &[Arc<Material>] {

@@ -64,7 +64,13 @@ impl RandomWalkIntegrator {
 
         // Get emitted radiance at surface intersection
         let wo = -ray.ray.d;
-        let le = si.intr.le(wo, lambda) + si.intr.material_le(wo, lambda);
+        let le = si.intr.le(wo, lambda)
+            + si.intr.material_le_from_ray(
+                ray,
+                self.base.camera.as_ref(),
+                sampler.samples_per_pixel(),
+                lambda,
+            );
 
         // Terminate random walk if maximum depth has been reached
         if depth == self.max_depth {

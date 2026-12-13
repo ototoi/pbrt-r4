@@ -232,10 +232,8 @@ impl Material {
     pub fn has_emission(&self) -> bool {
         match self {
             Material::Emissive(_) => true,
-            Material::Mix(m) => m.materials().iter().any(|m| m.has_emission()),
-            Material::Add(m) => {
-                !m.emitters().is_empty() || m.scatter().is_some_and(|s| s.has_emission())
-            }
+            Material::Mix(m) => m.has_emission(),
+            Material::Add(m) => m.has_emission(),
             _ => false,
         }
     }
