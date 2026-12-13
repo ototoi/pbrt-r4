@@ -6,7 +6,7 @@ fn evaluate_material_attributes(material_node: u32, lambda: vec4<f32>) -> Attrib
     e._padding0 = 0u; e._padding1 = 0u; e._padding2 = 0u;
     for (var i = 0u; i < 10u; i++) { e.values[i] = vec4<f32>(0.0); }
     if (e.bxdf_kind == MATERIAL_KIND_DIFFUSE) {
-        e.values[0] = load_diffuse_reflectance(material_node, lambda);
+        e.values[0] = clamp(load_diffuse_reflectance(material_node, lambda), vec4<f32>(0.0), vec4<f32>(1.0));
     } else if (e.bxdf_kind == MATERIAL_KIND_DIFFUSE_TRANSMISSION) {
         let scale = load_diffuse_transmission_scale(material_node);
         e.values[0] = clamp(load_diffuse_transmission_reflectance(material_node, lambda) * scale, vec4<f32>(0.0), vec4<f32>(1.0));
