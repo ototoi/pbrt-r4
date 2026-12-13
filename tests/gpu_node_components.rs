@@ -526,29 +526,25 @@ Texture "scaled" "spectrum" "scale"
 }
 
 #[test]
-fn gpu_spectrum_scale_rejects_a_spectrum_factor() {
+fn gpu_spectrum_scale_accepts_a_spectrum_factor() {
     let mut builder = SceneBuilder::new();
     parse_string(
         r#"
 Texture "base" "spectrum" "constant"
     "rgb value" [ 0.2 0.3 0.4 ]
-Texture "wrong-mask" "spectrum" "constant"
+Texture "tint" "spectrum" "constant"
     "rgb value" [ 0.5 0.5 0.5 ]
 Texture "scaled" "spectrum" "scale"
     "texture tex" [ "base" ]
-    "texture scale" [ "wrong-mask" ]
+    "texture scale" [ "tint" ]
 "#,
         &mut builder,
     )
     .expect("texture definitions should parse");
 
-    let error = match builder.build_gpu_ir_node() {
-        Ok(_) => panic!("a spectrum scale factor should be rejected"),
-        Err(error) => error,
-    };
-    let message = error.to_string();
-    assert!(message.contains("scale slot \"scale\" expects a float texture"));
-    assert!(message.contains("wrong-mask"));
+    builder
+        .build_gpu_ir_node()
+        .expect("a spectrum scale factor should be accepted");
 }
 
 #[test]

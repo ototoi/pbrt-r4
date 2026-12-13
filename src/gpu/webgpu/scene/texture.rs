@@ -204,13 +204,24 @@ pub(super) fn lower_texture_library(
             let first_child = u32::try_from(children.len())
                 .map_err(|_| PbrtError::error("Texture child table exceeds u32."))?;
             children.extend(operands.iter().copied());
-            let lowered = lower_texture_instruction(
+            let mut lowered = lower_texture_instruction(
                 instruction,
                 program.slot_types[instruction_index],
                 &library.image_views,
                 binding_plan,
                 binding_view_offset,
             )?;
+            if let TextureInstruction::Scale {
+                scale: Some(scale), ..
+            } = instruction
+            {
+                if matches!(
+                    program.slot_types[*scale as usize],
+                    TextureValueType::LinearRgb(_)
+                ) {
+                    lowered.constant_value[1] = 1.0;
+                }
+            }
             nodes.push(TextureNodeRecord {
                 kind: lowered.kind,
                 first_child,

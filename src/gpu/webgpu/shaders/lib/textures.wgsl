@@ -298,7 +298,9 @@ fn sample_texture_program(root: TextureRootRecord, uv: vec2<f32>) -> vec3<f32> {
                 }
                 factor = values[scale].x;
             }
-            if (factor == 0.0) {
+            if (node.child_count == 2u && node.constant_value.y != 0.0) {
+                values[local] = values[child] * values[texture_child_indices[node.first_child + 1u]];
+            } else if (factor == 0.0) {
                 values[local] = vec3<f32>(0.0);
             } else {
                 values[local] = values[child] * factor;
