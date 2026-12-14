@@ -1,6 +1,6 @@
 //! Validation and optimization passes for Flat IR texture programs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use crate::gpu::flat::texture::{
@@ -559,6 +559,8 @@ fn compact_program(
         view.mipmap = mipmap_remap[view.mipmap as usize];
     }
 
+    let (compacted, compacted_types, result) =
+        split_rgb_scale_factors(compacted, compacted_types, result)?;
     let slot_last_use = calculate_last_use(&compacted, result)?;
     Ok(ProgramCompilation {
         mipmaps: compacted_mipmaps,
@@ -570,6 +572,85 @@ fn compact_program(
             result,
         },
     })
+}
+
+fn is_rgb_scale_factor(instruction: &Instruction, slot_types: &[ValueType]) -> Option<u32> {
+    match instruction {
+        Instruction::Scale {
+            scale: Some(scale), ..
+        } if matches!(
+            slot_types.get(*scale as usize),
+            Some(ValueType::LinearRgb(_))
+        ) =>
+        {
+            Some(*scale)
+        }
+        _ => None,
+    }
+}
+
+/// An rgb scale factor is converted as Unbounded, so slots it shares with the
+/// rest of the program are duplicated to keep both conversions apart.
+fn split_rgb_scale_factors(
+    instructions: Vec<Instruction>,
+    slot_types: Vec<ValueType>,
+    result: u32,
+) -> Result<(Vec<Instruction>, Vec<ValueType>, u32), PbrtError> {
+    if !instructions
+        .iter()
+        .any(|instruction| is_rgb_scale_factor(instruction, &slot_types).is_some())
+    {
+        return Ok((instructions, slot_types, result));
+    }
+    struct Split<'a> {
+        instructions: &'a [Instruction],
+        slot_types: &'a [ValueType],
+        emitted: HashMap<(u32, bool), u32>,
+        output: Vec<Instruction>,
+        output_types: Vec<ValueType>,
+    }
+    impl Split<'_> {
+        fn visit(&mut self, slot: u32, unbounded: bool) -> Result<u32, PbrtError> {
+            if let Some(&emitted) = self.emitted.get(&(slot, unbounded)) {
+                return Ok(emitted);
+            }
+            let mut instruction = self
+                .instructions
+                .get(slot as usize)
+                .cloned()
+                .ok_or_else(|| PbrtError::error("Texture instruction operand is missing."))?;
+            let factor_unbounded =
+                unbounded || is_rgb_scale_factor(&instruction, self.slot_types).is_some();
+            if let Instruction::Scale { input, scale, .. } = &mut instruction {
+                *input = self.visit(*input, unbounded)?;
+                if let Some(scale) = scale {
+                    *scale = self.visit(*scale, factor_unbounded)?;
+                }
+            } else {
+                let mut remap = vec![u32::MAX; self.instructions.len()];
+                for operand in instruction_operands(&instruction) {
+                    remap[operand as usize] = self.visit(operand, unbounded)?;
+                }
+                remap_operands(&mut instruction, &remap)?;
+            }
+            let dst = u32::try_from(self.output.len())
+                .map_err(|_| PbrtError::error("Texture program exceeds u32 slots."))?;
+            set_instruction_dst(&mut instruction, dst);
+            self.output.push(instruction);
+            self.output_types.push(self.slot_types[slot as usize]);
+            self.emitted.insert((slot, unbounded), dst);
+            Ok(dst)
+        }
+    }
+    let mut split = Split {
+        instructions: &instructions,
+        slot_types: &slot_types,
+        emitted: HashMap::new(),
+        output: Vec::new(),
+        output_types: Vec::new(),
+    };
+    let result = split.visit(result, false)?;
+    Ok((split.output, split.output_types, result))
 }
 
 fn calculate_last_use(instructions: &[Instruction], result: u32) -> Result<Vec<u32>, PbrtError> {

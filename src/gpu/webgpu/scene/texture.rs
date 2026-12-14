@@ -221,9 +221,13 @@ pub(super) fn lower_texture_library(
                 ) {
                     lowered.constant_value[1] = 1.0;
                     // The spectral VM uplifts an RGB scale factor as unbounded, like the CPU.
-                    // shortcut: a slot shared with `tex` is marked too; split it if that case appears.
+                    // The flat optimizer keeps factor slots apart from the rest of the program.
                     let mut pending = vec![*scale];
+                    let mut visited = vec![false; program.instructions.len()];
                     while let Some(slot) = pending.pop() {
+                        if std::mem::replace(&mut visited[slot as usize], true) {
+                            continue;
+                        }
                         let node = &mut nodes[offset as usize + slot as usize];
                         if node.kind != 0 {
                             node.kind = 2;
