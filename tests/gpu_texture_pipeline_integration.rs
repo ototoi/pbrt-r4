@@ -454,3 +454,28 @@ Shape "trianglemesh" "point3 P" [ -2 -2 0  2 -2 0  2 2 0  -2 2 0 ]
         );
     }
 }
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn diffuse_reflectance_above_one_is_clamped_like_the_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let scene = directory.path().join("bright-reflectance.pbrt");
+    std::fs::write(
+        &scene,
+        scale_scene(false).replace(r#""float scale" [ 0.5 ]"#, r#""float scale" [ 2 ]"#),
+    )
+    .unwrap();
+    let gpu = render(&scene, directory.path(), "bright-gpu.exr", true);
+    let cpu = render(&scene, directory.path(), "bright-cpu.exr", false);
+    let channel = |pixels: &[RGBSpectrum], c: usize| -> f32 {
+        pixels.iter().map(|pixel| pixel.to_rgb()[c]).sum()
+    };
+    for c in 0..3 {
+        let (g, r) = (channel(&gpu, c), channel(&cpu, c));
+        assert!(r > 0.0, "channel {c}: CPU reference is black");
+        assert!(
+            (g - r).abs() / r < 0.1,
+            "channel {c}: GPU {g} differs from CPU {r}"
+        );
+    }
+}
