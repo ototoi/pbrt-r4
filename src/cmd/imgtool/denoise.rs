@@ -1,9 +1,10 @@
-use super::ImgToolError;
+use super::{output_exr_region, ImgToolError};
 use pbrt_r4::util::base::Float;
 use pbrt_r4::util::imageio::read_exr_named_channels;
 use std::ffi::OsString;
 use std::path::Path;
 
+#[cfg_attr(not(feature = "oidn"), allow(dead_code))]
 pub struct DenoiseInput {
     pub color: Vec<f32>,
     pub albedo: Option<Vec<f32>>,
@@ -101,12 +102,34 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
     let input = input.ok_or_else(|| {
         ImgToolError::with_help("denoise-oidn: input image filename must be provided.")
     })?;
-    let _output = output.ok_or_else(|| {
+    let output = output.ok_or_else(|| {
         ImgToolError::with_help("denoise-oidn: output image filename must be provided.")
     })?;
 
-    let (_resolution, channels, _metadata) = read_exr_named_channels(Path::new(&input))?;
-    let _input = denoise_input(&channels, &input)?;
+    let (resolution, channels, metadata) = read_exr_named_channels(Path::new(&input))?;
+    let denoise_input = denoise_input(&channels, &input)?;
+    let result = run_oidn(&denoise_input, resolution.x as usize, resolution.y as usize)?;
+    let names = ["R", "G", "B"].map(String::from);
+    let data = result.into_iter().map(|v| v as Float).collect();
+    output_exr_region(&output, &metadata, resolution, &names, data)
+}
+
+#[cfg(feature = "oidn")]
+fn run_oidn(input: &DenoiseInput, width: usize, height: usize) -> Result<Vec<f32>, ImgToolError> {
+    let error = |e: oidn::Error| ImgToolError::new(format!("denoise-oidn: {e}"));
+    let device = oidn::Device::new().map_err(error)?;
+    let mut filter = oidn::RayTracing::try_new(&device).map_err(error)?;
+    filter.hdr(true).image_dimensions(width, height);
+    if let (Some(albedo), Some(normal)) = (&input.albedo, &input.normal) {
+        filter.albedo_normal(albedo, normal);
+    }
+    let mut output = vec![0.0; input.color.len()];
+    filter.filter(&input.color, &mut output).map_err(error)?;
+    Ok(output)
+}
+
+#[cfg(not(feature = "oidn"))]
+fn run_oidn(_: &DenoiseInput, _: usize, _: usize) -> Result<Vec<f32>, ImgToolError> {
     Err(ImgToolError::new(
         "denoise-oidn: imgtool was built without the \"oidn\" feature.",
     ))
