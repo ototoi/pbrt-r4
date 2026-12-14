@@ -8,6 +8,7 @@ use super::{
     MaterialKind, NodeMotion, NodeRef, Output, Shape, Transform, Viewport, INVALID_INDEX,
 };
 use crate::film::PixelSensor;
+use crate::gpu::flat::GBufferCoordinateSystem;
 use crate::util::error::PbrtError;
 use std::sync::Arc;
 
@@ -316,17 +317,32 @@ pub fn flatten_node_ref(
         }
     }
     if let Some(film) = film {
-        match film.name.as_str() {
-            "rgb" => {}
-            "gbuffer" => log::warn!(
-                "WebGPU does not produce GBuffer AOVs; treating the gbuffer film as RGB."
-            ),
+        let gbuffer = match film.name.as_str() {
+            "rgb" => None,
+            "gbuffer" => {
+                log::warn!("WebGPU GBuffer film writes only the R, G, B and Ns channels.");
+                Some(
+                    match film
+                        .params
+                        .get_one_string("coordinatesystem", "camera")
+                        .as_str()
+                    {
+                        "camera" => GBufferCoordinateSystem::Camera,
+                        "world" => GBufferCoordinateSystem::World,
+                        value => {
+                            return Err(PbrtError::error(&format!(
+                                "Unknown gbuffer coordinate system \"{value}\"."
+                            )))
+                        }
+                    },
+                )
+            }
             name => {
                 return Err(PbrtError::error(&format!(
                     "WebGPU rendering does not support film \"{name}\"."
                 )))
             }
-        }
+        };
         let resolution = viewport_resolution(&film.params)?;
         let (region_offset, region_resolution) = region_bounds(&film.params, resolution)?;
         if builder.viewport.is_some() {
@@ -360,6 +376,7 @@ pub fn flatten_node_ref(
             max_sample_luminance: film
                 .params
                 .get_one_float("maxcomponentvalue", f32::INFINITY),
+            gbuffer,
         });
     }
     if let Some(camera) = camera {

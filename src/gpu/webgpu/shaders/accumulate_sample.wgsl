@@ -13,6 +13,9 @@ fn accumulate_sample(@builtin(global_invocation_id) global_id: vec3<u32>) {
     );
     let framebuffer_index = region_pixel.y * viewport.region_width + region_pixel.x;
     let filter_weight = pixel_sample_states[pixel_index].filter_weight;
+    if (film_params.gbuffer != 0u) {
+        film_aux[framebuffer_index] += pixel_sample_states[pixel_index].visible_ns * filter_weight;
+    }
     if (film_params.mode != 0u) {
         framebuffer[framebuffer_index] += vec4<f32>(load_sample_radiance(pixel_index).xyz * filter_weight, filter_weight);
         return;
