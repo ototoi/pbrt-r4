@@ -1755,3 +1755,43 @@ Shape "sphere"
     );
     assert_eq!(scene.camera.motion.as_ref().unwrap().shutter, [2.0, 3.0]);
 }
+
+fn build_gpu_materials(materials: &str) -> Result<(), String> {
+    let mut builder = SceneBuilder::new();
+    parse_string(
+        &format!("{materials}\nNamedMaterial \"target\"\nShape \"sphere\"\n"),
+        &mut builder,
+    )
+    .expect("scene syntax should parse");
+    builder
+        .build_gpu_ir_node()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn gpu_material_rejects_references_to_later_materials_like_the_cpu() {
+    let children = r#"MakeNamedMaterial "base" "string type" "diffuse"
+MakeNamedMaterial "glow" "string type" "emissive""#;
+    for (kind, target) in [
+        (
+            "Add",
+            r#"MakeNamedMaterial "target" "string type" "add" "string materials" ["base" "glow"]"#,
+        ),
+        (
+            "Mix",
+            r#"MakeNamedMaterial "target" "string type" "mix" "string materials" ["base" "glow"]"#,
+        ),
+    ] {
+        let error = build_gpu_materials(&format!("{target}\n{children}"))
+            .expect_err("a reference to a later material should fail");
+        assert!(
+            error.contains(&format!(
+                "{kind} material references unknown material \"base\""
+            )),
+            "{error}"
+        );
+        build_gpu_materials(&format!("{children}\n{target}"))
+            .expect("a reference to an earlier material should build");
+    }
+}
