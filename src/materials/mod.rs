@@ -1,9 +1,11 @@
+pub mod add;
 pub mod coated_conductor;
 pub mod coated_diffuse;
 pub mod conductor;
 pub mod dielectric;
 pub mod diffuse;
 pub mod diffuse_transmission;
+pub mod emissive;
 pub mod hair;
 pub mod interface;
 pub mod material_eval_context;
@@ -14,12 +16,14 @@ pub mod subsurface;
 pub mod thin_dielectric;
 
 // pbrt-v4
+pub use add::*;
 pub use coated_conductor::*;
 pub use coated_diffuse::*;
 pub use conductor::*;
 pub use dielectric::*;
 pub use diffuse::*;
 pub use diffuse_transmission::*;
+pub use emissive::*;
 pub use hair::*;
 pub use interface::*;
 pub use material_eval_context::*;

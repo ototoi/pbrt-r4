@@ -81,6 +81,8 @@ pub enum MaterialKind {
     Measured,
     Subsurface,
     Hair,
+    Emissive,
+    Add,
 }
 
 impl MaterialKind {
@@ -101,6 +103,8 @@ impl MaterialKind {
             Self::Measured => 10,
             Self::Subsurface => 15,
             Self::Hair => 16,
+            Self::Emissive => 17,
+            Self::Add => 18,
         }
     }
 
@@ -137,6 +141,8 @@ impl From<flat::MaterialKind> for MaterialKind {
             flat::MaterialKind::Measured => Self::Measured,
             flat::MaterialKind::Subsurface => Self::Subsurface,
             flat::MaterialKind::Hair => Self::Hair,
+            flat::MaterialKind::Emissive => Self::Emissive,
+            flat::MaterialKind::Add => Self::Add,
         }
     }
 }

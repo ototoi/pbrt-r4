@@ -454,6 +454,33 @@ impl SurfaceInteraction {
         SampledSpectrum::zero()
     }
 
+    pub fn emissive_le(
+        &mut self,
+        ray: &RayDifferential,
+        camera: &Camera,
+        samples_per_pixel: u32,
+        lambda: &SampledWavelengths,
+    ) -> SampledSpectrum {
+        if !self.material.as_ref().is_some_and(|m| m.has_emission()) {
+            return SampledSpectrum::zero();
+        }
+        self.compute_differentials(ray, camera, samples_per_pixel);
+        self.eval_emissive_le(-ray.ray.d, lambda)
+    }
+
+    pub fn eval_emissive_le(&self, w: Vector3f, lambda: &SampledWavelengths) -> SampledSpectrum {
+        match self.material.as_ref() {
+            Some(material) if material.has_emission() => material.le(
+                &UniversalTextureEvaluator,
+                &MaterialEvalContext::from(self),
+                &self.n,
+                &w,
+                lambda,
+            ),
+            _ => SampledSpectrum::zero(),
+        }
+    }
+
     pub fn get_medium(&self, w: &Vector3f) -> Option<Arc<Medium>> {
         if Vector3f::dot(w, &self.n) > 0.0 {
             return self.medium_interface.get_outside();

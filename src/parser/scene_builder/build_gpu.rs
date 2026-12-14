@@ -261,11 +261,50 @@ impl SceneBuilder {
         )))
     }
 
+    /// Like the CPU, a material may only reference materials declared before it.
+    fn earlier_named_material(
+        &self,
+        kind: &str,
+        name: &str,
+        index: usize,
+    ) -> Result<usize, PbrtError> {
+        self.named_materials
+            .get(name)
+            .copied()
+            .filter(|&child| child < index)
+            .ok_or_else(|| {
+                PbrtError::error(&format!(
+                    "{kind} material references unknown material \"{name}\"."
+                ))
+            })
+    }
+
     fn populate_gpu_material_references(
         &self,
         materials: &mut [Arc<Material>],
     ) -> Result<(), PbrtError> {
         for index in 0..materials.len() {
+            if materials[index].kind == "add" {
+                let names = materials[index]
+                    .params
+                    .get_strings_ref("materials")
+                    .map(|names| names.to_vec())
+                    .unwrap_or_default();
+                let mut children = Vec::new();
+                for (slot, name) in names.iter().enumerate() {
+                    let child_index = self.earlier_named_material("Add", name, index)?;
+                    let child = materials.get(child_index).cloned().ok_or_else(|| {
+                        PbrtError::error("Add material reference is out of range.")
+                    })?;
+                    children.push((slot.to_string(), child));
+                }
+                Arc::get_mut(&mut materials[index])
+                    .ok_or_else(|| {
+                        PbrtError::error("GPU material graph has unexpected shared ownership.")
+                    })?
+                    .material_attributes = children;
+                continue;
+            }
             if materials[index].kind != "mix" {
                 continue;
             }
@@ -285,18 +324,8 @@ impl SceneBuilder {
                     "Mix material is missing named-material references.",
                 ));
             }
-            let first_index = *self.named_materials.get(&names.0).ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "Mix material references unknown material \"{}\".",
-                    names.0
-                ))
-            })?;
-            let second_index = *self.named_materials.get(&names.1).ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "Mix material references unknown material \"{}\".",
-                    names.1
-                ))
-            })?;
+            let first_index = self.earlier_named_material("Mix", &names.0, index)?;
+            let second_index = self.earlier_named_material("Mix", &names.1, index)?;
             let first = materials
                 .get(first_index)
                 .cloned()
@@ -981,6 +1010,11 @@ fn materialize_texture_node(
             ));
         }
         texture_keys.retain(|key| params.get_key_name(key) != "tex");
+        if kind == NodeTextureKind::Spectrum && spectrum_scale_literal(&params) {
+            children.push(constant_texture_child(
+                &node.name, "scale", kind, &params, 1.0,
+            ));
+        }
     }
 
     if matches!(operation_name, "mix" | "directionmix" | "dots" | "bilerp")
@@ -1078,9 +1112,14 @@ fn append_texture_children(
     for name in names.iter() {
         let operation_name = implementation_name(node);
         let slot = params.get_key_name(key);
-        let child_kind = if (operation_name == Some("mix") && slot == "amount")
-            || (operation_name == Some("scale") && slot == "scale")
+        let child_kind = if operation_name == Some("scale")
+            && slot == "scale"
+            && !(kind == NodeTextureKind::Spectrum
+                && !lookup.contains_key(&(NodeTextureKind::Float, name.clone()))
+                && lookup.contains_key(&(NodeTextureKind::Spectrum, name.clone())))
         {
+            NodeTextureKind::Float
+        } else if operation_name == Some("mix") && slot == "amount" {
             NodeTextureKind::Float
         } else {
             kind
@@ -1111,6 +1150,16 @@ fn append_texture_children(
         )?);
     }
     Ok(())
+}
+
+fn spectrum_scale_literal(params: &ParameterDictionary) -> bool {
+    params.get_keys().iter().any(|key| {
+        params.get_key_name(key) == "scale"
+            && matches!(
+                params.get_key_type(key).as_str(),
+                "rgb" | "spectrum" | "blackbody"
+            )
+    })
 }
 
 fn constant_texture_child(

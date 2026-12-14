@@ -526,29 +526,25 @@ Texture "scaled" "spectrum" "scale"
 }
 
 #[test]
-fn gpu_spectrum_scale_rejects_a_spectrum_factor() {
+fn gpu_spectrum_scale_accepts_a_spectrum_factor() {
     let mut builder = SceneBuilder::new();
     parse_string(
         r#"
 Texture "base" "spectrum" "constant"
     "rgb value" [ 0.2 0.3 0.4 ]
-Texture "wrong-mask" "spectrum" "constant"
+Texture "tint" "spectrum" "constant"
     "rgb value" [ 0.5 0.5 0.5 ]
 Texture "scaled" "spectrum" "scale"
     "texture tex" [ "base" ]
-    "texture scale" [ "wrong-mask" ]
+    "texture scale" [ "tint" ]
 "#,
         &mut builder,
     )
     .expect("texture definitions should parse");
 
-    let error = match builder.build_gpu_ir_node() {
-        Ok(_) => panic!("a spectrum scale factor should be rejected"),
-        Err(error) => error,
-    };
-    let message = error.to_string();
-    assert!(message.contains("scale slot \"scale\" expects a float texture"));
-    assert!(message.contains("wrong-mask"));
+    builder
+        .build_gpu_ir_node()
+        .expect("a spectrum scale factor should be accepted");
 }
 
 #[test]
@@ -1758,4 +1754,44 @@ Shape "sphere"
 "#,
     );
     assert_eq!(scene.camera.motion.as_ref().unwrap().shutter, [2.0, 3.0]);
+}
+
+fn build_gpu_materials(materials: &str) -> Result<(), String> {
+    let mut builder = SceneBuilder::new();
+    parse_string(
+        &format!("{materials}\nNamedMaterial \"target\"\nShape \"sphere\"\n"),
+        &mut builder,
+    )
+    .expect("scene syntax should parse");
+    builder
+        .build_gpu_ir_node()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn gpu_material_rejects_references_to_later_materials_like_the_cpu() {
+    let children = r#"MakeNamedMaterial "base" "string type" "diffuse"
+MakeNamedMaterial "glow" "string type" "emissive""#;
+    for (kind, target) in [
+        (
+            "Add",
+            r#"MakeNamedMaterial "target" "string type" "add" "string materials" ["base" "glow"]"#,
+        ),
+        (
+            "Mix",
+            r#"MakeNamedMaterial "target" "string type" "mix" "string materials" ["base" "glow"]"#,
+        ),
+    ] {
+        let error = build_gpu_materials(&format!("{target}\n{children}"))
+            .expect_err("a reference to a later material should fail");
+        assert!(
+            error.contains(&format!(
+                "{kind} material references unknown material \"base\""
+            )),
+            "{error}"
+        );
+        build_gpu_materials(&format!("{children}\n{target}"))
+            .expect("a reference to an earlier material should build");
+    }
 }

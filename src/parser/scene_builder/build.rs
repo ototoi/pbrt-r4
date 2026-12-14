@@ -52,6 +52,7 @@ use crate::cpu::integrators::create_integrator;
 use crate::cpu::integrators::integrator::Integrator;
 use crate::cpu::primitive::*;
 use crate::film::Film;
+use crate::materials::AddMaterial;
 use crate::materials::MixMaterial;
 use crate::media::medium::Medium;
 use crate::media::medium_interface::MediumInterface;
@@ -183,6 +184,21 @@ impl SceneBuilder {
         // already-built materials, matching SceneBuilder eager semantics).
         let (materials, named_materials, default_material) =
             self.realize_materials(&float_tex, &spectrum_tex)?;
+        if materials
+            .iter()
+            .chain(named_materials.values())
+            .any(|m| m.has_emission())
+        {
+            match self.integrator_name.as_str() {
+                "sppm" => warn!(
+                    "\"emissive\" materials emit no photons with the \"sppm\" integrator; their light is only gathered along camera paths."
+                ),
+                "lightpath" => warn!(
+                    "\"emissive\" materials do not illuminate the scene with the \"lightpath\" integrator."
+                ),
+                _ => {}
+            }
+        }
         #[cfg(feature = "mesh-accel")]
         let mesh_grouping = {
             let default_params = ParameterDictionary::new();
@@ -1522,6 +1538,25 @@ fn build_material(
             Ok(m) => return Ok(Arc::new(Material::Mix(m))),
             Err(e) => return Err(e),
         }
+    }
+    if name == "add" {
+        let names = mp
+            .params
+            .get_strings_ref("materials")
+            .map(|names| names.to_vec())
+            .unwrap_or_default();
+        let children = names
+            .iter()
+            .map(|n| {
+                named_materials.get(n).cloned().ok_or_else(|| {
+                    PbrtError::error(&format!(
+                        "Add material references unknown material \"{}\".",
+                        n
+                    ))
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(Arc::new(Material::Add(AddMaterial::new(&children)?)));
     }
     Ok(Arc::new(make_material(name, mp)?))
 }

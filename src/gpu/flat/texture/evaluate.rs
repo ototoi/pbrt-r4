@@ -96,10 +96,22 @@ fn evaluate_program_at(
                 let factor = match scale {
                     Some(slot) => match values.get(*slot as usize) {
                         Some(TextureValue::Float(value)) => *value,
-                        Some(TextureValue::LinearRgb(_)) => {
-                            return Err(PbrtError::error(
-                                "Texture scale factor must be a float value.",
-                            ));
+                        Some(TextureValue::LinearRgb(factor)) => {
+                            match values.get(*input as usize) {
+                                Some(TextureValue::LinearRgb(value)) => {
+                                    let mut rgb = [0.0; 3];
+                                    for c in 0..3 {
+                                        rgb[c] = value[c] * factor[c];
+                                    }
+                                    values.push(TextureValue::LinearRgb(rgb));
+                                    continue;
+                                }
+                                _ => {
+                                    return Err(PbrtError::error(
+                                        "Texture scale factor must be a float value.",
+                                    ));
+                                }
+                            }
                         }
                         None => return Err(invalid_slot(*slot)),
                     },

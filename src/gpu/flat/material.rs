@@ -24,6 +24,8 @@ pub enum MaterialKind {
     Measured,
     Subsurface,
     Hair,
+    Emissive,
+    Add,
 }
 
 impl MaterialKind {
@@ -41,6 +43,8 @@ impl MaterialKind {
             "measured" => Some(Self::Measured),
             "subsurface" => Some(Self::Subsurface),
             "hair" => Some(Self::Hair),
+            "emissive" => Some(Self::Emissive),
+            "add" => Some(Self::Add),
             _ => None,
         }
     }
@@ -59,6 +63,8 @@ impl MaterialKind {
             Self::Measured => "measured",
             Self::Subsurface => "subsurface",
             Self::Hair => "hair",
+            Self::Emissive => "emissive",
+            Self::Add => "add",
         }
     }
 }
@@ -137,6 +143,10 @@ fn expected_material_attributes(kind: MaterialKind) -> &'static [AttributeKind] 
         MaterialKind::Hair => &[
             Scalar, Scalar, Scalar, Scalar, Spectrum, Spectrum, Scalar, Scalar, Scalar,
         ],
+        // [L, illuminant, scale, twosided]; emission is L * illuminant * scale.
+        MaterialKind::Emissive => &[Spectrum, Spectrum, Scalar, Scalar],
+        // [scatter child slot: 0, 1, or -1 when the add has no scattering child]
+        MaterialKind::Add => &[Scalar],
     }
 }
 

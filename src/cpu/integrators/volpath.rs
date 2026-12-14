@@ -542,6 +542,18 @@ impl RayIntegrator for VolPathIntegrator {
                     }
                 }
             }
+            let mle = isect.emissive_le(
+                &ray,
+                self.base.camera.as_ref(),
+                sampler.samples_per_pixel(),
+                lambda,
+            );
+            if !mle.is_black() {
+                let avg = r_u.average();
+                if avg > 0.0 {
+                    l += beta * mle / avg;
+                }
+            }
 
             // Get BSDF and skip over medium boundaries
             let mut bsdf = match isect.get_bsdf(

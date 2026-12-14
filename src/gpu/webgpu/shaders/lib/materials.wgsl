@@ -103,7 +103,8 @@ fn resolve_attributes_eval_work_item(root: u32) -> AttributesEvalWorkItem {
     var current = root;
     for (var depth = 0u; depth < material_table.attributes_eval_stride; depth++) {
         let item = load_attributes_eval_work_item(current);
-        if (item.bxdf_kind != MATERIAL_KIND_MIX) { return item; }
+        if (item.bxdf_kind == MATERIAL_KIND_ADD && item.selected_child_work_item == 0xffffffffu) { return item; }
+        if (item.bxdf_kind != MATERIAL_KIND_MIX && item.bxdf_kind != MATERIAL_KIND_ADD) { return item; }
         if (item.selected_child_work_item == 0xffffffffu) { set_render_error(); return item; }
         current = item.selected_child_work_item;
     }

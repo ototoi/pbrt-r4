@@ -91,3 +91,46 @@ fn rgb_texture_values_stay_in_the_scene_color_space() {
         );
     }
 }
+
+#[test]
+fn spectrum_scale_by_rgb_multiplies_per_channel() {
+    use pbrt_r4::gpu::flat::texture::{evaluate_texture_root, TextureValue};
+    for decl in [
+        r#"Texture "base" "spectrum" "constant" "rgb value" [0.8 0.6 0.4]
+Texture "t" "spectrum" "scale" "texture tex" "base" "rgb scale" [0.5 1 0.25]"#,
+        r#"Texture "base" "spectrum" "constant" "rgb value" [0.8 0.6 0.4]
+Texture "tint" "spectrum" "constant" "rgb value" [0.5 1 0.25]
+Texture "t" "spectrum" "scale" "texture tex" "base" "texture scale" "tint""#,
+    ] {
+        let source = format!(
+            r#"
+Camera "perspective"
+WorldBegin
+{decl}
+Material "diffuse" "texture reflectance" "t"
+Shape "trianglemesh" "point3 P" [0 0 0 1 0 0 0 1 0] "integer indices" [0 1 2]
+    "point2 uv" [0 0 1 0 0 1]
+"#
+        );
+        let mut builder = SceneBuilder::new();
+        parse_string(&source, &mut builder).expect("scene should parse");
+        let root = builder.build_gpu_ir_node().expect("GPU IR should build");
+        {
+            let mut node = root.write().unwrap();
+            tessellate_shapes(&mut node).unwrap();
+            prepare_triangle_meshes(&mut node).unwrap();
+        }
+        let flat = flatten_node(root).expect("flat scene should build");
+        let library = &flat.texture_library;
+        let found = (0..library.roots.len() as u32).any(|root| {
+            matches!(
+                evaluate_texture_root(library, root),
+                Ok(TextureValue::LinearRgb(rgb))
+                    if (rgb[0] - 0.4).abs() < 1e-5
+                        && (rgb[1] - 0.6).abs() < 1e-5
+                        && (rgb[2] - 0.1).abs() < 1e-5
+            )
+        });
+        assert!(found, "no texture root evaluated to [0.4 0.6 0.1]");
+    }
+}

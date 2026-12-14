@@ -12,8 +12,13 @@ fn evaluate_material_attributes(material_node: u32, lambda: vec4<f32>) -> Attrib
         e.values[0] = clamp(load_diffuse_transmission_reflectance(material_node, lambda) * scale, vec4<f32>(0.0), vec4<f32>(1.0));
         e.values[1] = clamp(load_diffuse_transmission_transmittance(material_node, lambda) * scale, vec4<f32>(0.0), vec4<f32>(1.0));
         e.values[2].x = scale;
-    } else if (e.bxdf_kind == MATERIAL_KIND_MIX) {
+    } else if (e.bxdf_kind == MATERIAL_KIND_MIX || e.bxdf_kind == MATERIAL_KIND_ADD) {
         e.values[0].x = load_material_scalar(material_node, 0u);
+    } else if (e.bxdf_kind == MATERIAL_KIND_EMISSIVE) {
+        e.values[0] = load_material_spectrum(material_node, 0u, lambda)
+            * load_material_spectrum(material_node, 1u, lambda)
+            * load_material_scalar(material_node, 2u);
+        e.values[1].x = load_material_scalar(material_node, 3u);
     } else if (e.bxdf_kind == MATERIAL_KIND_CONDUCTOR_ETA_K) {
         e.values[0] = load_conductor_eta(material_node, lambda); e.values[1] = load_conductor_k(material_node, lambda); e.values[2].x = load_conductor_roughness(material_node);
         if (load_material_scalar(material_node, 3u) != 0.0) { e.values[2].x = sqrt(max(e.values[2].x, 0.0)); }
@@ -97,11 +102,52 @@ fn store_attributes_eval_work_item(index: u32, e: AttributesEvalWorkItem) {
     for (var i = 0u; i < count; i++) { attributes_eval_work_items[index].values[i] = e.values[i]; }
 }
 
+fn material_node_is_selected(material_root: MaterialRoot, attributes_base: u32, node_index: u32) -> bool {
+    var child = node_index;
+    for (var depth = 0u; depth < material_root.node_count; depth++) {
+        let parent = material_nodes[child].parent;
+        if (parent == 0xffffffffu) { return true; }
+        if (load_material_kind_raw(parent) == MATERIAL_KIND_MIX) {
+            let evaluation = attributes_eval_work_items[attributes_base + parent - material_root.node_offset];
+            if (evaluation.selected_child_work_item != attributes_base + child - material_root.node_offset) {
+                return false;
+            }
+        }
+        child = parent;
+    }
+    set_render_error();
+    return false;
+}
+
+fn add_material_emission(pixel: u32, ray: RayWorkItem, surface: SurfaceWorkItem, material_root: MaterialRoot, attributes_base: u32) {
+    var le = vec4<f32>(0.0);
+    let front = dot(surface.geometric_normal.xyz, -ray.direction.xyz) > 0.0;
+    var node_index = material_root.node_offset;
+    for (var visited = 0u; visited < material_root.node_count; visited++) {
+        if (load_material_kind_raw(node_index) == MATERIAL_KIND_EMISSIVE
+            && material_node_is_selected(material_root, attributes_base, node_index)) {
+            let evaluation = attributes_eval_work_items[attributes_base + node_index - material_root.node_offset];
+            if (front || evaluation.values[1].x != 0.0) {
+                le += evaluation.values[0];
+            }
+        }
+        node_index = next_material_node(material_root, node_index);
+    }
+    if (all(le == vec4<f32>(0.0))) { return; }
+    let average = sampled_spectrum_average(ray.r_u);
+    if (average <= 1e-7) { return; }
+    store_sample_radiance(pixel, load_sample_radiance(pixel) + ray.beta * le / average);
+}
+
 fn resolved_bump_material_node(material_root: MaterialRoot, attributes_base: u32) -> u32 {
     var node_index = material_root.node_offset;
     for (var depth = 0u; depth < material_root.node_count; depth++) {
         let kind = load_material_kind_raw(node_index);
-        if (kind == MATERIAL_KIND_MIX) {
+        if (kind == MATERIAL_KIND_ADD
+            && attributes_eval_work_items[attributes_base + node_index - material_root.node_offset].selected_child_work_item == 0xffffffffu) {
+            return node_index;
+        }
+        if (kind == MATERIAL_KIND_MIX || kind == MATERIAL_KIND_ADD) {
             let work_index = attributes_base + node_index - material_root.node_offset;
             let evaluation = attributes_eval_work_items[work_index];
             if (evaluation.selected_child_work_item == 0xffffffffu
@@ -199,9 +245,11 @@ fn evaluate_attributes(@builtin(global_invocation_id) id: vec3<u32>) {
         if (node.child0 != 0xffffffffu) { e.child_work_item0 = base + node.child0 - material_root.node_offset; }
         if (node.child1 != 0xffffffffu) { e.child_work_item1 = base + node.child1 - material_root.node_offset; }
         if (e.bxdf_kind == MATERIAL_KIND_MIX) { if (node.child0 == 0xffffffffu || node.child1 == 0xffffffffu) { set_render_error(); return; } let amount = clamp(e.values[0].x, 0.0, 1.0); e.selected_child_work_item = select(e.child_work_item1, e.child_work_item0, samples.indirect.x < amount); }
+        if (e.bxdf_kind == MATERIAL_KIND_ADD) { if (e.values[0].x == 0.0) { e.selected_child_work_item = e.child_work_item0; } else if (e.values[0].x == 1.0) { e.selected_child_work_item = e.child_work_item1; } }
         store_attributes_eval_work_item(base + node_index - material_root.node_offset, e); node_index = next_material_node(material_root, node_index);
     }
     if (surface.flags == 0u) {
+        add_material_emission(pixel, ray, surface, material_root, base);
         apply_surface_bump(pixel, surface, material_root, base);
     }
 }
