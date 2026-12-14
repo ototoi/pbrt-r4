@@ -18,6 +18,7 @@ use std::path::Path;
 mod assembly;
 mod color_ops;
 mod comparison;
+mod denoise;
 mod emitters;
 mod falsecolor_table;
 mod pixel_ops;
@@ -67,6 +68,7 @@ convert: Convert an image and apply basic pixel operations.\n\n\
 average: Average images matching a filename prefix.\n\n\
 diff: Compute per-channel image differences.\n\n\
 error: Compute the average error of a set of images.\n\n\
+denoise-oidn: Denoise an image using Intel Open Image Denoise.\n\n\
 assemble: Assemble EXR image tiles into a full image.\n\n\
 splitn: Compose multiple images with diagonal separators.\n\n\
 scalenormalmap: Scale the x and y components of a normal map.\n\n\
@@ -101,6 +103,11 @@ options:\n\\
     --crop <x0,x1,y0,y1>  Crop images before comparison.\n\\
     --metric <name>     Error metric: MAE, MSE, or MRSE.\n\\
     --errorfile <name>  Output average error image.\n"),
+        "denoise-oidn" => Ok("usage: imgtool denoise-oidn [options] <filename>\n\n\
+Denoises the image using Intel Open Image Denoise. Albedo.{R,G,B} and\n\
+Ns.{X,Y,Z} channels in the image are used to guide the denoiser.\n\n\
+options:\n\
+    --outfile <name>   Filename to use for the denoised image.\n"),
         "assemble" => Ok("usage: imgtool assemble --outfile <name> <filenames...>\n"),
         "splitn" => Ok("usage: imgtool splitn --outfile <name> <filenames...>\n"),
         "scalenormalmap" => Ok("usage: imgtool scalenormalmap [options] <filename>\n\n\\
@@ -1243,6 +1250,7 @@ where
         "average" => average(&arguments),
         "diff" => diff(&arguments),
         "error" => comparison::error(&arguments),
+        "denoise-oidn" => denoise::denoise_oidn(&arguments),
         "assemble" => assembly::assemble(&arguments),
         "splitn" => assembly::splitn(&arguments),
         "scalenormalmap" => pixel_ops::scalenormalmap(&arguments),
