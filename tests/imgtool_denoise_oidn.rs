@@ -15,7 +15,7 @@ fn variance(values: &[f32]) -> f32 {
 }
 
 #[test]
-fn denoise_oidn_reduces_noise_on_a_flat_image() {
+fn denoise_oidn_reduces_noise_and_keeps_the_crop() {
     let directory = tempdir().unwrap();
     let input = directory.path().join("noisy.exr");
     let output = directory.path().join("denoised.exr");
@@ -32,9 +32,9 @@ fn denoise_oidn_reduces_noise_on_a_flat_image() {
         noisy.clone(),
         PixelFormat::Float,
     );
-    let bounds = Bounds2i::from(((0, 0), (SIZE, SIZE)));
+    let bounds = Bounds2i::from(((8, 4), (8 + SIZE, 4 + SIZE)));
     image
-        .write_exr(input.to_str().unwrap(), &bounds, &Point2i::new(SIZE, SIZE))
+        .write_exr(input.to_str().unwrap(), &bounds, &Point2i::new(64, 48))
         .unwrap();
 
     let status = Command::new(env!("CARGO_BIN_EXE_imgtool"))
@@ -48,8 +48,10 @@ fn denoise_oidn_reduces_noise_on_a_flat_image() {
         .unwrap();
     assert!(status.success());
 
-    let (resolution, channels, _) = read_exr_named_channels(&output).unwrap();
+    let (resolution, channels, metadata) = read_exr_named_channels(&output).unwrap();
     assert_eq!((resolution.x, resolution.y), (SIZE, SIZE));
+    assert_eq!(metadata.pixel_bounds, Some(bounds));
+    assert_eq!(metadata.full_resolution, Some(Point2i::new(64, 48)));
     let mut names: Vec<&str> = channels.iter().map(|(n, _)| n.as_str()).collect();
     names.sort();
     assert_eq!(names, ["B", "G", "R"]);

@@ -1,5 +1,7 @@
-use super::{output_exr_region, ImgToolError};
-use pbrt_r4::util::base::Float;
+use super::ImgToolError;
+use pbrt_r4::util::base::{Float, Point2i};
+use pbrt_r4::util::geometry::Bounds2i;
+use pbrt_r4::util::image::{Image, PixelFormat};
 use pbrt_r4::util::imageio::read_exr_named_channels;
 use std::ffi::OsString;
 use std::path::Path;
@@ -109,9 +111,21 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
     let (resolution, channels, metadata) = read_exr_named_channels(Path::new(&input))?;
     let denoise_input = denoise_input(&channels, &input)?;
     let result = run_oidn(&denoise_input, resolution.x as usize, resolution.y as usize)?;
-    let names = ["R", "G", "B"].map(String::from);
     let data = result.into_iter().map(|v| v as Float).collect();
-    output_exr_region(&output, &metadata, resolution, &names, data)
+    let mut image = Image::from_channels_with_format(
+        resolution,
+        ["R", "G", "B"].map(String::from).to_vec(),
+        data,
+        PixelFormat::Float,
+    );
+    let bounds = metadata
+        .pixel_bounds
+        .filter(|b| b.max - b.min == resolution)
+        .unwrap_or_else(|| Bounds2i::from(((0, 0), (resolution.x, resolution.y))));
+    let full_resolution: Point2i = metadata.full_resolution.unwrap_or(resolution);
+    *image.metadata_mut() = metadata;
+    image.write_exr(&output, &bounds, &full_resolution)?;
+    Ok(())
 }
 
 #[cfg(feature = "oidn")]
