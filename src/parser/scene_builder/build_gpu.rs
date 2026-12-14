@@ -261,6 +261,24 @@ impl SceneBuilder {
         )))
     }
 
+    /// Like the CPU, a material may only reference materials declared before it.
+    fn earlier_named_material(
+        &self,
+        kind: &str,
+        name: &str,
+        index: usize,
+    ) -> Result<usize, PbrtError> {
+        self.named_materials
+            .get(name)
+            .copied()
+            .filter(|&child| child < index)
+            .ok_or_else(|| {
+                PbrtError::error(&format!(
+                    "{kind} material references unknown material \"{name}\"."
+                ))
+            })
+    }
+
     fn populate_gpu_material_references(
         &self,
         materials: &mut [Arc<Material>],
@@ -274,12 +292,7 @@ impl SceneBuilder {
                     .unwrap_or_default();
                 let mut children = Vec::new();
                 for (slot, name) in names.iter().enumerate() {
-                    let child_index = *self.named_materials.get(name).ok_or_else(|| {
-                        PbrtError::error(&format!(
-                            "Add material references unknown material \"{}\".",
-                            name
-                        ))
-                    })?;
+                    let child_index = self.earlier_named_material("Add", name, index)?;
                     let child = materials.get(child_index).cloned().ok_or_else(|| {
                         PbrtError::error("Add material reference is out of range.")
                     })?;
@@ -311,18 +324,8 @@ impl SceneBuilder {
                     "Mix material is missing named-material references.",
                 ));
             }
-            let first_index = *self.named_materials.get(&names.0).ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "Mix material references unknown material \"{}\".",
-                    names.0
-                ))
-            })?;
-            let second_index = *self.named_materials.get(&names.1).ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "Mix material references unknown material \"{}\".",
-                    names.1
-                ))
-            })?;
+            let first_index = self.earlier_named_material("Mix", &names.0, index)?;
+            let second_index = self.earlier_named_material("Mix", &names.1, index)?;
             let first = materials
                 .get(first_index)
                 .cloned()
