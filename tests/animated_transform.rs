@@ -106,3 +106,31 @@ fn animated_transform_randoms() {
         }
     }
 }
+
+#[test]
+fn mirrored_endpoints_interpolate_as_mirrors() {
+    // A right-handed scene's camera: each sample is a rotation times a mirror.
+    let flip = Transform::scale(1.0, 1.0, -1.0);
+    let t0 = Transform::translate(13.0, -0.4, 0.0) * Transform::rotate(90.0, 0.0, 1.0, 0.0) * flip;
+    let t1 = Transform::translate(12.0, -0.4, 0.1) * Transform::rotate(96.0, 0.05, 1.0, 0.0) * flip;
+    let at = AnimatedTransform::new(&t0, 0.0, &t1, 1.0).unwrap();
+    let close = |a: &Transform, b: &Transform| (0..16).all(|i| (a.m.m[i] - b.m.m[i]).abs() < 1e-4);
+    assert!(
+        close(&at.interpolate(0.0), &t0),
+        "{:?}",
+        at.interpolate(0.0)
+    );
+    assert!(
+        close(&at.interpolate(1.0), &t1),
+        "{:?}",
+        at.interpolate(1.0)
+    );
+    // Halfway: the mirror holds and the rotation stays between the samples.
+    let mid = at.interpolate(0.5);
+    let expected =
+        Transform::translate(12.5, -0.4, 0.05) * Transform::rotate(93.0, 0.025, 1.0, 0.0) * flip;
+    assert!(
+        (0..16).all(|i| (mid.m.m[i] - expected.m.m[i]).abs() < 2e-2),
+        "{mid:?}"
+    );
+}
