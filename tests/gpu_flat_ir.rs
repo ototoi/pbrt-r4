@@ -1,5 +1,7 @@
 #![cfg(feature = "webgpu")]
 
+use pbrt_r4::gpu::flat::GBufferCoordinateSystem;
+
 use pbrt_r4::gpu::flat::SourceShape;
 use std::f32::consts::PI;
 use std::sync::{Arc, RwLock};
@@ -139,14 +141,20 @@ fn add_camera_and_named_film(root: &mut Node, camera_params: ParameterDictionary
 }
 
 #[test]
-fn flatten_node_treats_gbuffer_film_as_rgb_output() {
-    let mut root = Node::new("root");
-    add_camera_and_named_film(&mut root, Default::default(), "gbuffer");
+fn flatten_node_keeps_the_gbuffer_coordinate_system() {
+    for (film_name, gbuffer) in [
+        ("rgb", None),
+        ("gbuffer", Some(GBufferCoordinateSystem::Camera)),
+    ] {
+        let mut root = Node::new("root");
+        add_camera_and_named_film(&mut root, Default::default(), film_name);
 
-    let scene = flatten_node(Arc::new(RwLock::new(root))).unwrap();
+        let scene = flatten_node(Arc::new(RwLock::new(root))).unwrap();
 
-    assert_eq!(scene.viewport.resolution, [64, 32]);
-    assert_eq!(scene.film.sensor_response, [0, 1, 2]);
+        assert_eq!(scene.viewport.resolution, [64, 32]);
+        assert_eq!(scene.film.sensor_response, [0, 1, 2]);
+        assert_eq!(scene.film.gbuffer, gbuffer);
+    }
 }
 
 #[test]

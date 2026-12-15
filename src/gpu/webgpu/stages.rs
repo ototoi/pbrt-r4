@@ -52,6 +52,7 @@ pub enum ResourceId {
     ScatterHairQueue,
     QueueDispatchArgs,
     Film,
+    FilmAux,
     MaterialTable,
     AttributeRef,
     ScalarAttribute,
@@ -240,6 +241,12 @@ pub fn canonical_wavefront_bindings() -> Vec<BindingSpec> {
     push(
         9,
         ResourceId::Film,
+        BindingClass::Storage,
+        Access::ReadWrite,
+    );
+    push(
+        83,
+        ResourceId::FilmAux,
         BindingClass::Storage,
         Access::ReadWrite,
     );

@@ -270,6 +270,7 @@ impl super::WavefrontPathIntegrator {
             scene.film_output_matrix,
             scene.film_scale,
             scene.film.mode != 0,
+            scene.film_aux_normal_matrix,
         )?;
         profile::record_phase("scene resources", t.elapsed());
         let t = Instant::now();

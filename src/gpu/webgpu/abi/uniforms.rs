@@ -100,7 +100,7 @@ pub struct FilmUniform {
     pub imaging_ratio: f32,
     pub max_sample_luminance: f32,
     pub mode: u32,
-    pub padding: u32,
+    pub gbuffer: u32,
 }
 
 pub fn film_uniform(film: &flat::Film) -> FilmUniform {
@@ -114,7 +114,7 @@ pub fn film_uniform(film: &flat::Film) -> FilmUniform {
         imaging_ratio: film.imaging_ratio,
         max_sample_luminance: film.max_sample_luminance,
         mode: 0,
-        padding: 0,
+        gbuffer: u32::from(film.gbuffer.is_some()),
     }
 }
 
