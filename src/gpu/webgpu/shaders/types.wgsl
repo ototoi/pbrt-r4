@@ -236,6 +236,7 @@ struct ViewportUniform {
     seed: u32,
     disable_wavelength_jitter: u32,
     medium_scattering_enabled: u32,
+    visible_albedo_enabled: u32,
 };
 
 struct SamplerUniform {

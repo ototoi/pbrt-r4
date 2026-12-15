@@ -61,3 +61,41 @@ fn gpu_gbuffer_normals_and_albedo_match_cpu() {
         }
     }
 }
+
+const MATERIALS_SCENE: &str = r#"LookAt 0 0 -9  0 0 0  0 1 0
+Camera "perspective" "float fov" [ 40 ]
+Film "gbuffer" "integer xresolution" [ 96 ] "integer yresolution" [ 32 ]
+Sampler "zsobol" "integer pixelsamples" [ 16 ]
+WorldBegin
+LightSource "infinite" "rgb L" [ 0.6 0.6 0.6 ]
+AttributeBegin
+  Translate -2.5 0 0
+  Material "conductor" "float roughness" [ 0.3 ]
+  Shape "sphere" "float radius" [ 1.1 ]
+AttributeEnd
+AttributeBegin
+  Material "coateddiffuse" "rgb reflectance" [ 0.7 0.3 0.2 ] "float roughness" [ 0.1 ]
+  Shape "sphere" "float radius" [ 1.1 ]
+AttributeEnd
+AttributeBegin
+  Translate 2.5 0 0
+  Material "dielectric" "float roughness" [ 0.2 ]
+  Shape "sphere" "float radius" [ 1.1 ]
+AttributeEnd
+"#;
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn gpu_gbuffer_albedo_of_other_materials_matches_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let scene = directory.path().join("materials.pbrt");
+    std::fs::write(&scene, MATERIALS_SCENE).unwrap();
+    let cpu = render_means(&scene, &directory.path().join("cpu.exr"), false);
+    let gpu = render_means(&scene, &directory.path().join("gpu.exr"), true);
+    for channel in 3..6 {
+        assert!(
+            (cpu[channel] - gpu[channel]).abs() < 0.01,
+            "CPU={cpu:?}, GPU={gpu:?}"
+        );
+    }
+}

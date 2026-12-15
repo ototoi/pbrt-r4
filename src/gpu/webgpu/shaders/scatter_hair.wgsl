@@ -20,6 +20,14 @@ fn scatter_hair(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
     let wo = -ray.direction.xyz;
     let wo_local = frame_to_local(wo, tangent, normal);
+    if (needs_visible_albedo(ray.depth)) {
+        var albedo = vec4<f32>(0.0);
+        for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
+            let bs = hair_bxdf_sample_f(bxdf, wo_local, rho_u(i));
+            albedo += rho_term(bs.f, bs.wi, bs.pdf, bs.valid);
+        }
+        store_visible_albedo(pixel_index, albedo / f32(RHO_SAMPLE_COUNT));
+    }
 
     // Direct lighting. hair is never EffectivelySmooth, so
     // classify_surface_scatter enqueues direct_eval for every hair ray.
