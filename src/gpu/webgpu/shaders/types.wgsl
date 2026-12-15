@@ -275,6 +275,7 @@ struct FilmUniform {
     max_sample_luminance: f32,
     mode: u32,
     gbuffer: u32,
+    albedo_response: vec4<u32>,
 };
 
 struct MaterialTableUniform {
@@ -622,6 +623,7 @@ struct PixelSampleState {
     _filter_padding1: f32,
     _filter_padding2: f32,
     visible_ns: vec4<f32>,
+    visible_albedo: vec4<f32>,
 };
 
 struct ShadowRayWorkItem {
