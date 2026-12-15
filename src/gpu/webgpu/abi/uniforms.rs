@@ -101,6 +101,7 @@ pub struct FilmUniform {
     pub max_sample_luminance: f32,
     pub mode: u32,
     pub gbuffer: u32,
+    pub albedo_response: [u32; 4],
 }
 
 pub fn film_uniform(film: &flat::Film) -> FilmUniform {
@@ -115,6 +116,12 @@ pub fn film_uniform(film: &flat::Film) -> FilmUniform {
         max_sample_luminance: film.max_sample_luminance,
         mode: 0,
         gbuffer: u32::from(film.gbuffer.is_some()),
+        albedo_response: [
+            film.albedo_response[0],
+            film.albedo_response[1],
+            film.albedo_response[2],
+            0,
+        ],
     }
 }
 

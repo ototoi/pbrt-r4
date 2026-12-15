@@ -25,6 +25,7 @@ pub struct Film {
     /// for an RGB film.
     aux_normal_matrix: Option<[[f32; 3]; 3]>,
     normals: Vec<f32>,
+    albedo: Vec<f32>,
     display: MultipleDisplay,
     pixels: Vec<f32>,
     completed_samples: u32,
@@ -54,6 +55,8 @@ impl Film {
         // WebGPU rejects zero-sized bindings, so an RGB film keeps one texel.
         let aux_size = if aux_normal_matrix.is_some() {
             pixel_byte_size
+                .checked_mul(2)
+                .ok_or_else(|| PbrtError::error("WebGPU film aux size overflowed."))?
         } else {
             4 * std::mem::size_of::<f32>() as u64
         };
@@ -91,6 +94,7 @@ impl Film {
             }),
             aux_normal_matrix,
             normals: Vec::new(),
+            albedo: Vec::new(),
             display: MultipleDisplay::new(),
             pixels: vec![0.0; pixel_count as usize * 3],
             completed_samples: 0,
@@ -189,16 +193,19 @@ impl Film {
             weights
         })?;
         if let Some(matrix) = self.aux_normal_matrix {
-            self.normals = with_mapped(device, &self.aux_readback, |values| {
+            (self.normals, self.albedo) = with_mapped(device, &self.aux_readback, |values| {
                 let mut normals = Vec::with_capacity(weights.len() * 3);
-                for source in values.chunks_exact(4) {
+                let mut albedo = Vec::with_capacity(weights.len() * 3);
+                for (source, &weight) in values.chunks_exact(8).zip(&weights) {
                     let normal = matrix
                         .map(|row| row[0] * source[0] + row[1] * source[1] + row[2] * source[2]);
                     let length = normal.iter().map(|value| value * value).sum::<f32>().sqrt();
-                    let inv = if length > 0.0 { 1.0 / length } else { 0.0 };
-                    normals.extend(normal.map(|value| inv * value));
+                    let inv_length = if length > 0.0 { 1.0 / length } else { 0.0 };
+                    normals.extend(normal.map(|value| inv_length * value));
+                    let inv_weight = if weight != 0.0 { 1.0 / weight } else { 0.0 };
+                    albedo.extend(source[4..7].iter().map(|value| inv_weight * value));
                 }
-                normals
+                (normals, albedo)
             })?;
         }
         Ok(())
@@ -246,6 +253,9 @@ impl Film {
             ("R", channel(&self.pixels, 0)),
             ("G", channel(&self.pixels, 1)),
             ("B", channel(&self.pixels, 2)),
+            ("Albedo.R", channel(&self.albedo, 0)),
+            ("Albedo.G", channel(&self.albedo, 1)),
+            ("Albedo.B", channel(&self.albedo, 2)),
             ("Ns.X", channel(&self.normals, 0)),
             ("Ns.Y", channel(&self.normals, 1)),
             ("Ns.Z", channel(&self.normals, 2)),

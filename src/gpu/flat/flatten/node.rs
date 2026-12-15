@@ -10,6 +10,10 @@ use super::{
 use crate::film::PixelSensor;
 use crate::gpu::flat::GBufferCoordinateSystem;
 use crate::util::error::PbrtError;
+use crate::util::spectrum::{
+    d65_sample, sample_dense_array, xyz_to_rgb, DenselySampledSpectrum, CIE_X, CIE_Y,
+    CIE_Y_INTEGRAL, CIE_Z,
+};
 use std::sync::Arc;
 
 pub fn flatten_node_ref(
@@ -320,7 +324,7 @@ pub fn flatten_node_ref(
         let gbuffer = match film.name.as_str() {
             "rgb" => None,
             "gbuffer" => {
-                log::warn!("WebGPU GBuffer film writes only the R, G, B and Ns channels.");
+                log::warn!("WebGPU GBuffer film writes only the R, G, B, Albedo and Ns channels.");
                 Some(
                     match film
                         .params
@@ -363,6 +367,20 @@ pub fn flatten_node_ref(
         for (id, response) in sensor_response.iter_mut().zip(sensor.response_spectra()) {
             *id = builder.spectrum_table_builder.intern_dense(response, 0)?;
         }
+        let mut albedo_response = [0; 3];
+        if gbuffer.is_some() {
+            for (channel, id) in albedo_response.iter_mut().enumerate() {
+                let response = DenselySampledSpectrum::sample_function(|lambda| {
+                    let xyz = [
+                        sample_dense_array(&CIE_X, lambda),
+                        sample_dense_array(&CIE_Y, lambda),
+                        sample_dense_array(&CIE_Z, lambda),
+                    ];
+                    xyz_to_rgb(&xyz)[channel] * d65_sample(lambda) / CIE_Y_INTEGRAL
+                });
+                *id = builder.spectrum_table_builder.intern_dense(&response, 0)?;
+            }
+        }
         let filter = match &builder.filter {
             Some(filter) => flatten_filter(&filter.name, &filter.params)?,
             None => flatten_filter("gaussian", &Default::default())?,
@@ -377,6 +395,7 @@ pub fn flatten_node_ref(
                 .params
                 .get_one_float("maxcomponentvalue", f32::INFINITY),
             gbuffer,
+            albedo_response,
         });
     }
     if let Some(camera) = camera {

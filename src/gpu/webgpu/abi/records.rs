@@ -486,4 +486,5 @@ pub struct PixelSampleState {
     pub time: f32,
     pub filter_padding: [f32; 2],
     pub visible_ns: [f32; 4],
+    pub visible_albedo: [f32; 4],
 }
