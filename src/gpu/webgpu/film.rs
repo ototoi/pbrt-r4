@@ -191,13 +191,12 @@ impl Film {
         if let Some(matrix) = self.aux_normal_matrix {
             self.normals = with_mapped(device, &self.aux_readback, |values| {
                 let mut normals = Vec::with_capacity(weights.len() * 3);
-                for (source, &weight) in values.chunks_exact(4).zip(&weights) {
-                    let inv = if weight != 0.0 { 1.0 / weight } else { 0.0 };
-                    for row in matrix {
-                        normals.push(
-                            inv * (row[0] * source[0] + row[1] * source[1] + row[2] * source[2]),
-                        );
-                    }
+                for source in values.chunks_exact(4) {
+                    let normal = matrix
+                        .map(|row| row[0] * source[0] + row[1] * source[1] + row[2] * source[2]);
+                    let length = normal.iter().map(|value| value * value).sum::<f32>().sqrt();
+                    let inv = if length > 0.0 { 1.0 / length } else { 0.0 };
+                    normals.extend(normal.map(|value| inv * value));
                 }
                 normals
             })?;
