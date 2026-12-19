@@ -247,7 +247,9 @@ cargo build --release --features denoise-burn --bin imgtool
 ```
 
 The default backend is `burn` when only the `denoise-burn` feature is enabled,
-and `oidn` otherwise.
+and `oidn` otherwise. The burn backend works on 1024-pixel tiles, which need
+about 420 MB of GPU buffer each; `--tile <pixels>` (a multiple of 16) lowers
+that on GPUs with smaller limits. Tiling does not change the result.
 
 ## Implementation status
 

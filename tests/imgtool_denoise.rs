@@ -85,7 +85,11 @@ fn denoise_rejects_unknown_backend_and_misplaced_weights() {
     assert!(stderr(&output).contains("unknown backend optix"));
     let output = denoise_with(&RGB, &["--backend", "oidn", "--weights", "w"]);
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("--weights is only used with --backend burn"));
+    assert!(stderr(&output).contains("--weights and --tile are only used with --backend burn"));
+    let output = denoise_with(&RGB, &["--backend", "oidn", "--tile", "256"]);
+    assert!(!output.status.success());
+    let output = denoise_with(&RGB, &["--tile", "big"]);
+    assert!(stderr(&output).contains("invalid --tile value big"));
 }
 
 #[cfg(not(feature = "denoise-burn"))]

@@ -86,10 +86,11 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
     let mut output = None;
     let mut backend = None;
     let mut weights = None;
+    let mut tile = None;
     let mut index = 0;
     while index < args.len() {
         match args[index].to_str() {
-            Some(option @ ("--outfile" | "-outfile" | "--backend" | "--weights")) => {
+            Some(option @ ("--outfile" | "-outfile" | "--backend" | "--weights" | "--tile")) => {
                 index += 1;
                 let value = args
                     .get(index)
@@ -102,6 +103,13 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
                 match option {
                     "--backend" => backend = Some(value),
                     "--weights" => weights = Some(value),
+                    "--tile" => {
+                        tile = Some(value.parse::<usize>().map_err(|_| {
+                            ImgToolError::with_help(format!(
+                                "denoise-oidn: invalid --tile value {value}"
+                            ))
+                        })?)
+                    }
                     _ => output = Some(value),
                 }
             }
@@ -141,9 +149,9 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
             "denoise-oidn: imgtool was built without the \"denoise-burn\" feature.",
         ));
     }
-    if weights.is_some() && backend != "burn" {
+    if (weights.is_some() || tile.is_some()) && backend != "burn" {
         return Err(ImgToolError::with_help(
-            "denoise-oidn: --weights is only used with --backend burn",
+            "denoise-oidn: --weights and --tile are only used with --backend burn",
         ));
     }
 
@@ -151,7 +159,7 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
     let denoise_input = denoise_input(&channels, &input, backend == "burn")?;
     let (width, height) = (resolution.x as usize, resolution.y as usize);
     let result = if backend == "burn" {
-        run_burn(&denoise_input, width, height, weights.as_deref())?
+        run_burn(&denoise_input, width, height, weights.as_deref(), tile)?
     } else {
         run_oidn(&denoise_input, width, height)?
     };
@@ -199,8 +207,11 @@ fn run_burn(
     width: usize,
     height: usize,
     weights: Option<&str>,
+    tile: Option<usize>,
 ) -> Result<Vec<f32>, ImgToolError> {
-    use pbrt_r4::util::denoise::oidn::{default_weights_directory, weights_path, Unet};
+    use pbrt_r4::util::denoise::oidn::{
+        default_weights_directory, weights_path, Unet, DEFAULT_TILE,
+    };
     let (Some(albedo), Some(normal)) = (&input.albedo, &input.normal) else {
         return Err(ImgToolError::new(
             "denoise-oidn: the burn backend needs Albedo and Ns channels.",
@@ -212,7 +223,8 @@ fn run_burn(
         .ok_or_else(|| ImgToolError::new("denoise-oidn: no weights directory."))?;
     let device = burn::tensor::Device::wgpu(Default::default());
     let unet = Unet::load(&weights_path(&directory, false)?, &device)?;
-    Ok(unet.denoise(&input.color, albedo, normal, width, height)?)
+    let tile = tile.unwrap_or(DEFAULT_TILE);
+    Ok(unet.denoise_tiled(&input.color, albedo, normal, width, height, tile)?)
 }
 
 #[cfg(not(feature = "denoise-burn"))]
@@ -221,6 +233,7 @@ fn run_burn(
     _: usize,
     _: usize,
     _: Option<&str>,
+    _: Option<usize>,
 ) -> Result<Vec<f32>, ImgToolError> {
     Err(ImgToolError::new(
         "denoise-oidn: imgtool was built without the \"denoise-burn\" feature.",
