@@ -22,6 +22,14 @@ fn scatter_dielectric(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let tangent = surface.tangent.xyz;
     let wo = frame_to_local(normalize(-ray.direction.xyz), tangent, normal);
     if (wo.z == 0.0) { return; }
+    if (needs_visible_surface(ray.depth)) {
+        var albedo = vec4<f32>(0.0);
+        for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
+            let bs = dielectric_bxdf_sample_f(evaluated, wo, rho_uc(i), rho_u(i), true, true);
+            albedo += rho_term(bs.f, bs.wi, bs.pdf, bs.valid);
+        }
+        store_visible_albedo(pixel_index, albedo / f32(RHO_SAMPLE_COUNT));
+    }
 
     // Direct lighting. pbrt-v4 DielectricBxDF::f/PDF are non-zero only for a
     // rough interface (classify_surface_scatter only enqueues rough

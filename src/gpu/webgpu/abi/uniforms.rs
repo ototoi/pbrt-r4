@@ -59,6 +59,7 @@ pub struct ViewportUniform {
     pub seed: u32,
     pub disable_wavelength_jitter: u32,
     pub medium_scattering_enabled: u32,
+    pub initialize_visible_surface: u32,
 }
 
 #[repr(C)]
@@ -100,7 +101,8 @@ pub struct FilmUniform {
     pub imaging_ratio: f32,
     pub max_sample_luminance: f32,
     pub mode: u32,
-    pub padding: u32,
+    pub gbuffer: u32,
+    pub albedo_response: [u32; 4],
 }
 
 pub fn film_uniform(film: &flat::Film) -> FilmUniform {
@@ -114,7 +116,13 @@ pub fn film_uniform(film: &flat::Film) -> FilmUniform {
         imaging_ratio: film.imaging_ratio,
         max_sample_luminance: film.max_sample_luminance,
         mode: 0,
-        padding: 0,
+        gbuffer: u32::from(film.gbuffer.is_some()),
+        albedo_response: [
+            film.albedo_response[0],
+            film.albedo_response[1],
+            film.albedo_response[2],
+            0,
+        ],
     }
 }
 
@@ -164,6 +172,7 @@ pub fn viewport_uniform(
         seed: settings.seed,
         disable_wavelength_jitter: u32::from(settings.disable_wavelength_jitter),
         medium_scattering_enabled: 0,
+        initialize_visible_surface: 0,
     })
 }
 

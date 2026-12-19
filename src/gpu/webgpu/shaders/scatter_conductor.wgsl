@@ -9,6 +9,19 @@ fn scatter_conductor(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let evaluated = resolve_attributes_eval_work_item(surface.attributes_eval_work_item);
     let roughness = evaluated.values[2].x;
     let tangent = surface.tangent.xyz;
+    let rho_wo = frame_to_local(normalize(-ray.direction.xyz), tangent, normalize(surface.normal.xyz));
+    // A standalone conductor stores one already remapped roughness.
+    var rho_item = evaluated;
+    rho_item.values[3].x = evaluated.values[2].x;
+    rho_item.values[4].x = 0.0;
+    if (needs_visible_surface(ray.depth)) {
+        var albedo = vec4<f32>(0.0);
+        for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
+            let bs = conductor_bxdf_sample_f(rho_item, rho_wo, rho_u(i));
+            albedo += rho_term(bs.f, bs.wi, bs.pdf, bs.valid);
+        }
+        store_visible_albedo(pixel_index, albedo / f32(RHO_SAMPLE_COUNT));
+    }
 
     // Direct lighting. classify_surface_scatter only enqueues this ray into
     // direct_eval when roughness >= 1e-3 (glossy); below that, a smooth

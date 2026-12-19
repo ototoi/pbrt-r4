@@ -8,7 +8,12 @@ use super::{
     MaterialKind, NodeMotion, NodeRef, Output, Shape, Transform, Viewport, INVALID_INDEX,
 };
 use crate::film::PixelSensor;
+use crate::gpu::flat::GBufferCoordinateSystem;
 use crate::util::error::PbrtError;
+use crate::util::spectrum::{
+    d65_sample, sample_dense_array, xyz_to_rgb, DenselySampledSpectrum, CIE_X, CIE_Y,
+    CIE_Y_INTEGRAL, CIE_Z,
+};
 use std::sync::Arc;
 
 pub fn flatten_node_ref(
@@ -316,17 +321,32 @@ pub fn flatten_node_ref(
         }
     }
     if let Some(film) = film {
-        match film.name.as_str() {
-            "rgb" => {}
-            "gbuffer" => log::warn!(
-                "WebGPU does not produce GBuffer AOVs; treating the gbuffer film as RGB."
-            ),
+        let gbuffer = match film.name.as_str() {
+            "rgb" => None,
+            "gbuffer" => {
+                log::warn!("WebGPU GBuffer film writes only the R, G, B, Albedo and Ns channels.");
+                Some(
+                    match film
+                        .params
+                        .get_one_string("coordinatesystem", "camera")
+                        .as_str()
+                    {
+                        "camera" => GBufferCoordinateSystem::Camera,
+                        "world" => GBufferCoordinateSystem::World,
+                        value => {
+                            return Err(PbrtError::error(&format!(
+                                "Unknown gbuffer coordinate system \"{value}\"."
+                            )))
+                        }
+                    },
+                )
+            }
             name => {
                 return Err(PbrtError::error(&format!(
                     "WebGPU rendering does not support film \"{name}\"."
                 )))
             }
-        }
+        };
         let resolution = viewport_resolution(&film.params)?;
         let (region_offset, region_resolution) = region_bounds(&film.params, resolution)?;
         if builder.viewport.is_some() {
@@ -347,6 +367,20 @@ pub fn flatten_node_ref(
         for (id, response) in sensor_response.iter_mut().zip(sensor.response_spectra()) {
             *id = builder.spectrum_table_builder.intern_dense(response, 0)?;
         }
+        let mut albedo_response = [0; 3];
+        if gbuffer.is_some() {
+            for (channel, id) in albedo_response.iter_mut().enumerate() {
+                let response = DenselySampledSpectrum::sample_function(|lambda| {
+                    let xyz = [
+                        sample_dense_array(&CIE_X, lambda),
+                        sample_dense_array(&CIE_Y, lambda),
+                        sample_dense_array(&CIE_Z, lambda),
+                    ];
+                    xyz_to_rgb(&xyz)[channel] * d65_sample(lambda) / CIE_Y_INTEGRAL
+                });
+                *id = builder.spectrum_table_builder.intern_dense(&response, 0)?;
+            }
+        }
         let filter = match &builder.filter {
             Some(filter) => flatten_filter(&filter.name, &filter.params)?,
             None => flatten_filter("gaussian", &Default::default())?,
@@ -360,6 +394,8 @@ pub fn flatten_node_ref(
             max_sample_luminance: film
                 .params
                 .get_one_float("maxcomponentvalue", f32::INFINITY),
+            gbuffer,
+            albedo_response,
         });
     }
     if let Some(camera) = camera {

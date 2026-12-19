@@ -26,6 +26,8 @@ var<uniform> film_params: FilmUniform;
 var<storage, read_write> surfaces: array<SurfaceWorkItem>;
 @group(0) @binding(9)
 var<storage, read_write> framebuffer: array<vec4<f32>>;
+@group(0) @binding(83)
+var<storage, read_write> film_aux: array<vec4<f32>>;
 @group(0) @binding(10)
 var<storage, read_write> queue_counters: QueueCounters;
 @group(0) @binding(11)

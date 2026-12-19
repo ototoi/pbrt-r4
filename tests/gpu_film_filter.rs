@@ -266,6 +266,7 @@ fn film_readback_preserves_signed_and_zero_weight_sums() {
         [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
         1.0,
         false,
+        None,
     )
     .unwrap();
     let captured = Arc::new(RwLock::new(Vec::new()));

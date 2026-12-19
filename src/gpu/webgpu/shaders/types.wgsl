@@ -236,6 +236,7 @@ struct ViewportUniform {
     seed: u32,
     disable_wavelength_jitter: u32,
     medium_scattering_enabled: u32,
+    initialize_visible_surface: u32,
 };
 
 struct SamplerUniform {
@@ -274,7 +275,8 @@ struct FilmUniform {
     imaging_ratio: f32,
     max_sample_luminance: f32,
     mode: u32,
-    _padding: u32,
+    gbuffer: u32,
+    albedo_response: vec4<u32>,
 };
 
 struct MaterialTableUniform {
@@ -621,6 +623,8 @@ struct PixelSampleState {
     time: f32,
     _filter_padding1: f32,
     _filter_padding2: f32,
+    visible_ns: vec4<f32>,
+    visible_albedo: vec4<f32>,
 };
 
 struct ShadowRayWorkItem {

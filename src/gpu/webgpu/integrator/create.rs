@@ -138,6 +138,7 @@ impl super::WavefrontPathIntegrator {
             geometry_page_plan,
         )?;
         scene.viewport.medium_scattering_enabled = u32::from(medium_scattering_enabled);
+        scene.viewport.initialize_visible_surface = scene.film.gbuffer;
         log::info!("GPU create: WebGPU scene resources ready");
         if let Some(kind) = debug_material {
             scene.replace_material_kind(kind);
@@ -270,6 +271,7 @@ impl super::WavefrontPathIntegrator {
             scene.film_output_matrix,
             scene.film_scale,
             scene.film.mode != 0,
+            scene.film_aux_normal_matrix,
         )?;
         profile::record_phase("scene resources", t.elapsed());
         let t = Instant::now();

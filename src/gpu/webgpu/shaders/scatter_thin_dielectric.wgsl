@@ -24,6 +24,10 @@ fn scatter_thin_dielectric(@builtin(global_invocation_id) global_id: vec3<u32>) 
     if (!(eta > 0.0) || eta != eta || !(r >= 0.0) || !(r <= 1.0)) {
         set_render_error(); return;
     }
+    if (needs_visible_surface(ray.depth)) {
+        // Every ThinDielectricBxDF sample carries f * |cos| / pdf = R + T = 1.
+        store_visible_albedo(pixel_index, vec4<f32>(1.0));
+    }
     let samples = load_ray_samples(pixel_index);
     let reflection = samples.indirect.x < r;
     let direction_local = select(-wo, vec3<f32>(-wo.x, -wo.y, wo.z), reflection);
