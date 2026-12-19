@@ -30,6 +30,19 @@ pub fn decompose(
     }
     mm.m[15] = 1.0;
 
+    // A rotation cannot hold a reflection: decompose the negated linear part
+    // (odd order, so its determinant turns positive) and carry the sign in the scale.
+    let a = |r: usize, c: usize| mm.m[4 * r + c];
+    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
+        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
+        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    let sign: Float = if det < 0.0 { -1.0 } else { 1.0 };
+    for i in 0..3 {
+        for j in 0..3 {
+            mm.m[4 * i + j] *= sign;
+        }
+    }
+
     // Extract rotation _R_ from transformation matrix
     let mut r = mm;
     let mut count = 0;
@@ -86,7 +99,7 @@ pub fn decompose(
         }
         let q = Quaternion::from(r);
         let q = q.normalize();
-        let s = Vector3f::new(s.m[0], s.m[5], s.m[10]);
+        let s = Vector3f::new(s.m[0], s.m[5], s.m[10]) * sign;
         return Some((t, q, s));
     }
     return None;
