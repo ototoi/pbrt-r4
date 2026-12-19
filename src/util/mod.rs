@@ -37,6 +37,7 @@ pub mod stats;
 pub mod error;
 pub mod misc;
 pub mod tensor;
+pub mod tza;
 
 // Re-exports for convenience
 pub use atomic_double::*;
