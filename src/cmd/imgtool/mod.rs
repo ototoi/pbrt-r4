@@ -103,17 +103,20 @@ options:\n\\
     --crop <x0,x1,y0,y1>  Crop images before comparison.\n\\
     --metric <name>     Error metric: MAE, MSE, or MRSE.\n\\
     --errorfile <name>  Output average error image.\n"),
-        "denoise-oidn" => Ok("usage: imgtool denoise-oidn [options] <filename>\n\n\
-Denoises the image using Intel Open Image Denoise. Albedo.{R,G,B} and\n\
-Ns.{X,Y,Z} channels in the image are used to guide the denoiser.\n\n\
-options:\n\
-    --outfile <name>   Filename to use for the denoised image.\n\
-    --backend <name>   oidn (Intel Open Image Denoise) or burn (its weights run\n\
-                       with burn on wgpu). Default: oidn when built with the\n\
-                       \"oidn\" feature, otherwise burn.\n\
-    --weights <dir>    Directory holding rt_hdr_alb_nrm.tza for --backend burn.\n\
-                       Default: $PBRT_R4_OIDN_WEIGHTS, or the directory\n\
-                       tools/fetch_oidn_weights.py writes to.\n"),
+        "denoise-oidn" => Ok(r#"usage: imgtool denoise-oidn [options] <filename>
+
+Denoises the image using Intel Open Image Denoise. Albedo.{R,G,B} and
+Ns.{X,Y,Z} channels in the image are used to guide the denoiser.
+
+options:
+    --outfile <name>   Filename to use for the denoised image.
+    --backend <name>   oidn (Intel Open Image Denoise) or burn (its weights run
+                       with burn on wgpu). Default: oidn when built with the
+                       "oidn" feature, otherwise burn.
+    --weights <dir>    Directory holding rt_hdr_alb_nrm.tza for --backend burn.
+                       Default: $PBRT_R4_OIDN_WEIGHTS, or the directory
+                       tools/fetch_oidn_weights.py writes to.
+"#),
         "assemble" => Ok("usage: imgtool assemble --outfile <name> <filenames...>\n"),
         "splitn" => Ok("usage: imgtool splitn --outfile <name> <filenames...>\n"),
         "scalenormalmap" => Ok("usage: imgtool scalenormalmap [options] <filename>\n\n\\
