@@ -117,6 +117,8 @@ options:
     --weights <dir>    Directory holding rt_hdr_alb_nrm.tza for --backend burn.
                        Default: $PBRT_R4_OIDN_WEIGHTS, or the directory
                        tools/fetch_oidn_weights.py writes to.
+    --tile <pixels>    Tile size for --backend burn, a multiple of 16. Default:
+                       1024. Smaller tiles use less GPU memory.
 "#),
         "assemble" => Ok("usage: imgtool assemble --outfile <name> <filenames...>\n"),
         "splitn" => Ok("usage: imgtool splitn --outfile <name> <filenames...>\n"),

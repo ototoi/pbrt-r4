@@ -347,18 +347,18 @@ fn matches_oidn() {
     let reference = interleave(&reference);
     assert_eq!(reference.len(), output.len());
     assert!(output.iter().all(|v| v.is_finite()));
-    let whole = unet
-        .denoise_tiled(&color, &albedo, &normal, width, height, 4096)
+    let small_tiles = unet
+        .denoise_tiled(&color, &albedo, &normal, width, height, 512)
         .unwrap();
     let tiled_difference = output
         .iter()
-        .zip(&whole)
+        .zip(&small_tiles)
         .map(|(a, b)| (a - b).abs())
         .sum::<f32>()
         / output.len() as f32;
     assert!(
         tiled_difference < 1e-6,
-        "mean |tiled - whole| {tiled_difference}"
+        "mean |512 tiles - default tiles| {tiled_difference}"
     );
     let mean = reference.iter().map(|v| v.abs()).sum::<f32>() / reference.len() as f32;
     let mae = output
@@ -377,7 +377,8 @@ fn matches_oidn() {
 #[test]
 fn tiles_share_the_exposure_and_cover_the_image() {
     let unet = Unet::new(&random_weights(), &Device::ndarray()).unwrap();
-    let (width, height) = (240, 40);
+    // Interior tiles, clipped context on every side, and edges off the 16-pixel grid.
+    let (width, height) = (300, 290);
     let pixels = width * height;
     let color: Vec<f32> = (0..3 * pixels)
         .map(|i| ((i * 7) % 23) as f32 / 5.0)
@@ -392,14 +393,14 @@ fn tiles_share_the_exposure_and_cover_the_image() {
         .denoise(&color, &albedo, &normal, width, height)
         .unwrap();
     let single = unet
-        .denoise_tiled(&color, &albedo, &normal, width, height, 128)
+        .denoise_tiled(&color, &albedo, &normal, width, height, 512)
         .unwrap();
-    assert_eq!(whole, single);
+    assert!(whole == single, "a single tile differs from denoise");
     let tiled = unet
-        .denoise_tiled(&color, &albedo, &normal, width, height, 16)
+        .denoise_tiled(&color, &albedo, &normal, width, height, 64)
         .unwrap();
     // The overlap covers the receptive field and tiles stay on the pooling grid, so tiling is exact.
-    assert_eq!(tiled, whole);
+    assert!(tiled == whole, "tiled output differs from the whole image");
     for tile in [0, 8, 24] {
         assert!(unet
             .denoise_tiled(&color, &albedo, &normal, width, height, tile)

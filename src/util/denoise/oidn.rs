@@ -17,7 +17,7 @@ pub const WEIGHTS_ENV: &str = "PBRT_R4_OIDN_WEIGHTS";
 const ALIGNMENT: usize = 16;
 // OIDN rounds half its 174-pixel receptive field up to the alignment.
 pub const TILE_OVERLAP: usize = 96;
-const DEFAULT_TILE: usize = 1024;
+pub const DEFAULT_TILE: usize = 1024;
 const HDR_MAX: f32 = 65504.0;
 
 pub fn default_weights_directory() -> Option<PathBuf> {
