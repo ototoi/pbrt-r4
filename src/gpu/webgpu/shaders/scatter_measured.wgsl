@@ -41,6 +41,14 @@ fn scatter_measured(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let wo = -ray.direction.xyz;
     let id = measured_id(material_node);
     if (id == 0xffffffffu) { return; }
+    if (needs_visible_surface(ray.depth)) {
+        var albedo = vec4<f32>(0.0);
+        for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
+            let bs = measured_bxdf_sample_f(id, frame_to_local(wo, tangent, normal), rho_u(i), lambda);
+            albedo += rho_term(bs.f, bs.wi, bs.pdf, bs.valid);
+        }
+        store_visible_albedo(pixel_index, albedo / f32(RHO_SAMPLE_COUNT));
+    }
     let samples = load_ray_samples(pixel_index);
     let sampled = measured_bxdf_sample_f(
         id,

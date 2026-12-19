@@ -9,9 +9,9 @@ fn scatter_diffuse(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let pixel_index = ray.pixel_index;
     let surface = surfaces[pixel_index];
     let evaluated = resolve_attributes_eval_work_item(surface.attributes_eval_work_item);
-    if (ray.depth == 0u) {
+    if (needs_visible_surface(ray.depth)) {
         // DiffuseBxDF::rho is exactly R for any sample set.
-        pixel_sample_states[pixel_index].visible_albedo = evaluated.values[0];
+        store_visible_albedo(pixel_index, evaluated.values[0]);
     }
 
     // Direct lighting.

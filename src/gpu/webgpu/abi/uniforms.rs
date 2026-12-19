@@ -59,6 +59,7 @@ pub struct ViewportUniform {
     pub seed: u32,
     pub disable_wavelength_jitter: u32,
     pub medium_scattering_enabled: u32,
+    pub initialize_visible_surface: u32,
 }
 
 #[repr(C)]
@@ -171,6 +172,7 @@ pub fn viewport_uniform(
         seed: settings.seed,
         disable_wavelength_jitter: u32::from(settings.disable_wavelength_jitter),
         medium_scattering_enabled: 0,
+        initialize_visible_surface: 0,
     })
 }
 
