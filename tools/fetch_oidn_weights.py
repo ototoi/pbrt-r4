@@ -2,8 +2,10 @@
 """Download Open Image Denoise weights (Apache-2.0) from RenderKit/oidn-weights."""
 
 import argparse
+import http.client
 import os
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -22,16 +24,32 @@ def default_directory():
     return base / "pbrt-r4" / "oidn-weights"
 
 
-def fetch(name, directory):
-    target = directory / f"{name}.tza"
+def download(name):
     request = urllib.request.Request(URL.format(name), headers={"User-Agent": "pbrt-r4"})
     with urllib.request.urlopen(request) as response:
+        if response.status != 200:
+            raise RuntimeError(f"unexpected HTTP status {response.status}")
+        length = response.headers.get("Content-Length")
+        if length is None:
+            raise RuntimeError("no Content-Length in the response")
         data = response.read()
+    if len(data) != int(length):
+        raise RuntimeError(f"incomplete download ({len(data)} of {length} bytes)")
     if not data.startswith(MAGIC):
-        raise RuntimeError(f"{name}.tza is not a tza file")
-    partial = target.with_suffix(".tza.partial")
-    partial.write_bytes(data)
-    partial.replace(target)
+        raise RuntimeError("not a tza file")
+    return data
+
+
+def fetch(name, directory):
+    data = download(name)
+    target = directory / f"{name}.tza"
+    with tempfile.NamedTemporaryFile(dir=directory, suffix=".partial", delete=False) as file:
+        partial = Path(file.name)
+    try:
+        partial.write_bytes(data)
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
     print(f"{target} ({len(data)} bytes)")
 
 
@@ -40,11 +58,14 @@ def main():
     parser.add_argument("names", nargs="*", default=DEFAULT_WEIGHTS, help="weight names without .tza")
     parser.add_argument("--dir", type=Path, default=default_directory(), help="output directory")
     args = parser.parse_args()
-    args.dir.mkdir(parents=True, exist_ok=True)
+    try:
+        args.dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        sys.exit(f"{args.dir}: {error}")
     for name in args.names:
         try:
             fetch(name, args.dir)
-        except (OSError, RuntimeError) as error:
+        except (OSError, RuntimeError, http.client.HTTPException) as error:
             sys.exit(f"{name}: {error}")
 
 

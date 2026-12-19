@@ -132,3 +132,42 @@ fn reads_oidn_weights() {
     assert_eq!(tensors["dec_conv0.weight"].dims, vec![3, 32, 3, 3]);
     assert_eq!(tensors["dec_conv0.bias"].dims, vec![3]);
 }
+
+#[test]
+fn rejects_shared_payloads_and_duplicate_names() {
+    let mut bytes = build(&[Entry {
+        name: "w",
+        dims: &[64],
+        layout: "x",
+        dtype: b'f',
+        data: vec![0; 256],
+    }]);
+    let table = u64::from_le_bytes(bytes[4..12].try_into().unwrap()) as usize;
+    let record = bytes[table + 4..].to_vec();
+    let count = 4u32;
+    bytes.truncate(table);
+    bytes.extend_from_slice(&count.to_le_bytes());
+    for i in 0..count {
+        let mut entry = record.clone();
+        entry[2] = b'a' + i as u8;
+        bytes.extend_from_slice(&entry);
+    }
+    let error = parse_tza(&bytes).unwrap_err().to_string();
+    assert!(error.contains("exceed"), "{error}");
+
+    let duplicate = Entry {
+        name: "w",
+        dims: &[1],
+        layout: "x",
+        dtype: b'f',
+        data: vec![0; 4],
+    };
+    let again = Entry {
+        data: vec![0; 4],
+        ..duplicate
+    };
+    let error = parse_tza(&build(&[duplicate, again]))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Duplicate"), "{error}");
+}

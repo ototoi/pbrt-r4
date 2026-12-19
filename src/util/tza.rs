@@ -81,6 +81,7 @@ pub fn parse_tza(bytes: &[u8]) -> Result<HashMap<String, TzaTensor>, PbrtError> 
     };
     let count = table.u32()?;
     let mut tensors = HashMap::new();
+    let mut total_size = 0usize;
     for _ in 0..count {
         let name_length = table.u16()? as usize;
         let name = std::str::from_utf8(table.take(name_length)?)
@@ -120,6 +121,16 @@ pub fn parse_tza(bytes: &[u8]) -> Result<HashMap<String, TzaTensor>, PbrtError> 
             .iter()
             .try_fold(element_size, |acc: usize, &dim| acc.checked_mul(dim))
             .ok_or_else(|| PbrtError::error("Invalid tza tensor size."))?;
+        // Tensors in a valid file do not overlap, so their data fits in the file.
+        total_size = total_size
+            .checked_add(size)
+            .filter(|&total| total <= bytes.len())
+            .ok_or_else(|| PbrtError::error("Tza tensors exceed the file size."))?;
+        if tensors.contains_key(&name) {
+            return Err(PbrtError::error(&format!(
+                "Duplicate tza tensor \"{name}\"."
+            )));
+        }
         let raw = data.take(size)?.chunks_exact(element_size);
         let values = if dtype == b'f' {
             raw.map(|b| f32::from_le_bytes(b.try_into().unwrap()))
