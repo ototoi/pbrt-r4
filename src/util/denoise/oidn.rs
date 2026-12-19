@@ -84,6 +84,12 @@ fn tensor<'a>(
             tensor.dims
         )));
     }
+    let layout = if dims.len() == 4 { "oihw" } else { "x" };
+    if tensor.layout != layout || tensor.data.len() != dims.iter().product::<usize>() {
+        return Err(PbrtError::error(&format!(
+            "Tensor \"{name}\" has an invalid layout or data length."
+        )));
+    }
     Ok(tensor)
 }
 
@@ -155,15 +161,27 @@ impl Unet {
         width: usize,
         height: usize,
     ) -> Result<Vec<f32>, PbrtError> {
-        let pixels = width * height;
-        if color.len() != 3 * pixels || albedo.len() != 3 * pixels || normal.len() != 3 * pixels {
+        let size_error = || PbrtError::error("Invalid denoise image size.");
+        if width == 0 || height == 0 {
+            return Err(size_error());
+        }
+        let pixels = width.checked_mul(height).ok_or_else(size_error)?;
+        let values = pixels.checked_mul(3).ok_or_else(size_error)?;
+        if color.len() != values || albedo.len() != values || normal.len() != values {
             return Err(PbrtError::error(
                 "Denoise inputs do not match the image size.",
             ));
         }
-        let padded_width = width.div_ceil(ALIGNMENT) * ALIGNMENT;
-        let padded_height = height.div_ceil(ALIGNMENT) * ALIGNMENT;
-        let plane = padded_width * padded_height;
+        let padded_width = width
+            .checked_next_multiple_of(ALIGNMENT)
+            .ok_or_else(size_error)?;
+        let padded_height = height
+            .checked_next_multiple_of(ALIGNMENT)
+            .ok_or_else(size_error)?;
+        let plane = padded_width
+            .checked_mul(padded_height)
+            .ok_or_else(size_error)?;
+        plane.checked_mul(9 * 4).ok_or_else(size_error)?;
         let scale = autoexposure(color, width, height);
         let norm = 1.0 / pu_forward(HDR_MAX);
         let mut input = vec![0.0f32; 9 * plane];
@@ -186,11 +204,12 @@ impl Unet {
         );
         let output = self
             .forward(input)
-            .into_data()
+            .try_into_data()
+            .map_err(|e| PbrtError::error(&format!("{e:?}")))?
             .try_to_vec::<f32>()
             .map_err(|e| PbrtError::error(&format!("{e:?}")))?;
         let output_scale = if scale != 0.0 { 1.0 / scale } else { 0.0 };
-        let mut result = vec![0.0f32; 3 * pixels];
+        let mut result = vec![0.0f32; values];
         for y in 0..height {
             for x in 0..width {
                 let src = y * padded_width + x;
