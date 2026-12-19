@@ -15,6 +15,9 @@ pub use burn::tensor::Device as DenoiseDevice;
 
 pub const WEIGHTS_ENV: &str = "PBRT_R4_OIDN_WEIGHTS";
 const ALIGNMENT: usize = 16;
+// OIDN rounds half its 174-pixel receptive field up to the alignment.
+pub const TILE_OVERLAP: usize = 96;
+const DEFAULT_TILE: usize = 1024;
 const HDR_MAX: f32 = 65504.0;
 
 pub fn default_weights_directory() -> Option<PathBuf> {
@@ -161,9 +164,28 @@ impl Unet {
         width: usize,
         height: usize,
     ) -> Result<Vec<f32>, PbrtError> {
+        self.denoise_tiled(color, albedo, normal, width, height, DEFAULT_TILE)
+    }
+
+    /// Like `denoise`, running the network on `tile`-sized blocks (a multiple of 16)
+    /// with `TILE_OVERLAP` pixels of context, as OIDN does when memory is limited.
+    pub fn denoise_tiled(
+        &self,
+        color: &[f32],
+        albedo: &[f32],
+        normal: &[f32],
+        width: usize,
+        height: usize,
+        tile: usize,
+    ) -> Result<Vec<f32>, PbrtError> {
         let size_error = || PbrtError::error("Invalid denoise image size.");
         if width == 0 || height == 0 {
             return Err(size_error());
+        }
+        if tile == 0 || tile % ALIGNMENT != 0 {
+            return Err(PbrtError::error(
+                "Denoise tile size must be a multiple of 16.",
+            ));
         }
         let pixels = width.checked_mul(height).ok_or_else(size_error)?;
         let values = pixels.checked_mul(3).ok_or_else(size_error)?;
@@ -172,50 +194,62 @@ impl Unet {
                 "Denoise inputs do not match the image size.",
             ));
         }
-        let padded_width = width
-            .checked_next_multiple_of(ALIGNMENT)
-            .ok_or_else(size_error)?;
-        let padded_height = height
-            .checked_next_multiple_of(ALIGNMENT)
-            .ok_or_else(size_error)?;
-        let plane = padded_width
-            .checked_mul(padded_height)
-            .ok_or_else(size_error)?;
-        plane.checked_mul(9 * 4).ok_or_else(size_error)?;
+        values.checked_mul(3 * 4).ok_or_else(size_error)?;
         let scale = autoexposure(color, width, height);
         let norm = 1.0 / pu_forward(HDR_MAX);
-        let mut input = vec![0.0f32; 9 * plane];
-        for y in 0..height {
-            for x in 0..width {
-                let src = 3 * (y * width + x);
-                let dst = y * padded_width + x;
-                for c in 0..3 {
-                    let value = sanitize(color[src + c] * scale).clamp(0.0, f32::MAX);
-                    input[c * plane + dst] = pu_forward(value) * norm;
-                    input[(3 + c) * plane + dst] = sanitize(albedo[src + c]).clamp(0.0, 1.0);
-                    input[(6 + c) * plane + dst] =
-                        sanitize(normal[src + c]).clamp(-1.0, 1.0) * 0.5 + 0.5;
-                }
+        let mut input = vec![0.0f32; 9 * pixels];
+        for i in 0..pixels {
+            for c in 0..3 {
+                let value = sanitize(color[3 * i + c] * scale).clamp(0.0, f32::MAX);
+                input[c * pixels + i] = pu_forward(value) * norm;
+                input[(3 + c) * pixels + i] = sanitize(albedo[3 * i + c]).clamp(0.0, 1.0);
+                input[(6 + c) * pixels + i] =
+                    sanitize(normal[3 * i + c]).clamp(-1.0, 1.0) * 0.5 + 0.5;
             }
         }
-        let input = Tensor::<4>::from_data(
-            TensorData::new(input, [1, 9, padded_height, padded_width]),
-            &self.device,
-        );
-        let output = self
-            .forward(input)
-            .try_into_data()
-            .map_err(|e| PbrtError::error(&format!("{e:?}")))?
-            .try_to_vec::<f32>()
-            .map_err(|e| PbrtError::error(&format!("{e:?}")))?;
         let output_scale = if scale != 0.0 { 1.0 / scale } else { 0.0 };
         let mut result = vec![0.0f32; values];
-        for y in 0..height {
-            for x in 0..width {
-                let src = y * padded_width + x;
-                for c in 0..3 {
-                    let value = sanitize(output[c * plane + src]).clamp(0.0, f32::MAX);
-                    result[3 * (y * width + x) + c] = pu_inverse(value / norm) * output_scale;
+        for y0 in (0..height).step_by(tile) {
+            for x0 in (0..width).step_by(tile) {
+                let (y1, x1) = ((y0 + tile).min(height), (x0 + tile).min(width));
+                let (ry0, rx0) = (
+                    y0.saturating_sub(TILE_OVERLAP),
+                    x0.saturating_sub(TILE_OVERLAP),
+                );
+                let (ry1, rx1) = (
+                    (y1 + TILE_OVERLAP).min(height),
+                    (x1 + TILE_OVERLAP).min(width),
+                );
+                let padded_height = (ry1 - ry0).next_multiple_of(ALIGNMENT);
+                let padded_width = (rx1 - rx0).next_multiple_of(ALIGNMENT);
+                let plane = padded_height * padded_width;
+                let mut block = vec![0.0f32; 9 * plane];
+                for c in 0..9 {
+                    for y in ry0..ry1 {
+                        let src = c * pixels + y * width;
+                        let dst = c * plane + (y - ry0) * padded_width;
+                        block[dst..dst + rx1 - rx0].copy_from_slice(&input[src + rx0..src + rx1]);
+                    }
+                }
+                let block = Tensor::<4>::from_data(
+                    TensorData::new(block, [1, 9, padded_height, padded_width]),
+                    &self.device,
+                );
+                let output = self
+                    .forward(block)
+                    .try_into_data()
+                    .map_err(|e| PbrtError::error(&format!("{e:?}")))?
+                    .try_to_vec::<f32>()
+                    .map_err(|e| PbrtError::error(&format!("{e:?}")))?;
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        let src = (y - ry0) * padded_width + (x - rx0);
+                        for c in 0..3 {
+                            let value = sanitize(output[c * plane + src]).clamp(0.0, f32::MAX);
+                            result[3 * (y * width + x) + c] =
+                                pu_inverse(value / norm) * output_scale;
+                        }
+                    }
                 }
             }
         }

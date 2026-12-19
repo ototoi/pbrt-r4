@@ -2,6 +2,7 @@
 """Download Open Image Denoise weights (Apache-2.0) from RenderKit/oidn-weights."""
 
 import argparse
+import hashlib
 import http.client
 import os
 import sys
@@ -9,8 +10,14 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-URL = "https://github.com/RenderKit/oidn-weights/raw/refs/heads/master/{}.tza"
-DEFAULT_WEIGHTS = ["rt_hdr_alb_nrm", "rt_hdr_calb_cnrm"]
+# The oidn-weights revision OIDN v2.3.3 uses, which src/util/denoise/oidn.rs follows.
+REVISION = "28883d1769d5930e13cf7f1676dd852bd81ed9e7"
+URL = "https://github.com/RenderKit/oidn-weights/raw/" + REVISION + "/{}.tza"
+SHA256 = {
+    "rt_hdr_alb_nrm": "e586ef2ff48d7fbb7611986405220ed8fc5c13ca79bfc40be4dc742fbf959e1a",
+    "rt_hdr_calb_cnrm": "d0057057bd76c64e3e67b449728ef8f4fd2f11ccfb74c1e59b9d50dafd50ee0e",
+}
+DEFAULT_WEIGHTS = list(SHA256)
 MAGIC = b"\xd7\x41"
 
 
@@ -37,6 +44,9 @@ def download(name):
         raise RuntimeError(f"incomplete download ({len(data)} of {length} bytes)")
     if not data.startswith(MAGIC):
         raise RuntimeError("not a tza file")
+    expected = SHA256.get(name)
+    if expected is not None and hashlib.sha256(data).hexdigest() != expected:
+        raise RuntimeError("SHA-256 does not match the pinned weights")
     return data
 
 
