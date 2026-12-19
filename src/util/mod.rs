@@ -34,6 +34,8 @@ pub mod memory;
 pub mod stats;
 
 // Error handling and utilities
+#[cfg(feature = "denoise-burn")]
+pub mod denoise;
 pub mod error;
 pub mod misc;
 pub mod tensor;
