@@ -138,7 +138,7 @@ impl super::WavefrontPathIntegrator {
             geometry_page_plan,
         )?;
         scene.viewport.medium_scattering_enabled = u32::from(medium_scattering_enabled);
-        scene.viewport.visible_albedo_enabled = scene.film.gbuffer;
+        scene.viewport.initialize_visible_surface = scene.film.gbuffer;
         log::info!("GPU create: WebGPU scene resources ready");
         if let Some(kind) = debug_material {
             scene.replace_material_kind(kind);

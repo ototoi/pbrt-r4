@@ -14,7 +14,7 @@ fn scatter_conductor(@builtin(global_invocation_id) global_id: vec3<u32>) {
     var rho_item = evaluated;
     rho_item.values[3].x = evaluated.values[2].x;
     rho_item.values[4].x = 0.0;
-    if (needs_visible_albedo(ray.depth)) {
+    if (needs_visible_surface(ray.depth)) {
         var albedo = vec4<f32>(0.0);
         for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
             let bs = conductor_bxdf_sample_f(rho_item, rho_wo, rho_u(i));

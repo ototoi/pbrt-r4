@@ -24,8 +24,8 @@ fn rho_u(index: u32) -> vec2<f32> {
     return values[index];
 }
 
-fn needs_visible_albedo(depth: u32) -> bool {
-    return depth == 0u && viewport.visible_albedo_enabled != 0u;
+fn needs_visible_surface(depth: u32) -> bool {
+    return depth == 0u && viewport.initialize_visible_surface != 0u;
 }
 
 fn rho_term(f: vec4<f32>, wi: vec3<f32>, pdf: f32, valid: u32) -> vec4<f32> {

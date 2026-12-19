@@ -40,7 +40,7 @@ fn scatter_diffuse_transmission(@builtin(global_invocation_id) global_id: vec3<u
     let pt = sampled_spectrum_max_component_value(t);
     let total = pr + pt;
     if (total <= 0.0) { return; }
-    if (needs_visible_albedo(ray.depth)) {
+    if (needs_visible_surface(ray.depth)) {
         // f * |cos| / pdf of a DiffuseTransmissionBxDF sample is R / pr or T / pt.
         var albedo = vec4<f32>(0.0);
         for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
