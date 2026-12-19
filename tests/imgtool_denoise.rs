@@ -19,12 +19,17 @@ fn write_exr(path: &Path, channels: &[&str]) {
 }
 
 fn denoise(channels: &[&str]) -> Output {
+    denoise_with(channels, &[])
+}
+
+fn denoise_with(channels: &[&str], options: &[&str]) -> Output {
     let directory = tempdir().unwrap();
     let input = directory.path().join("in.exr");
     write_exr(&input, channels);
     Command::new(env!("CARGO_BIN_EXE_imgtool"))
+        .arg("denoise-oidn")
+        .args(options)
         .args([
-            "denoise-oidn",
             "--outfile",
             directory.path().join("out.exr").to_str().unwrap(),
             input.to_str().unwrap(),
@@ -49,7 +54,7 @@ fn denoise_requires_rgb_channels() {
 
 #[test]
 fn denoise_warns_about_missing_aux_channels() {
-    let text = stderr(&denoise(&RGB));
+    let text = stderr(&denoise_with(&RGB, &["--backend", "oidn"]));
     assert!(text.contains("doesn't have Albedo.{R,G,B} channels"));
     assert!(text.contains("doesn't have Ns.X, Ns.Y, Ns.Z channels"));
 }
@@ -71,4 +76,88 @@ fn denoise_requires_outfile() {
         .unwrap();
     assert!(!output.status.success());
     assert!(stderr(&output).contains("output image filename must be provided"));
+}
+
+#[test]
+fn denoise_rejects_unknown_backend_and_misplaced_weights() {
+    let output = denoise_with(&RGB, &["--backend", "optix"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("unknown backend optix"));
+    let output = denoise_with(&RGB, &["--backend", "oidn", "--weights", "w"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("--weights and --tile are only used with --backend burn"));
+    let output = denoise_with(&RGB, &["--backend", "oidn", "--tile", "256"]);
+    assert!(!output.status.success());
+    let output = denoise_with(&RGB, &["--tile", "big"]);
+    assert!(stderr(&output).contains("invalid --tile value big"));
+}
+
+#[cfg(not(feature = "denoise-burn"))]
+#[test]
+fn denoise_burn_backend_needs_the_feature() {
+    let output = denoise_with(&RGB, &["--backend", "burn"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("without the \"denoise-burn\" feature"));
+}
+
+#[cfg(feature = "denoise-burn")]
+#[test]
+fn denoise_burn_backend_needs_aux_channels_and_weights() {
+    let output = denoise_with(&RGB, &["--backend", "burn"]);
+    assert!(!output.status.success());
+    let text = stderr(&output);
+    assert!(text.contains("burn backend needs Albedo"), "{text}");
+    assert!(!text.contains("may suffer"), "{text}");
+    let directory = tempdir().unwrap();
+    let channels: Vec<&str> = RGB
+        .iter()
+        .chain(&ALBEDO)
+        .chain(&["Ns.X", "Ns.Y", "Ns.Z"])
+        .copied()
+        .collect();
+    let output = denoise_with(
+        &channels,
+        &[
+            "--backend",
+            "burn",
+            "--weights",
+            directory.path().to_str().unwrap(),
+        ],
+    );
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("fetch_oidn_weights.py"));
+}
+
+#[test]
+fn denoise_rejects_options_without_values() {
+    for option in ["--backend", "--weights", "--outfile"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_imgtool"))
+            .args(["denoise-oidn", option, "--outfile", "out.exr", "in.exr"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            stderr(&output).contains(&format!("{option} missing")),
+            "{option}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[cfg(not(feature = "oidn"))]
+#[test]
+fn denoise_default_backend_without_the_oidn_feature() {
+    let text = stderr(&denoise(&RGB));
+    if cfg!(feature = "denoise-burn") {
+        assert!(text.contains("burn backend needs Albedo"), "{text}");
+    } else {
+        assert!(text.contains("without the \"oidn\" feature"), "{text}");
+    }
+}
+
+#[cfg(feature = "oidn")]
+#[test]
+fn denoise_default_backend_with_the_oidn_feature() {
+    let output = denoise(&RGB);
+    assert!(output.status.success(), "{}", stderr(&output));
 }

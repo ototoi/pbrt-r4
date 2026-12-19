@@ -103,11 +103,23 @@ options:\n\\
     --crop <x0,x1,y0,y1>  Crop images before comparison.\n\\
     --metric <name>     Error metric: MAE, MSE, or MRSE.\n\\
     --errorfile <name>  Output average error image.\n"),
-        "denoise-oidn" => Ok("usage: imgtool denoise-oidn [options] <filename>\n\n\
-Denoises the image using Intel Open Image Denoise. Albedo.{R,G,B} and\n\
-Ns.{X,Y,Z} channels in the image are used to guide the denoiser.\n\n\
-options:\n\
-    --outfile <name>   Filename to use for the denoised image.\n"),
+        "denoise-oidn" => Ok(r#"usage: imgtool denoise-oidn [options] <filename>
+
+Denoises the image using Intel Open Image Denoise. Albedo.{R,G,B} and
+Ns.{X,Y,Z} channels in the image are used to guide the denoiser; the burn
+backend requires them.
+
+options:
+    --outfile <name>   Filename to use for the denoised image.
+    --backend <name>   oidn (Intel Open Image Denoise) or burn (its weights run
+                       with burn on wgpu). Default: burn when built with only
+                       the "denoise-burn" feature, otherwise oidn.
+    --weights <dir>    Directory holding rt_hdr_alb_nrm.tza for --backend burn.
+                       Default: $PBRT_R4_OIDN_WEIGHTS, or the directory
+                       tools/fetch_oidn_weights.py writes to.
+    --tile <pixels>    Tile size for --backend burn, a multiple of 16. Default:
+                       1024. Smaller tiles use less GPU memory.
+"#),
         "assemble" => Ok("usage: imgtool assemble --outfile <name> <filenames...>\n"),
         "splitn" => Ok("usage: imgtool splitn --outfile <name> <filenames...>\n"),
         "scalenormalmap" => Ok("usage: imgtool scalenormalmap [options] <filename>\n\n\\
