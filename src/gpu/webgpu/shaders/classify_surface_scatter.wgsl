@@ -62,7 +62,7 @@ fn classify_surface_scatter(@builtin(global_invocation_id) global_id: vec3<u32>)
             return;
         }
     }
-    if (ray.depth == 0u) {
+    if (needs_visible_surface(ray.depth)) {
         let ns = surface.normal.xyz;
         let facing_ns = select(ns, -ns, dot(ns, -ray.direction.xyz) < 0.0);
         pixel_sample_states[pixel_index].visible_ns = vec4<f32>(facing_ns, 1.0);

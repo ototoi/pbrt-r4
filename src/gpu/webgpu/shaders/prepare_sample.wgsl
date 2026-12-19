@@ -33,8 +33,10 @@ fn prepare_sample(@builtin(global_invocation_id) global_id: vec3<u32>) {
         }
     }
     pixel_sample_states[pixel_index].filter_weight = 1.0;
-    pixel_sample_states[pixel_index].visible_ns = vec4<f32>(0.0);
-    pixel_sample_states[pixel_index].visible_albedo = vec4<f32>(0.0);
+    if (viewport.initialize_visible_surface != 0u) {
+        pixel_sample_states[pixel_index].visible_ns = vec4<f32>(0.0);
+        pixel_sample_states[pixel_index].visible_albedo = vec4<f32>(0.0);
+    }
     store_sample_radiance(pixel_index, vec4<f32>(0.0));
     store_ray_samples(pixel_index, RaySamples(vec4<f32>(0.0), vec4<f32>(0.0)));
     surfaces[pixel_index].hit = 0u;
