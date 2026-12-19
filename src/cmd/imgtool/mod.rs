@@ -106,13 +106,14 @@ options:\n\\
         "denoise-oidn" => Ok(r#"usage: imgtool denoise-oidn [options] <filename>
 
 Denoises the image using Intel Open Image Denoise. Albedo.{R,G,B} and
-Ns.{X,Y,Z} channels in the image are used to guide the denoiser.
+Ns.{X,Y,Z} channels in the image are used to guide the denoiser; the burn
+backend requires them.
 
 options:
     --outfile <name>   Filename to use for the denoised image.
     --backend <name>   oidn (Intel Open Image Denoise) or burn (its weights run
-                       with burn on wgpu). Default: oidn when built with the
-                       "oidn" feature, otherwise burn.
+                       with burn on wgpu). Default: burn when built with only
+                       the "denoise-burn" feature, otherwise oidn.
     --weights <dir>    Directory holding rt_hdr_alb_nrm.tza for --backend burn.
                        Default: $PBRT_R4_OIDN_WEIGHTS, or the directory
                        tools/fetch_oidn_weights.py writes to.

@@ -54,7 +54,7 @@ fn denoise_requires_rgb_channels() {
 
 #[test]
 fn denoise_warns_about_missing_aux_channels() {
-    let text = stderr(&denoise(&RGB));
+    let text = stderr(&denoise_with(&RGB, &["--backend", "oidn"]));
     assert!(text.contains("doesn't have Albedo.{R,G,B} channels"));
     assert!(text.contains("doesn't have Ns.X, Ns.Y, Ns.Z channels"));
 }
@@ -101,7 +101,9 @@ fn denoise_burn_backend_needs_the_feature() {
 fn denoise_burn_backend_needs_aux_channels_and_weights() {
     let output = denoise_with(&RGB, &["--backend", "burn"]);
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("needs Albedo and Ns channels"));
+    let text = stderr(&output);
+    assert!(text.contains("burn backend needs Albedo"), "{text}");
+    assert!(!text.contains("may suffer"), "{text}");
     let directory = tempdir().unwrap();
     let channels: Vec<&str> = RGB
         .iter()
@@ -120,4 +122,38 @@ fn denoise_burn_backend_needs_aux_channels_and_weights() {
     );
     assert!(!output.status.success());
     assert!(stderr(&output).contains("fetch_oidn_weights.py"));
+}
+
+#[test]
+fn denoise_rejects_options_without_values() {
+    for option in ["--backend", "--weights", "--outfile"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_imgtool"))
+            .args(["denoise-oidn", option, "--outfile", "out.exr", "in.exr"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            stderr(&output).contains(&format!("{option} missing")),
+            "{option}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[cfg(not(feature = "oidn"))]
+#[test]
+fn denoise_default_backend_without_the_oidn_feature() {
+    let text = stderr(&denoise(&RGB));
+    if cfg!(feature = "denoise-burn") {
+        assert!(text.contains("burn backend needs Albedo"), "{text}");
+    } else {
+        assert!(text.contains("without the \"oidn\" feature"), "{text}");
+    }
+}
+
+#[cfg(feature = "oidn")]
+#[test]
+fn denoise_default_backend_with_the_oidn_feature() {
+    let output = denoise(&RGB);
+    assert!(output.status.success(), "{}", stderr(&output));
 }

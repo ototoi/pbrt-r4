@@ -220,7 +220,8 @@ input. These utilities are CPU implementations. GPU-only utilities such as
 
 `imgtool denoise-oidn` takes the place of pbrt-v4's `denoise-optix`. It reads
 the same channels: `R,G,B`, plus `Albedo.{R,G,B}` and `Ns.{X,Y,Z}` when
-present, as written by `Film "gbuffer"`. It needs the `oidn` feature and an
+present, as written by `Film "gbuffer"`. The default `oidn` backend needs the
+`oidn` feature and an
 [Open Image Denoise](https://github.com/OpenImageDenoise/oidn) installation, found
 through `OIDN_DIR` or pkg-config:
 
@@ -245,8 +246,8 @@ cargo build --release --features denoise-burn --bin imgtool
 ./target/release/imgtool denoise-oidn --backend burn --outfile denoised.exr gbuffer.exr
 ```
 
-The default backend is `oidn` when the `oidn` feature is enabled, and `burn`
-otherwise.
+The default backend is `burn` when only the `denoise-burn` feature is enabled,
+and `oidn` otherwise.
 
 ## Implementation status
 
