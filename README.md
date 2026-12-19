@@ -89,6 +89,7 @@ pbrt-r4 has several options as Rust features.
 | `float-as-double` | Uses double precision (64-bit) for floating-point calculations. This increases precision but also increases execution time and memory usage. |
 | `webgpu` | Enables the WebGPU renderer. Enabled by default. |
 | `oidn` | Enables `imgtool denoise-oidn`, which uses Intel Open Image Denoise. |
+| `denoise-burn` | Enables `imgtool denoise-oidn --backend burn`, which runs the Open Image Denoise weights with [burn](https://github.com/tracel-ai/burn) on wgpu, without the OIDN library. |
 
 ## GPU rendering
 
@@ -230,7 +231,22 @@ LD_LIBRARY_PATH=/path/to/oidn/lib \
 ```
 
 On macOS use `DYLD_LIBRARY_PATH`; on Windows put the OIDN `bin` directory on
-`PATH`. The WebGPU renderer does not write the gbuffer channels yet.
+`PATH`.
+
+With the `denoise-burn` feature, `--backend burn` runs the same network with
+burn on the GPU through wgpu, without the OIDN library. It needs the `Albedo`
+and `Ns` channels and the Open Image Denoise weights (Apache-2.0), which are not
+bundled. `tools/fetch_oidn_weights.py` downloads them to the user cache
+directory; `--weights <dir>` or `PBRT_R4_OIDN_WEIGHTS` points elsewhere:
+
+```sh
+python3 tools/fetch_oidn_weights.py
+cargo build --release --features denoise-burn --bin imgtool
+./target/release/imgtool denoise-oidn --backend burn --outfile denoised.exr gbuffer.exr
+```
+
+The default backend is `oidn` when the `oidn` feature is enabled, and `burn`
+otherwise.
 
 ## Implementation status
 

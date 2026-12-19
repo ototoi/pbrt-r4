@@ -19,12 +19,17 @@ fn write_exr(path: &Path, channels: &[&str]) {
 }
 
 fn denoise(channels: &[&str]) -> Output {
+    denoise_with(channels, &[])
+}
+
+fn denoise_with(channels: &[&str], options: &[&str]) -> Output {
     let directory = tempdir().unwrap();
     let input = directory.path().join("in.exr");
     write_exr(&input, channels);
     Command::new(env!("CARGO_BIN_EXE_imgtool"))
+        .arg("denoise-oidn")
+        .args(options)
         .args([
-            "denoise-oidn",
             "--outfile",
             directory.path().join("out.exr").to_str().unwrap(),
             input.to_str().unwrap(),
@@ -71,4 +76,48 @@ fn denoise_requires_outfile() {
         .unwrap();
     assert!(!output.status.success());
     assert!(stderr(&output).contains("output image filename must be provided"));
+}
+
+#[test]
+fn denoise_rejects_unknown_backend_and_misplaced_weights() {
+    let output = denoise_with(&RGB, &["--backend", "optix"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("unknown backend optix"));
+    let output = denoise_with(&RGB, &["--backend", "oidn", "--weights", "w"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("--weights is only used with --backend burn"));
+}
+
+#[cfg(not(feature = "denoise-burn"))]
+#[test]
+fn denoise_burn_backend_needs_the_feature() {
+    let output = denoise_with(&RGB, &["--backend", "burn"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("without the \"denoise-burn\" feature"));
+}
+
+#[cfg(feature = "denoise-burn")]
+#[test]
+fn denoise_burn_backend_needs_aux_channels_and_weights() {
+    let output = denoise_with(&RGB, &["--backend", "burn"]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("needs Albedo and Ns channels"));
+    let directory = tempdir().unwrap();
+    let channels: Vec<&str> = RGB
+        .iter()
+        .chain(&ALBEDO)
+        .chain(&["Ns.X", "Ns.Y", "Ns.Z"])
+        .copied()
+        .collect();
+    let output = denoise_with(
+        &channels,
+        &[
+            "--backend",
+            "burn",
+            "--weights",
+            directory.path().to_str().unwrap(),
+        ],
+    );
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("fetch_oidn_weights.py"));
 }
