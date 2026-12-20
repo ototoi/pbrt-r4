@@ -1,3 +1,5 @@
+#![cfg(feature = "denoise-burn")]
+
 use pbrt_r4::util::tza::{parse_tza, TzaTensor};
 
 struct Entry<'a> {

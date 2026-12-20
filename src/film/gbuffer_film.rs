@@ -306,9 +306,9 @@ impl GBufferFilm {
                 splat_scale,
                 self.scale,
             );
-            r[i] = rgb[0] as f32;
-            g[i] = rgb[1] as f32;
-            b[i] = rgb[2] as f32;
+            r[i] = (rgb[0] as f32).min(HALF_MAX);
+            g[i] = (rgb[1] as f32).min(HALF_MAX);
+            b[i] = (rgb[2] as f32).min(HALF_MAX);
 
             if pixels[i].filter_weight_sum > 0.0 {
                 let inv_wt = 1.0 / pixels[i].filter_weight_sum;

@@ -25,3 +25,5 @@ jobs:
       run: cargo test --verbose
     - name: Run CPU-only tests
       run: cargo test --no-default-features --verbose
+    - name: Run burn denoiser tests
+      run: cargo test --release --features denoise-burn --test util_tza --test util_denoise_oidn --test imgtool_denoise --verbose
