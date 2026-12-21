@@ -6,7 +6,7 @@ use pbrt_r4::util::imageio::read_exr_named_channels;
 use std::ffi::OsString;
 use std::path::Path;
 
-#[cfg_attr(not(any(feature = "oidn", feature = "denoise-burn")), allow(dead_code))]
+#[cfg_attr(not(feature = "oidn"), allow(dead_code))]
 pub struct DenoiseInput {
     pub color: Vec<f32>,
     pub albedo: Option<Vec<f32>>,
@@ -133,25 +133,20 @@ pub fn denoise_oidn(args: &[OsString]) -> Result<(), ImgToolError> {
     let output = output.ok_or_else(|| {
         ImgToolError::with_help("denoise-oidn: output image filename must be provided.")
     })?;
-    let default_backend = if cfg!(feature = "denoise-burn") && !cfg!(feature = "oidn") {
-        "burn"
-    } else {
-        "oidn"
-    };
-    let backend = backend.as_deref().unwrap_or(default_backend);
+    let backend = backend.as_deref().unwrap_or("burn");
     if backend != "oidn" && backend != "burn" {
         return Err(ImgToolError::with_help(format!(
             "denoise-oidn: unknown backend {backend}"
         )));
     }
-    if backend == "burn" && !cfg!(feature = "denoise-burn") {
-        return Err(ImgToolError::new(
-            "denoise-oidn: imgtool was built without the \"denoise-burn\" feature.",
-        ));
-    }
     if (weights.is_some() || tile.is_some()) && backend != "burn" {
         return Err(ImgToolError::with_help(
             "denoise-oidn: --weights and --tile are only used with --backend burn",
+        ));
+    }
+    if !cfg!(feature = "oidn") {
+        return Err(ImgToolError::new(
+            "denoise-oidn: imgtool was built without the \"oidn\" feature.",
         ));
     }
 
@@ -194,14 +189,7 @@ fn run_oidn(input: &DenoiseInput, width: usize, height: usize) -> Result<Vec<f32
     Ok(output)
 }
 
-#[cfg(not(feature = "oidn"))]
-fn run_oidn(_: &DenoiseInput, _: usize, _: usize) -> Result<Vec<f32>, ImgToolError> {
-    Err(ImgToolError::new(
-        "denoise-oidn: imgtool was built without the \"oidn\" feature.",
-    ))
-}
-
-#[cfg(feature = "denoise-burn")]
+#[cfg(feature = "oidn")]
 fn run_burn(
     input: &DenoiseInput,
     width: usize,
@@ -227,7 +215,12 @@ fn run_burn(
     Ok(unet.denoise_tiled(&input.color, albedo, normal, width, height, tile)?)
 }
 
-#[cfg(not(feature = "denoise-burn"))]
+#[cfg(not(feature = "oidn"))]
+fn run_oidn(_: &DenoiseInput, _: usize, _: usize) -> Result<Vec<f32>, ImgToolError> {
+    unreachable!()
+}
+
+#[cfg(not(feature = "oidn"))]
 fn run_burn(
     _: &DenoiseInput,
     _: usize,
@@ -235,7 +228,5 @@ fn run_burn(
     _: Option<&str>,
     _: Option<usize>,
 ) -> Result<Vec<f32>, ImgToolError> {
-    Err(ImgToolError::new(
-        "denoise-oidn: imgtool was built without the \"denoise-burn\" feature.",
-    ))
+    unreachable!()
 }

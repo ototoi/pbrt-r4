@@ -1,4 +1,4 @@
-#![cfg(feature = "denoise-burn")]
+#![cfg(feature = "oidn")]
 
 use burn::tensor::{Device, DeviceKind};
 use pbrt_r4::util::denoise::oidn::{pu_forward, pu_inverse, weights_path, Unet};
@@ -319,7 +319,7 @@ fn interleave(planes: &[Vec<f32>]) -> Vec<f32> {
 }
 
 #[test]
-#[ignore = "needs PBRT_R4_OIDN_WEIGHTS, PBRT_R4_DENOISE_INPUT (gbuffer EXR) and PBRT_R4_DENOISE_REFERENCE (imgtool denoise-oidn output)"]
+#[ignore = "needs PBRT_R4_OIDN_WEIGHTS, PBRT_R4_DENOISE_INPUT (gbuffer EXR) and PBRT_R4_DENOISE_REFERENCE (imgtool denoise-oidn --backend oidn output)"]
 fn matches_oidn() {
     let directory = std::env::var("PBRT_R4_OIDN_WEIGHTS").unwrap();
     let input = std::env::var("PBRT_R4_DENOISE_INPUT").unwrap();

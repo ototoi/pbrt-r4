@@ -21,8 +21,7 @@ float-as-double = []
 cuda = []
 webgpu = ["dep:bytemuck", "dep:dirs", "dep:glam", "dep:pollster", "dep:wgpu"]
 mesh-accel = []
-oidn = ["dep:oidn"]
-denoise-burn = ["dep:burn", "dep:dirs"]
+oidn = ["dep:oidn", "dep:burn", "dep:dirs"]
 
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
