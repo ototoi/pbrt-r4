@@ -88,6 +88,34 @@ pub fn read_raw_image_exr_with_storage(
     read_raw_image_exr_storage(path, true)
 }
 
+/// Read every channel of an EXR by name, as planar samples in file order.
+pub fn read_exr_named_channels(
+    path: &Path,
+) -> Result<(Point2i, Vec<(String, Vec<Float>)>, ImageMetadata), PbrtError> {
+    let (width, height, channels, metadata) = read_exr_channels(path)?;
+    let mut other = channels.other.into_iter();
+    let named = channels
+        .names
+        .into_iter()
+        .map(|name| {
+            let samples = match name.as_str() {
+                "R" => channels.r.clone(),
+                "G" => channels.g.clone(),
+                "B" => channels.b.clone(),
+                "A" => channels.a.clone(),
+                "Y" => channels.y.clone(),
+                _ => other.next(),
+            };
+            (name, samples.unwrap_or_default())
+        })
+        .collect();
+    Ok((
+        Point2i::from((width as i32, height as i32)),
+        named,
+        metadata,
+    ))
+}
+
 fn read_raw_image_exr_storage(
     path: &Path,
     preserve_storage: bool,

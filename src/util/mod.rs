@@ -34,9 +34,13 @@ pub mod memory;
 pub mod stats;
 
 // Error handling and utilities
+#[cfg(feature = "oidn")]
+pub mod denoise;
 pub mod error;
 pub mod misc;
 pub mod tensor;
+#[cfg(feature = "oidn")]
+pub mod tza;
 
 // Re-exports for convenience
 pub use atomic_double::*;

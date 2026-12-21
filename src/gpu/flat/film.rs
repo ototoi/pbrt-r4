@@ -6,4 +6,12 @@ pub struct Film {
     pub imaging_ratio: f32,
     pub scale: f32,
     pub max_sample_luminance: f32,
+    pub gbuffer: Option<GBufferCoordinateSystem>,
+    pub albedo_response: [u32; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GBufferCoordinateSystem {
+    Camera,
+    World,
 }

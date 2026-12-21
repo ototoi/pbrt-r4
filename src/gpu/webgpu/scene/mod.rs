@@ -1,3 +1,4 @@
+use crate::gpu::flat::GBufferCoordinateSystem;
 use std::time::Instant;
 
 use bytemuck::cast_slice;
@@ -59,6 +60,7 @@ pub struct Scene {
     pub filter: FilterResources,
     pub film_output_matrix: [[f32; 3]; 3],
     pub film_scale: f32,
+    pub film_aux_normal_matrix: Option<[[f32; 3]; 3]>,
     pub material_table: MaterialTableUniform,
     pub light_table: LightTableUniform,
     pub sampler: SamplerResources,
@@ -267,6 +269,15 @@ impl Scene {
         let filter = FilterResources::new(device, &flat.film.filter)?;
         let film_output_matrix = flat.film.output_rgb_from_sensor_rgb;
         let film_scale = flat.film.scale;
+        let film_aux_normal_matrix = flat.film.gbuffer.map(|system| match system {
+            GBufferCoordinateSystem::World => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            // Normals take the inverse transpose of camera_from_world, which is
+            // the transpose of camera_to_world.
+            GBufferCoordinateSystem::Camera => {
+                let m = &flat.camera.camera_to_world;
+                std::array::from_fn(|i| [m[i], m[4 + i], m[8 + i]])
+            }
+        });
         if geometry_page_plan.pages.is_empty() || instances.is_empty() {
             return Err(PbrtError::error(
                 "WebGPU primary-ray rendering requires non-empty geometry and instances.",
@@ -674,6 +685,7 @@ impl Scene {
             filter,
             film_output_matrix,
             film_scale,
+            film_aux_normal_matrix,
             material_table,
             light_table,
             sampler,

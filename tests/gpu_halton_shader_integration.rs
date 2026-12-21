@@ -283,6 +283,7 @@ fn compare_sampler_case(
         seed,
         disable_wavelength_jitter: 0,
         medium_scattering_enabled: 0,
+        initialize_visible_surface: 0,
     };
 
     cpu.start_pixel_sample(pixel, sample_index, 0);

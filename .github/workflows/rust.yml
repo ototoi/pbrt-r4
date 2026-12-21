@@ -25,3 +25,10 @@ jobs:
       run: cargo test --verbose
     - name: Run CPU-only tests
       run: cargo test --no-default-features --verbose
+    - name: Install Open Image Denoise
+      run: |
+        curl -sSfL https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz | tar xz -C "$RUNNER_TEMP"
+        echo "OIDN_DIR=$RUNNER_TEMP/oidn-2.3.3.x86_64.linux" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$RUNNER_TEMP/oidn-2.3.3.x86_64.linux/lib" >> "$GITHUB_ENV"
+    - name: Run denoiser tests
+      run: cargo test --release --features oidn --test util_tza --test util_denoise_oidn --test imgtool_denoise --test imgtool_denoise_oidn --verbose

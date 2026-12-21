@@ -11,7 +11,7 @@ description = "A Rust implementation of pbrt-v4"
 repository = "https://github.com/ototoi/pbrt-r4"
 license = "Apache-2.0"
 readme = "README.md"
-include = ["/src/**", "/build/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+include = ["/src/**", "/build/**", "/tools/fetch_oidn_weights.py", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
 
 [features]
 default = ["webgpu", "mesh-accel", "curves-accel"]
@@ -21,6 +21,7 @@ float-as-double = []
 cuda = []
 webgpu = ["dep:bytemuck", "dep:dirs", "dep:glam", "dep:pollster", "dep:wgpu"]
 mesh-accel = []
+oidn = ["dep:oidn", "dep:burn", "dep:dirs"]
 
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -30,11 +31,11 @@ clap = { version = "=4.4.10", features = ["derive", "env"] }
 env_logger = "=0.10.1"
 exr = "=1.74.0"
 flate2 = "=1.1.0"
-half = "=2.5.0"
+half = "=2.7.1"
 image = "=0.24.5"
 indicatif = "=0.17.3"
-log = "=0.4.29"
-bytemuck = { version = "=1.25.0", features = ["derive"], optional = true }
+log = "=0.4.35"
+bytemuck = { version = "=1.25.2", features = ["derive"], optional = true }
 glam = { version = "=0.33.1", features = ["bytemuck"], optional = true }
 nanovdb-rs = "=0.0.7"
 nom = "=7.1.1"
@@ -44,10 +45,12 @@ qoi = "=0.4.1"
 rayon = "=1.7.0"
 md-5 = "=0.10.6"
 serde = { version = "1.0.194", features = ["derive"] }
-serde_json = "=1.0.104"
+serde_json = "=1.0.157"
 tar = "=0.4.46"
-tempfile = "=3.19.1"
+tempfile = "=3.27.0"
 dirs = { version = "=6.0.0", optional = true }
+oidn = { version = "=2.5.1", optional = true }
+burn = { version = "=0.22.1", optional = true, default-features = false, features = ["std", "wgpu", "ndarray"] }
 
 # webgpu
 
@@ -76,7 +79,7 @@ wgpu = { version = "=31.0.1", optional = true, default-features = false, feature
 [dev-dependencies]
 # Same naga as wgpu; msl-out checks the Metal translation on any host.
 naga = { version = "=31.0.1", features = ["wgsl-in", "msl-out"] }
-libm = "=0.2.11"
+libm = "=0.2.16"
 
 #[profile.release]
 #opt-level = 3

@@ -215,6 +215,9 @@ pub fn write_image_exr_channels(
     )
 }
 
+/// Largest finite HALF value; pbrt-v4 clamps film RGB to it before writing FP16.
+pub const HALF_MAX: f32 = 65504.0;
+
 /// Arbitrary channel set + HALF samples + v4-compatible metadata.
 /// Used by `GBufferFilm` because pbrt-v4 writes that film as HALF.
 pub fn write_image_exr_channels_half(

@@ -35,6 +35,10 @@ pub const COMMON_LIBRARY: &[(&str, &str)] = &[
     ("hash", include_str!("shaders/lib/hash.wgsl")),
     ("color", include_str!("shaders/lib/color.wgsl")),
     ("path_state", include_str!("shaders/lib/path_state.wgsl")),
+    (
+        "visible_surface",
+        include_str!("shaders/lib/visible_surface.wgsl"),
+    ),
     ("work_queues", include_str!("shaders/lib/work_queues.wgsl")),
     ("interaction", include_str!("shaders/lib/interaction.wgsl")),
     ("sparse_grid", include_str!("shaders/lib/sparse_grid.wgsl")),

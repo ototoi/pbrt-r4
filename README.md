@@ -88,6 +88,7 @@ pbrt-r4 has several options as Rust features.
 | `stats` | Enables the pbrt-v4 `pixelstats` scene option. |
 | `float-as-double` | Uses double precision (64-bit) for floating-point calculations. This increases precision but also increases execution time and memory usage. |
 | `webgpu` | Enables the WebGPU renderer. Enabled by default. |
+| `oidn` | Enables `imgtool denoise-oidn`, with Intel Open Image Denoise or with its weights run by [burn](https://github.com/tracel-ai/burn) on wgpu. Needs an OIDN installation to build. |
 
 ## GPU rendering
 
@@ -213,6 +214,35 @@ For example, after a release build:
 `cyhair2pbrt` and `pspec` print their usage when invoked without the required
 input. These utilities are CPU implementations. GPU-only utilities such as
 `pspec_gpu` and `denoise-optix` are not included.
+
+### Denoising
+
+`imgtool denoise-oidn` takes the place of pbrt-v4's `denoise-optix`. It reads
+the same channels: `R,G,B`, plus `Albedo.{R,G,B}` and `Ns.{X,Y,Z}` when
+present, as written by `Film "gbuffer"`. It needs the `oidn` feature and an
+[Open Image Denoise](https://github.com/OpenImageDenoise/oidn) installation, found
+through `OIDN_DIR` or pkg-config.
+
+The default `burn` backend runs OIDN's network with burn on the GPU through
+wgpu. It needs the `Albedo` and `Ns` channels and the Open Image Denoise weights
+(Apache-2.0), which are not bundled. `tools/fetch_oidn_weights.py` downloads
+them to the user cache directory; `--weights <dir>` or `PBRT_R4_OIDN_WEIGHTS`
+points elsewhere:
+
+```sh
+OIDN_DIR=/path/to/oidn cargo build --release --features oidn --bin imgtool
+python3 tools/fetch_oidn_weights.py
+LD_LIBRARY_PATH=/path/to/oidn/lib \
+    ./target/release/imgtool denoise-oidn --outfile denoised.exr gbuffer.exr
+```
+
+On macOS use `DYLD_LIBRARY_PATH`; on Windows put the OIDN `bin` directory on
+`PATH`. `--backend oidn` calls the OIDN library instead and also works without
+the `Albedo` and `Ns` channels.
+
+The burn backend works on 1024-pixel tiles, which need
+about 420 MB of GPU buffer each; `--tile <pixels>` (a multiple of 16) lowers
+that on GPUs with smaller limits. Tiling does not change the result.
 
 ## Implementation status
 
