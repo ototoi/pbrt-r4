@@ -61,11 +61,14 @@ fn denoise_warns_about_missing_aux_channels() {
     assert!(text.contains("doesn't have Ns.X, Ns.Y, Ns.Z channels"));
 }
 
+#[cfg(feature = "oidn")]
 #[test]
 fn denoise_accepts_both_normal_namings() {
     for normal in [["Ns.X", "Ns.Y", "Ns.Z"], ["Nsx", "Nsy", "Nsz"]] {
         let channels: Vec<&str> = RGB.iter().chain(&ALBEDO).chain(&normal).copied().collect();
-        let text = stderr(&denoise(&channels));
+        let output = denoise_with(&channels, &["--backend", "oidn"]);
+        let text = stderr(&output);
+        assert!(output.status.success(), "{normal:?}: {text}");
         assert!(!text.contains("Warning"), "{normal:?}: {text}");
     }
 }
@@ -97,8 +100,8 @@ fn denoise_rejects_unknown_backend_and_misplaced_weights() {
 #[cfg(not(feature = "oidn"))]
 #[test]
 fn denoise_needs_the_feature() {
-    for backend in ["oidn", "burn"] {
-        let output = denoise_with(&RGB, &["--backend", backend]);
+    for options in [&["--backend", "oidn"][..], &["--backend", "burn"], &[]] {
+        let output = denoise_with(&RGB, options);
         assert!(!output.status.success());
         assert!(stderr(&output).contains("without the \"oidn\" feature"));
     }
@@ -153,4 +156,14 @@ fn denoise_rejects_options_without_values() {
 fn denoise_default_backend_is_burn() {
     let text = stderr(&denoise(&RGB));
     assert!(text.contains("burn backend needs Albedo"), "{text}");
+    let channels: Vec<&str> = RGB
+        .iter()
+        .chain(&ALBEDO)
+        .chain(&["Ns.X", "Ns.Y", "Ns.Z"])
+        .copied()
+        .collect();
+    let weights = tempdir().unwrap();
+    let output = denoise_with(&channels, &["--weights", weights.path().to_str().unwrap()]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("fetch_oidn_weights.py"));
 }
