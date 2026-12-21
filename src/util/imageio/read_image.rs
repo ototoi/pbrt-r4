@@ -374,7 +374,9 @@ fn read_hdr(path: &Path) -> Result<image::Rgb32FImage, PbrtError> {
 }
 
 fn has_extension(path: &Path, ext: &str) -> bool {
-    return path.extension().unwrap_or_default() == ext;
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 pub fn read_image_with_encoding(
