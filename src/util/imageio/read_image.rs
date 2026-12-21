@@ -324,6 +324,9 @@ pub fn read_image_common(
     if has_extension(path, "exr") {
         return super::read_image_exr::read_image_exr(path);
     }
+    if has_extension(path, "hdr") {
+        return Ok(convert_from_rgb32f(&read_hdr(path)?));
+    }
     let r: Result<DynamicImage, ImageError> = image::open(path);
     match r {
         Ok(dimg) => match dimg {
@@ -359,8 +362,21 @@ pub fn read_image_common(
     };
 }
 
+/// `image::open` turns a Radiance HDR into 8-bit RGB, clipping it to 1.
+fn read_hdr(path: &Path) -> Result<image::Rgb32FImage, PbrtError> {
+    let file = std::fs::File::open(path).map_err(|e| PbrtError::from(e.to_string()))?;
+    let decoder = image::codecs::hdr::HdrDecoder::new(std::io::BufReader::new(file))?;
+    let (width, height) = (decoder.metadata().width, decoder.metadata().height);
+    let pixels = decoder.read_image_hdr()?;
+    let data = pixels.iter().flat_map(|p| p.0).collect();
+    image::Rgb32FImage::from_raw(width, height, data)
+        .ok_or_else(|| PbrtError::from(format!("{}: truncated HDR", path.display())))
+}
+
 fn has_extension(path: &Path, ext: &str) -> bool {
-    return path.extension().unwrap_or_default() == ext;
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 pub fn read_image_with_encoding(
@@ -405,6 +421,9 @@ pub fn read_raw_image_with_encoding(
         });
     }
 
+    if has_extension(path, "hdr") {
+        return Ok(convert_raw_from_rgb32f(&read_hdr(path)?));
+    }
     let image = image::open(path)?;
     let raw = match image {
         DynamicImage::ImageLuma8(img) => convert_raw_from_luma8(&img, encoding),

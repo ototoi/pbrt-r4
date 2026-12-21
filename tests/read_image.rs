@@ -82,3 +82,46 @@ fn raw_rgba_gamma_correction_applies_to_alpha_as_v4_does() {
     assert!((raw.channel(0, 0) - expected).abs() < 1e-6);
     assert!((raw.channel(0, 3) - expected).abs() < 1e-6);
 }
+
+fn write_hdr(
+    pixels: &[[f32; 3]],
+    width: usize,
+    height: usize,
+    suffix: &str,
+) -> tempfile::NamedTempFile {
+    let file = tempfile::Builder::new()
+        .prefix("pbrt-r4-radiance-")
+        .suffix(suffix)
+        .tempfile()
+        .expect("temporary HDR should be created");
+    let pixels: Vec<image::Rgb<f32>> = pixels.iter().map(|p| image::Rgb(*p)).collect();
+    image::codecs::hdr::HdrEncoder::new(std::fs::File::create(file.path()).unwrap())
+        .encode(&pixels, width, height)
+        .expect("temporary HDR should be written");
+    file
+}
+
+#[test]
+fn radiance_hdr_keeps_values_above_one() {
+    let file = write_hdr(&[[1000.0, 600.0, 250.0], [0.5, 0.5, 0.5]], 2, 1, ".hdr");
+    let name = file.path().to_str().unwrap();
+
+    let (texels, resolution) = read_image_with_encoding(name, ColorEncoding::SRgb).unwrap();
+    assert_eq!((resolution.x, resolution.y), (2, 1));
+    let rgb = texels[0].to_rgb();
+    assert!((rgb[0] - 1000.0).abs() < 10.0, "{rgb:?}");
+    assert!((rgb[1] - 600.0).abs() < 10.0, "{rgb:?}");
+
+    let raw = read_raw_image_with_encoding(name, ColorEncoding::SRgb).unwrap();
+    assert_eq!(raw.channels, 3);
+    assert!((raw.channel(0, 0) - 1000.0).abs() < 10.0);
+    assert!((raw.channel(1, 2) - 0.5).abs() < 0.01);
+}
+
+#[test]
+fn uppercase_hdr_extension_is_read_as_float() {
+    let file = write_hdr(&[[1000.0, 600.0, 250.0]], 1, 1, ".HDR");
+    let (texels, _) =
+        read_image_with_encoding(file.path().to_str().unwrap(), ColorEncoding::SRgb).unwrap();
+    assert!(texels[0].to_rgb()[0] > 900.0);
+}
