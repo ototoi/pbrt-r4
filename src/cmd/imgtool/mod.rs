@@ -111,9 +111,9 @@ backend requires them.
 
 options:
     --outfile <name>   Filename to use for the denoised image.
-    --backend <name>   oidn (Intel Open Image Denoise) or burn (its weights run
-                       with burn on wgpu). Default: burn when built with only
-                       the "denoise-burn" feature, otherwise oidn.
+    --backend <name>   burn (the default; Intel Open Image Denoise's weights
+                       run with burn on wgpu) or oidn (Intel Open Image
+                       Denoise itself). Both need the "oidn" feature.
     --weights <dir>    Directory holding rt_hdr_alb_nrm.tza for --backend burn.
                        Default: $PBRT_R4_OIDN_WEIGHTS, or the directory
                        tools/fetch_oidn_weights.py writes to.

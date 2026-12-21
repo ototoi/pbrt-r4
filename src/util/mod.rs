@@ -34,12 +34,12 @@ pub mod memory;
 pub mod stats;
 
 // Error handling and utilities
-#[cfg(feature = "denoise-burn")]
+#[cfg(feature = "oidn")]
 pub mod denoise;
 pub mod error;
 pub mod misc;
 pub mod tensor;
-#[cfg(feature = "denoise-burn")]
+#[cfg(feature = "oidn")]
 pub mod tza;
 
 // Re-exports for convenience

@@ -40,6 +40,8 @@ fn denoise_oidn_reduces_noise_and_keeps_the_crop() {
     let status = Command::new(env!("CARGO_BIN_EXE_imgtool"))
         .args([
             "denoise-oidn",
+            "--backend",
+            "oidn",
             "--outfile",
             output.to_str().unwrap(),
             input.to_str().unwrap(),

@@ -1,4 +1,4 @@
-#![cfg(feature = "denoise-burn")]
+#![cfg(feature = "oidn")]
 
 use burn::tensor::{Device, DeviceKind};
 use pbrt_r4::util::denoise::oidn::{pu_forward, pu_inverse, weights_path, Unet};

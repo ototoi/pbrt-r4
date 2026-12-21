@@ -45,6 +45,7 @@ fn stderr(output: &Output) -> String {
 const RGB: [&str; 3] = ["R", "G", "B"];
 const ALBEDO: [&str; 3] = ["Albedo.R", "Albedo.G", "Albedo.B"];
 
+#[cfg(feature = "oidn")]
 #[test]
 fn denoise_requires_rgb_channels() {
     let output = denoise(&ALBEDO);
@@ -52,6 +53,7 @@ fn denoise_requires_rgb_channels() {
     assert!(stderr(&output).contains("doesn't have R, G, B channels"));
 }
 
+#[cfg(feature = "oidn")]
 #[test]
 fn denoise_warns_about_missing_aux_channels() {
     let text = stderr(&denoise_with(&RGB, &["--backend", "oidn"]));
@@ -92,15 +94,17 @@ fn denoise_rejects_unknown_backend_and_misplaced_weights() {
     assert!(stderr(&output).contains("invalid --tile value big"));
 }
 
-#[cfg(not(feature = "denoise-burn"))]
+#[cfg(not(feature = "oidn"))]
 #[test]
-fn denoise_burn_backend_needs_the_feature() {
-    let output = denoise_with(&RGB, &["--backend", "burn"]);
-    assert!(!output.status.success());
-    assert!(stderr(&output).contains("without the \"denoise-burn\" feature"));
+fn denoise_needs_the_feature() {
+    for backend in ["oidn", "burn"] {
+        let output = denoise_with(&RGB, &["--backend", backend]);
+        assert!(!output.status.success());
+        assert!(stderr(&output).contains("without the \"oidn\" feature"));
+    }
 }
 
-#[cfg(feature = "denoise-burn")]
+#[cfg(feature = "oidn")]
 #[test]
 fn denoise_burn_backend_needs_aux_channels_and_weights() {
     let output = denoise_with(&RGB, &["--backend", "burn"]);
@@ -144,20 +148,9 @@ fn denoise_rejects_options_without_values() {
     }
 }
 
-#[cfg(not(feature = "oidn"))]
-#[test]
-fn denoise_default_backend_without_the_oidn_feature() {
-    let text = stderr(&denoise(&RGB));
-    if cfg!(feature = "denoise-burn") {
-        assert!(text.contains("burn backend needs Albedo"), "{text}");
-    } else {
-        assert!(text.contains("without the \"oidn\" feature"), "{text}");
-    }
-}
-
 #[cfg(feature = "oidn")]
 #[test]
-fn denoise_default_backend_with_the_oidn_feature() {
-    let output = denoise(&RGB);
-    assert!(output.status.success(), "{}", stderr(&output));
+fn denoise_default_backend_is_burn() {
+    let text = stderr(&denoise(&RGB));
+    assert!(text.contains("burn backend needs Albedo"), "{text}");
 }

@@ -1,4 +1,4 @@
-#![cfg(feature = "denoise-burn")]
+#![cfg(feature = "oidn")]
 
 use pbrt_r4::util::tza::{parse_tza, TzaTensor};
 
