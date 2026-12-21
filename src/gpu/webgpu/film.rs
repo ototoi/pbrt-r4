@@ -4,7 +4,7 @@ use crate::displays::{Display, DisplayTile, MultipleDisplay};
 use crate::util::base::{Float, Point2i};
 use crate::util::error::PbrtError;
 use crate::util::geometry::Bounds2i;
-use crate::util::imageio::{write_image, write_image_exr_channels_half, ExrExtraMeta};
+use crate::util::imageio::{write_image, write_image_exr_channels_half, ExrExtraMeta, HALF_MAX};
 
 use super::output::Output;
 use super::stages::ResourceId;
@@ -60,6 +60,13 @@ impl Film {
         } else {
             4 * std::mem::size_of::<f32>() as u64
         };
+        if framebuffer_size.max(aux_size)
+            > u64::from(device.limits().max_storage_buffer_binding_size)
+        {
+            return Err(PbrtError::error(
+                "WebGPU film buffers exceed device storage limits; render in smaller tiles.",
+            ));
+        }
         Ok(Self {
             resolution,
             full_resolution,
@@ -169,8 +176,9 @@ impl Film {
         let (display_mode, scale, output_matrix) =
             (self.display_mode, self.scale, self.output_matrix);
         let pixels = &mut self.pixels;
+        let keep_weights = self.aux_normal_matrix.is_some();
         let weights = with_mapped(device, &self.readback, |values| {
-            let mut weights = Vec::with_capacity(values.len() / 4);
+            let mut weights = Vec::with_capacity(if keep_weights { values.len() / 4 } else { 0 });
             for (source, destination) in values.chunks_exact(4).zip(pixels.chunks_exact_mut(3)) {
                 let mut sensor = [source[0], source[1], source[2]];
                 if source[3] != 0.0 {
@@ -188,7 +196,9 @@ impl Film {
                                 + output_matrix[channel][2] * sensor[2])
                     };
                 }
-                weights.push(source[3]);
+                if keep_weights {
+                    weights.push(source[3]);
+                }
             }
             weights
         })?;
@@ -249,10 +259,18 @@ impl Film {
         }
         let channel =
             |values: &[f32], c: usize| values.iter().skip(c).step_by(3).copied().collect();
+        let rgb = |c: usize| {
+            self.pixels
+                .iter()
+                .skip(c)
+                .step_by(3)
+                .map(|value| value.min(HALF_MAX))
+                .collect()
+        };
         let channels = [
-            ("R", channel(&self.pixels, 0)),
-            ("G", channel(&self.pixels, 1)),
-            ("B", channel(&self.pixels, 2)),
+            ("R", rgb(0)),
+            ("G", rgb(1)),
+            ("B", rgb(2)),
             ("Albedo.R", channel(&self.albedo, 0)),
             ("Albedo.G", channel(&self.albedo, 1)),
             ("Albedo.B", channel(&self.albedo, 2)),

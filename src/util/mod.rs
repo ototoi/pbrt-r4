@@ -39,6 +39,7 @@ pub mod denoise;
 pub mod error;
 pub mod misc;
 pub mod tensor;
+#[cfg(feature = "denoise-burn")]
 pub mod tza;
 
 // Re-exports for convenience

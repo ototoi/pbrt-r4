@@ -1,6 +1,6 @@
 #![cfg(feature = "oidn")]
 
-use pbrt_r4::util::base::Point2i;
+use pbrt_r4::util::base::{Float, Point2i};
 use pbrt_r4::util::geometry::Bounds2i;
 use pbrt_r4::util::image::{Image, PixelFormat};
 use pbrt_r4::util::imageio::read_exr_named_channels;
@@ -29,7 +29,7 @@ fn denoise_oidn_reduces_noise_and_keeps_the_crop() {
     let image = Image::from_channels_with_format(
         Point2i::new(SIZE, SIZE),
         ["R", "G", "B"].map(String::from).to_vec(),
-        noisy.clone(),
+        noisy.iter().map(|&value| value as Float).collect(),
         PixelFormat::Float,
     );
     let bounds = Bounds2i::from(((8, 4), (8 + SIZE, 4 + SIZE)));
