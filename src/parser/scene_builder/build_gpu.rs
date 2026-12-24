@@ -1032,6 +1032,8 @@ fn materialize_texture_node(
                 ("v10", 0.0_f32),
                 ("v11", 1.0_f32),
             ]
+        } else if operation_name.contains("checkerboard") {
+            &[("tex1", 1.0_f32), ("tex2", 0.0_f32)]
         } else {
             &[("tex1", 0.0_f32), ("tex2", 1.0_f32)]
         };
