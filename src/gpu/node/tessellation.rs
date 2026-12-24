@@ -869,7 +869,8 @@ fn sphere_to_mesh(sphere: &SphereShape) -> TriangleMeshShape {
             // zero length, but this longitude-dependent limit remains a
             // finite, non-zero tangent for every duplicated pole vertex.
             tangents.push(Vec3f([-sin_phi, cos_phi, 0.0]));
-            uvs.push(Vec2f([u, v]));
+            // Rows go from zmax down to zmin, but v is 0 at zmin as in pbrt-v4.
+            uvs.push(Vec2f([u, 1.0 - v]));
         }
     }
     let mut indices = Vec::with_capacity(theta_segments * phi_segments * 6);
@@ -879,12 +880,12 @@ fn sphere_to_mesh(sphere: &SphereShape) -> TriangleMeshShape {
             let b = a + 1;
             let c = a + (phi_segments + 1) as u32;
             let d = c + 1;
-            if y == 0 {
+            if y == 0 && z_max >= radius {
                 // All vertices in the first row are the north pole. Use one
                 // of them as the fan center instead of connecting two pole
                 // vertices, which would produce a zero-area triangle.
                 indices.extend_from_slice(&[a, c, d]);
-            } else if y + 1 == theta_segments {
+            } else if y + 1 == theta_segments && z_min <= -radius {
                 // The last row is the south pole. As above, emit only the
                 // non-degenerate triangle for this side of the fan.
                 indices.extend_from_slice(&[a, c, b]);
