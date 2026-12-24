@@ -1,5 +1,5 @@
 use pbrt_r4::util::base::inverse_gamma_correct;
-use pbrt_r4::util::base::Point2i;
+use pbrt_r4::util::base::{Float, Point2i};
 use pbrt_r4::util::imageio::read_image::{
     read_image_with_encoding, read_raw_image_with_encoding, RawImage, RawImageData,
 };
@@ -124,4 +124,83 @@ fn uppercase_hdr_extension_is_read_as_float() {
     let (texels, _) =
         read_image_with_encoding(file.path().to_str().unwrap(), ColorEncoding::SRgb).unwrap();
     assert!(texels[0].to_rgb()[0] > 900.0);
+}
+
+fn write_png16<P>(pixels: &[u16], width: u32) -> tempfile::NamedTempFile
+where
+    P: image::Pixel<Subpixel = u16> + image::PixelWithColorType,
+{
+    let file = tempfile::Builder::new()
+        .prefix("pbrt-r4-png16-")
+        .suffix(".png")
+        .tempfile()
+        .expect("temporary PNG should be created");
+    let height = pixels.len() as u32 / width / P::CHANNEL_COUNT as u32;
+    image::ImageBuffer::<P, _>::from_raw(width, height, pixels.to_vec())
+        .unwrap()
+        .save(file.path())
+        .expect("temporary PNG should be written");
+    file
+}
+
+/// Both readers against the values pbrt-v4 stores: `to_linear(v / 65535)` for
+/// every channel, alpha included, kept as halves.
+fn check_png16(file: &tempfile::NamedTempFile, pixels: &[u16], names: &[&str]) {
+    let name = file.path().to_str().unwrap();
+    let channels = names.len();
+    for encoding in [ColorEncoding::Linear, ColorEncoding::SRgb] {
+        let linear = |v: u16| encoding.to_linear(v as Float / 65535.0);
+
+        let raw = read_raw_image_with_encoding(name, encoding).unwrap();
+        assert_eq!(raw.resolution, Point2i::new(2, 1));
+        assert_eq!(raw.channel_names(), names);
+        assert!(matches!(raw.data, RawImageData::F16(_)));
+        let expected: Vec<Float> = pixels
+            .iter()
+            .map(|&v| half::f16::from_f32(linear(v) as f32).to_f32() as Float)
+            .collect();
+        assert_eq!(raw.data_f32(), expected);
+
+        let (spectra, resolution) = read_image_with_encoding(name, encoding).unwrap();
+        assert_eq!(resolution, Point2i::new(2, 1));
+        for (spectrum, pixel) in spectra.iter().zip(pixels.chunks_exact(channels)) {
+            let rgb = if channels < 3 {
+                [pixel[0]; 3]
+            } else {
+                [pixel[0], pixel[1], pixel[2]]
+            };
+            assert_eq!(spectrum.to_rgb(), rgb.map(linear));
+        }
+    }
+}
+
+#[test]
+fn sixteen_bit_gray_png_is_read() {
+    let pixels = [1000, 40000];
+    check_png16(
+        &write_png16::<image::Luma<u16>>(&pixels, 2),
+        &pixels,
+        &["Y"],
+    );
+}
+
+#[test]
+fn sixteen_bit_gray_alpha_png_is_read() {
+    let pixels = [1000, 65535, 40000, 20000];
+    let file = write_png16::<image::LumaA<u16>>(&pixels, 2);
+    check_png16(&file, &pixels, &["Y", "A"]);
+}
+
+#[test]
+fn sixteen_bit_rgb_png_is_read() {
+    let pixels = [1000, 20000, 65535, 0, 300, 50000];
+    let file = write_png16::<image::Rgb<u16>>(&pixels, 2);
+    check_png16(&file, &pixels, &["R", "G", "B"]);
+}
+
+#[test]
+fn sixteen_bit_rgba_png_is_read() {
+    let pixels = [1000, 20000, 65535, 65535, 0, 300, 50000, 20000];
+    let file = write_png16::<image::Rgba<u16>>(&pixels, 2);
+    check_png16(&file, &pixels, &["R", "G", "B", "A"]);
 }

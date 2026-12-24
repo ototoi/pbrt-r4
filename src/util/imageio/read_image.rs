@@ -8,8 +8,6 @@ use crate::util::spectrum::*;
 use image::*;
 use std::path::Path;
 
-type Rgb16Image = ImageBuffer<Rgb<u16>, Vec<u16>>;
-
 pub struct RawImage {
     pub data: RawImageData,
     pub resolution: Point2i,
@@ -205,41 +203,44 @@ fn convert_raw_from_rgba8(img: &image::RgbaImage, encoding: ColorEncoding) -> Ra
     }
 }
 
-fn convert_from_rgb16(img: &Rgb16Image, encoding: ColorEncoding) -> (Vec<RGBSpectrum>, Point2i) {
+fn convert_from_u16<P: Pixel<Subpixel = u16>>(
+    img: &ImageBuffer<P, Vec<u16>>,
+    encoding: ColorEncoding,
+) -> (Vec<RGBSpectrum>, Point2i) {
     let (width, height) = img.dimensions();
-    let mut spcs = vec![RGBSpectrum::zero(); (width * height) as usize];
-    for y in 0..height {
-        for x in 0..width {
-            let index = (y * width + x) as usize;
-            let pixel = img.get_pixel(x, y);
-            let r = encoding.to_linear(pixel[0] as Float / 65535.0);
-            let g = encoding.to_linear(pixel[1] as Float / 65535.0);
-            let b = encoding.to_linear(pixel[2] as Float / 65535.0);
-            spcs[index] = RGBSpectrum::new(r, g, b);
-        }
-    }
+    let channels = P::CHANNEL_COUNT as usize;
+    let linear = |v: u16| encoding.to_linear(v as Float / 65535.0);
+    let spcs = img
+        .as_raw()
+        .chunks_exact(channels)
+        .map(|pixel| {
+            // Ignore alpha channel
+            if channels < 3 {
+                let y = linear(pixel[0]);
+                RGBSpectrum::new(y, y, y)
+            } else {
+                RGBSpectrum::new(linear(pixel[0]), linear(pixel[1]), linear(pixel[2]))
+            }
+        })
+        .collect();
     return (spcs, Point2i::from((width as i32, height as i32)));
 }
 
-fn convert_raw_from_rgb16(img: &Rgb16Image, encoding: ColorEncoding) -> RawImage {
+/// Like pbrt-v4, 16-bit channels (alpha included) are kept as linear halves.
+fn convert_raw_from_u16<P: Pixel<Subpixel = u16>>(
+    img: &ImageBuffer<P, Vec<u16>>,
+    encoding: ColorEncoding,
+) -> RawImage {
     let (width, height) = img.dimensions();
-    let mut data = vec![half::f16::ZERO; (3 * width * height) as usize];
-    for y in 0..height {
-        for x in 0..width {
-            let index = (y * width + x) as usize;
-            let pixel = img.get_pixel(x, y);
-            data[3 * index] =
-                half::f16::from_f32(encoding.to_linear(pixel[0] as Float / 65535.0) as f32);
-            data[3 * index + 1] =
-                half::f16::from_f32(encoding.to_linear(pixel[1] as Float / 65535.0) as f32);
-            data[3 * index + 2] =
-                half::f16::from_f32(encoding.to_linear(pixel[2] as Float / 65535.0) as f32);
-        }
-    }
+    let data = img
+        .as_raw()
+        .iter()
+        .map(|&v| half::f16::from_f32(encoding.to_linear(v as Float / 65535.0) as f32))
+        .collect();
     RawImage {
         data: RawImageData::F16(data),
         resolution: Point2i::from((width as i32, height as i32)),
-        channels: 3,
+        channels: P::CHANNEL_COUNT as usize,
     }
 }
 
@@ -342,8 +343,17 @@ pub fn read_image_common(
             DynamicImage::ImageRgba8(img) => {
                 return Ok(convert_from_rgba8(&img, encoding));
             }
+            DynamicImage::ImageLuma16(img) => {
+                return Ok(convert_from_u16(&img, encoding));
+            }
+            DynamicImage::ImageLumaA16(img) => {
+                return Ok(convert_from_u16(&img, encoding));
+            }
             DynamicImage::ImageRgb16(img) => {
-                return Ok(convert_from_rgb16(&img, encoding));
+                return Ok(convert_from_u16(&img, encoding));
+            }
+            DynamicImage::ImageRgba16(img) => {
+                return Ok(convert_from_u16(&img, encoding));
             }
             DynamicImage::ImageRgb32F(img) => {
                 return Ok(convert_from_rgb32f(&img));
@@ -430,7 +440,10 @@ pub fn read_raw_image_with_encoding(
         DynamicImage::ImageLumaA8(img) => convert_raw_from_lumaa8(&img, encoding),
         DynamicImage::ImageRgb8(img) => convert_raw_from_rgb8(&img, encoding),
         DynamicImage::ImageRgba8(img) => convert_raw_from_rgba8(&img, encoding),
-        DynamicImage::ImageRgb16(img) => convert_raw_from_rgb16(&img, encoding),
+        DynamicImage::ImageLuma16(img) => convert_raw_from_u16(&img, encoding),
+        DynamicImage::ImageLumaA16(img) => convert_raw_from_u16(&img, encoding),
+        DynamicImage::ImageRgb16(img) => convert_raw_from_u16(&img, encoding),
+        DynamicImage::ImageRgba16(img) => convert_raw_from_u16(&img, encoding),
         DynamicImage::ImageRgb32F(img) => convert_raw_from_rgb32f(&img),
         DynamicImage::ImageRgba32F(img) => convert_raw_from_rgba32f(&img),
         _ => {
