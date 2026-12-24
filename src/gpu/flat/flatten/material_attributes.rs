@@ -1,12 +1,11 @@
 use super::material::{
-    diffuse_reflectance, reject_scalar_textures, spectrum_attribute, texture_attribute_ref,
-    texture_attribute_ref_unbounded,
+    diffuse_reflectance, spectrum_attribute, texture_attribute_ref, texture_attribute_ref_unbounded,
 };
 use super::{
     push_scalar_attribute, push_spectrum_attribute, validate_layer_limits, AttributeRef,
     FlatBuilder,
 };
-use crate::gpu::flat::MaterialKind;
+use crate::gpu::flat::{AttributeKind, MaterialKind};
 use crate::gpu::node::Material as NodeMaterial;
 use crate::gpu::node::TextureComponent;
 use crate::util::error::PbrtError;
@@ -413,7 +412,6 @@ fn conductor_eta_k_attributes(
     source_material: &NodeMaterial,
     builder: &mut FlatBuilder,
 ) -> Result<Vec<AttributeRef>, PbrtError> {
-    reject_scalar_textures(source_material, &["uroughness", "vroughness"])?;
     let eta_attribute = if let Some(attribute) =
         texture_attribute_ref_unbounded(source_material, "eta", builder)?
     {
@@ -450,25 +448,14 @@ fn conductor_eta_k_attributes(
             )?;
             push_spectrum_attribute(builder, "k", &k)?
         };
-    let roughness_attribute =
-        if let Some(attribute) = texture_attribute_ref(source_material, "roughness", builder)? {
-            attribute
-        } else {
-            let roughness = source_material.params.get_one_float("roughness", 0.0) as f32;
-            if !roughness.is_finite() || roughness < 0.0 {
-                return Err(PbrtError::error(&format!(
-                    "Material \"{}\" has invalid conductor roughness.",
-                    source_material.name
-                )));
-            }
-            push_scalar_attribute(builder, "roughness", roughness)?
-        };
-    let remap = source_material.params.get_one_bool("remaproughness", true);
+    let [u_roughness, v_roughness, remap] =
+        conductor_roughness_attributes(source_material, builder)?;
     Ok(vec![
         eta_attribute,
         k_attribute,
-        roughness_attribute,
-        push_scalar_attribute(builder, "remaproughness", if remap { 1.0 } else { 0.0 })?,
+        u_roughness,
+        v_roughness,
+        remap,
     ])
 }
 
@@ -476,7 +463,6 @@ fn conductor_reflectance_attributes(
     source_material: &NodeMaterial,
     builder: &mut FlatBuilder,
 ) -> Result<Vec<AttributeRef>, PbrtError> {
-    reject_scalar_textures(source_material, &["uroughness", "vroughness"])?;
     let reflectance =
         if let Some(attribute) = texture_attribute_ref(source_material, "reflectance", builder)? {
             attribute
@@ -489,25 +475,31 @@ fn conductor_reflectance_attributes(
             )?;
             push_spectrum_attribute(builder, "reflectance", &value)?
         };
-    let roughness =
-        if let Some(attribute) = texture_attribute_ref(source_material, "roughness", builder)? {
-            attribute
-        } else {
-            let value = source_material.params.get_one_float("roughness", 0.0) as f32;
+    let [u_roughness, v_roughness, remap] =
+        conductor_roughness_attributes(source_material, builder)?;
+    Ok(vec![reflectance, u_roughness, v_roughness, remap])
+}
+
+fn conductor_roughness_attributes(
+    source_material: &NodeMaterial,
+    builder: &mut FlatBuilder,
+) -> Result<[AttributeRef; 3], PbrtError> {
+    let u_roughness = surface_roughness_attribute(source_material, "uroughness", builder)?;
+    let v_roughness = surface_roughness_attribute(source_material, "vroughness", builder)?;
+    for attribute in [&u_roughness, &v_roughness] {
+        if attribute.kind == AttributeKind::Scalar {
+            let value = builder.scalar_attributes[attribute.index as usize];
             if !value.is_finite() || value < 0.0 {
                 return Err(PbrtError::error(&format!(
                     "Material \"{}\" has invalid conductor roughness.",
                     source_material.name
                 )));
             }
-            push_scalar_attribute(builder, "roughness", value)?
-        };
+        }
+    }
     let remap = source_material.params.get_one_bool("remaproughness", true);
-    Ok(vec![
-        reflectance,
-        roughness,
-        push_scalar_attribute(builder, "remaproughness", if remap { 1.0 } else { 0.0 })?,
-    ])
+    let remap = push_scalar_attribute(builder, "remaproughness", if remap { 1.0 } else { 0.0 })?;
+    Ok([u_roughness, v_roughness, remap])
 }
 
 fn diffuse_transmission_attributes(

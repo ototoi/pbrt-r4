@@ -53,7 +53,3 @@ fn conductor_bxdf_pdf(
 fn load_conductor_eta(material_node: u32, lambda: vec4<f32>) -> vec4<f32> { return load_material_spectrum(material_node, 0u, lambda); }
 
 fn load_conductor_k(material_node: u32, lambda: vec4<f32>) -> vec4<f32> { return load_material_spectrum(material_node, 1u, lambda); }
-
-fn load_conductor_roughness(material_node: u32) -> f32 { return load_material_scalar(material_node, 2u); }
-
-fn load_conductor_reflectance_roughness(material_node: u32) -> f32 { return load_material_scalar(material_node, 1u); }

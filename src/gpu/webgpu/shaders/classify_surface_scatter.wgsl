@@ -28,9 +28,10 @@ fn classify_surface_scatter(@builtin(global_invocation_id) global_id: vec3<u32>)
         case MATERIAL_KIND_CONDUCTOR_ETA_K, MATERIAL_KIND_CONDUCTOR_REFLECTANCE: {
             append_scatter_conductor(ray_index);
             // pbrt-v4 TrowbridgeReitzDistribution::EffectivelySmooth() is
-            // `alpha < 1e-3` (Specular); scatter_conductor's indirect-bounce
-            // threshold matches this, so SampleLd only applies at alpha >= 1e-3.
-            supports_direct = evaluated.values[2].x >= 1e-3;
+            // `max(alpha_x, alpha_y) < 1e-3` (Specular); conductor_bxdf_*
+            // uses the same threshold, so SampleLd only applies at alpha >= 1e-3.
+            let alpha = conductor_interface_alpha(evaluated);
+            supports_direct = max(alpha.x, alpha.y) >= 1e-3;
         }
         case MATERIAL_KIND_DIELECTRIC, MATERIAL_KIND_SUBSURFACE: {
             append_scatter_dielectric(ray_index);
