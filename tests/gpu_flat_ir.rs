@@ -2405,7 +2405,7 @@ fn flatten_node_preserves_coatedconductor_layer_parameters() {
         scene.materials.nodes[material.child1 as usize]
             .attributes
             .len(),
-        3
+        4
     );
 }
 
@@ -2552,8 +2552,8 @@ fn flatten_node_extracts_conductor_attributes() {
 
     let scene = flatten_node(Arc::new(RwLock::new(root))).unwrap();
     assert_eq!(scene.materials.nodes[0].kind, MaterialKind::ConductorEtaK);
-    assert_eq!(scene.materials.nodes[0].attributes.len(), 4);
-    let remap = &scene.materials.nodes[0].attributes[3];
+    assert_eq!(scene.materials.nodes[0].attributes.len(), 5);
+    let remap = &scene.materials.nodes[0].attributes[4];
     assert_eq!(remap.name, "remaproughness");
     assert_eq!(scene.attributes.scalars[remap.index as usize], 1.0);
     for attribute in &scene.materials.nodes[0].attributes[..2] {
@@ -2594,12 +2594,13 @@ fn flatten_node_keeps_conductor_reflectance_layout_separate() {
         scene.materials.nodes[0].kind,
         MaterialKind::ConductorReflectance
     );
-    assert_eq!(scene.materials.nodes[0].attributes.len(), 3);
-    let remap = &scene.materials.nodes[0].attributes[2];
+    assert_eq!(scene.materials.nodes[0].attributes.len(), 4);
+    let remap = &scene.materials.nodes[0].attributes[3];
     assert_eq!(remap.name, "remaproughness");
     assert_eq!(scene.attributes.scalars[remap.index as usize], 1.0);
     assert_eq!(scene.materials.nodes[0].attributes[0].name, "reflectance");
-    assert_eq!(scene.materials.nodes[0].attributes[1].name, "roughness");
+    assert_eq!(scene.materials.nodes[0].attributes[1].name, "uroughness");
+    assert_eq!(scene.materials.nodes[0].attributes[2].name, "vroughness");
 }
 
 #[test]

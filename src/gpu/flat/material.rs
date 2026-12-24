@@ -127,8 +127,8 @@ fn expected_material_attributes(kind: MaterialKind) -> &'static [AttributeKind] 
         MaterialKind::Subsurface => &[Spectrum, Scalar, Scalar, Scalar, Spectrum, Spectrum],
         MaterialKind::ThinDielectric => &[Spectrum],
         MaterialKind::DiffuseTransmission => &[Spectrum, Spectrum, Scalar],
-        MaterialKind::ConductorEtaK => &[Spectrum, Spectrum, Scalar, Scalar],
-        MaterialKind::ConductorReflectance => &[Spectrum, Scalar, Scalar],
+        MaterialKind::ConductorEtaK => &[Spectrum, Spectrum, Scalar, Scalar, Scalar],
+        MaterialKind::ConductorReflectance => &[Spectrum, Scalar, Scalar, Scalar],
         MaterialKind::Mix => &[Scalar],
         MaterialKind::CoatedDiffuse => &[
             Scalar, Spectrum, Scalar, Scalar, Scalar, Spectrum, Spectrum, Scalar, Scalar, Scalar,

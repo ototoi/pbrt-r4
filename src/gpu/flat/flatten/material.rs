@@ -265,8 +265,12 @@ pub fn register_material_source(
         if name == "displacement"
             || kind == MaterialKind::Subsurface
             || kind == MaterialKind::Hair
-            || (kind == MaterialKind::Dielectric
-                && matches!(name.as_str(), "roughness" | "uroughness" | "vroughness"))
+            || (matches!(
+                kind,
+                MaterialKind::Dielectric
+                    | MaterialKind::ConductorEtaK
+                    | MaterialKind::ConductorReflectance
+            ) && matches!(name.as_str(), "roughness" | "uroughness" | "vroughness"))
         {
             // Hair owns its full parameter interface: the selected slots are
             // consumed by hair_attributes, and the rest are intentionally
@@ -569,28 +573,6 @@ pub fn texture_attribute_ref_unbounded(
     builder: &mut FlatBuilder,
 ) -> Result<Option<AttributeRef>, PbrtError> {
     texture_attribute_ref_with_spectrum_type(source_material, key, builder, 1)
-}
-
-pub fn reject_scalar_textures(
-    source_material: &NodeMaterial,
-    keys: &[&str],
-) -> Result<(), PbrtError> {
-    if let Some(key) = source_material
-        .params
-        .get_keys()
-        .iter()
-        .find_map(|stored_key| {
-            let is_texture = source_material.params.get_key_type(stored_key) == "texture";
-            let name = source_material.params.get_key_name(stored_key);
-            (is_texture && keys.iter().any(|key| *key == name)).then_some(name)
-        })
-    {
-        return Err(PbrtError::error(&format!(
-            "Material \"{}\" uses unsupported scalar texture attribute \"{key}\".",
-            source_material.name
-        )));
-    }
-    Ok(())
 }
 
 fn has_texture_attribute(source_material: &NodeMaterial) -> bool {

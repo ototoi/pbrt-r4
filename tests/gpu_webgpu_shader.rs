@@ -658,8 +658,8 @@ fn dielectric_transmission_updates_eta_scale_for_russian_roulette() {
 #[test]
 fn conductor_shader_uses_complex_fresnel_attributes() {
     let source = compose_source(SCATTER_CONDUCTOR_SHADER);
-    assert!(source.contains("evaluated.values[0]"));
-    assert!(source.contains("evaluated.values[1]"));
+    assert!(source.contains("item.values[0]"));
+    assert!(source.contains("item.values[1]"));
     assert!(source.contains("fr_complex"));
     assert!(source.contains("fn scatter_conductor"));
 }
