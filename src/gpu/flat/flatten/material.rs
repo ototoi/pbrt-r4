@@ -15,6 +15,7 @@ pub struct MaterialSourceNode {
     pub attributes: Vec<AttributeRef>,
     pub children: Vec<u32>,
     pub displacement_texture_root: u32,
+    pub normal_map_texture_root: u32,
     pub bssrdf_index: u32,
 }
 
@@ -51,6 +52,7 @@ pub fn build_material_roots(
             child0: INVALID_INDEX,
             child1: INVALID_INDEX,
             displacement_texture_root: source.displacement_texture_root,
+            normal_map_texture_root: source.normal_map_texture_root,
             bssrdf_index: source.bssrdf_index,
         });
         if source.children.len() > 2 {
@@ -253,6 +255,12 @@ pub fn register_material_source(
     } else {
         INVALID_INDEX
     };
+    let normal_map = source_material.params.get_one_string("normalmap", "");
+    let normal_map_texture_root = if !normal_map.is_empty() && uses_normal_map(kind) {
+        builder.textures.push_normal_map_root(&normal_map)?
+    } else {
+        INVALID_INDEX
+    };
     for (name, texture_node) in &source_material.texture_attributes {
         if name == "displacement"
             || kind == MaterialKind::Subsurface
@@ -311,7 +319,10 @@ pub fn register_material_source(
             // those parameter references would make the synthetic child try
             // to evaluate them a second time.
             for key in child_params.get_keys() {
-                if child_params.get_key_type(&key) == "texture" {
+                // Only the wrapper's normal map is applied.
+                if child_params.get_key_type(&key) == "texture"
+                    || child_params.get_key_name(&key) == "normalmap"
+                {
                     child_params.remove_parameter(&key);
                 }
             }
@@ -378,6 +389,7 @@ pub fn register_material_source(
         attributes: attributes.clone(),
         children: material_children,
         displacement_texture_root,
+        normal_map_texture_root,
         bssrdf_index,
     });
     builder
@@ -439,6 +451,7 @@ fn register_add_pair(
         attributes,
         children,
         displacement_texture_root: INVALID_INDEX,
+        normal_map_texture_root: INVALID_INDEX,
         bssrdf_index: INVALID_INDEX,
     });
     builder
@@ -452,6 +465,23 @@ fn register_add_pair(
             texture_attributes: Vec::new(),
         }));
     Ok(index)
+}
+
+/// The materials whose CPU version reads `normalmap`. Subsurface rejects it
+/// in `register_subsurface`.
+fn uses_normal_map(kind: MaterialKind) -> bool {
+    matches!(
+        kind,
+        MaterialKind::Diffuse
+            | MaterialKind::DiffuseTransmission
+            | MaterialKind::ConductorEtaK
+            | MaterialKind::ConductorReflectance
+            | MaterialKind::Dielectric
+            | MaterialKind::ThinDielectric
+            | MaterialKind::CoatedDiffuse
+            | MaterialKind::CoatedConductor
+            | MaterialKind::Measured
+    )
 }
 
 fn validate_bump_texture_filters(

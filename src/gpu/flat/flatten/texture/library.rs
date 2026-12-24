@@ -26,6 +26,10 @@ pub enum TextureRootSpec {
         node: Arc<TextureNode>,
         spectrum_type: SpectrumType,
     },
+    /// An image whose RGB values are a tangent-space normal.
+    NormalMap {
+        node: Arc<TextureNode>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -59,12 +63,21 @@ pub fn compile_texture_library(roots: &[TextureRootSpec]) -> Result<TextureLibra
                 node,
                 spectrum_type,
             } => (node, Some(*spectrum_type)),
+            TextureRootSpec::NormalMap { node } => (node, Some(SpectrumType::Unbounded)),
         };
         let key = Arc::as_ptr(node) as usize;
         let program = if let Some(&program) = programs_by_root.get(&key) {
             program
         } else {
             let mut compiled = compile_texture_program(node, &mut image_decoder)?;
+            if matches!(root, TextureRootSpec::NormalMap { .. })
+                && compiled.mipmaps.iter().any(|m| m.levels[0].channels < 3)
+            {
+                return Err(PbrtError::error(&format!(
+                    "{}: normal map image must contain R, G, and B channels",
+                    node.name
+                )));
+            }
             let mut remap = Vec::with_capacity(compiled.image_views.len());
             for view in &compiled.image_views {
                 let source = compiled

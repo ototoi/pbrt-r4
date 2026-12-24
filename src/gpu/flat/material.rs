@@ -79,6 +79,7 @@ pub struct MaterialNode {
     pub child0: u32,
     pub child1: u32,
     pub displacement_texture_root: u32,
+    pub normal_map_texture_root: u32,
     pub bssrdf_index: u32,
 }
 

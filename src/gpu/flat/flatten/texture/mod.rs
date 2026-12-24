@@ -1,5 +1,6 @@
 use super::TextureBuilder;
-use crate::gpu::node::{TextureComponent, TextureKind, TextureNode};
+use crate::gpu::node::{Texture, TextureComponent, TextureKind, TextureNode};
+use crate::paramdict::ParameterDictionary;
 use crate::util::error::PbrtError;
 use crate::util::spectrum::SpectrumType;
 use std::sync::Arc;
@@ -53,6 +54,26 @@ impl TextureBuilder {
             },
         });
         self.roots_by_key.insert(key, index);
+        Ok(index)
+    }
+
+    pub fn push_normal_map_root(&mut self, filename: &str) -> Result<u32, PbrtError> {
+        let index = u32::try_from(self.root_specs.len())
+            .map_err(|_| PbrtError::error("Flat texture root table exceeds u32."))?;
+        let mut params = ParameterDictionary::new();
+        params.add_string("filename", filename);
+        params.add_string("encoding", "linear");
+        self.root_specs.push(TextureRootSpec::NormalMap {
+            node: Arc::new(TextureNode {
+                name: filename.to_string(),
+                components: vec![TextureComponent::Texture(Texture {
+                    name: "imagemap".to_string(),
+                    kind: TextureKind::Spectrum,
+                    params,
+                })],
+                children: Vec::new(),
+            }),
+        });
         Ok(index)
     }
 }

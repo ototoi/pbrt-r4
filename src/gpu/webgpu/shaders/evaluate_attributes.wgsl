@@ -169,10 +169,29 @@ fn resolved_bump_material_node(material_root: MaterialRoot, attributes_base: u32
     return node_index;
 }
 
+// pbrt-v4 NormalMap.
+fn apply_normal_map(pixel: u32, surface: SurfaceWorkItem, tangent_space_normal: vec3<f32>) {
+    let dpdu = surface.dpdu.xyz;
+    if (dot(tangent_space_normal, tangent_space_normal) == 0.0 || dot(dpdu, dpdu) == 0.0) { return; }
+    var normal = normalize(frame_from_local(normalize(tangent_space_normal), normalize(dpdu), surface.normal.xyz));
+    let tangent = dpdu - dot(dpdu, normal) * normal;
+    if (dot(tangent, tangent) == 0.0) { return; }
+    if (dot(normal, surface.geometric_normal.xyz) < 0.0) {
+        normal = -normal;
+    }
+    surfaces[pixel].normal = vec4<f32>(normal, 0.0);
+    surfaces[pixel].tangent = vec4<f32>(normalize(tangent), 0.0);
+}
+
 fn apply_surface_bump(pixel: u32, surface: SurfaceWorkItem, material_root: MaterialRoot, attributes_base: u32) {
     let material_node = resolved_bump_material_node(material_root, attributes_base);
     if (material_node >= arrayLength(&material_nodes)) { set_render_error(); return; }
-    let texture_root = material_nodes[material_node].displacement_texture_root;
+    // As on the CPU, a normal map wins over a displacement.
+    let normal_map_root = material_nodes[material_node].normal_map_texture_root;
+    let has_normal_map = normal_map_root != 0xffffffffu;
+    let texture_root = select(
+        material_nodes[material_node].displacement_texture_root, normal_map_root, has_normal_map,
+    );
     if (texture_root == 0xffffffffu) { return; }
     if (texture_root >= arrayLength(&texture_roots)) { set_render_error(); return; }
 
@@ -187,10 +206,18 @@ fn apply_surface_bump(pixel: u32, surface: SurfaceWorkItem, material_root: Mater
     material_texture_dpdx = surface.dpdx.xyz;
     material_texture_dpdy = surface.dpdy.xyz;
     material_texture_normal = surface.normal.xyz;
+    if (has_normal_map) {
+        // pbrt-v4 reads normal maps at full resolution: no footprint, level 0.
+        material_texture_uv_dx = vec2<f32>(0.0);
+        material_texture_uv_dy = vec2<f32>(0.0);
+        material_texture_dpdx = vec3<f32>(0.0);
+        material_texture_dpdy = vec3<f32>(0.0);
+    }
 
     // One call site: the driver inlines the texture program at each call.
-    var displacements: array<f32, 3>;
-    for (var i = 0u; i < 3u; i++) {
+    // The last sample is the unshifted one, the only one a normal map needs.
+    var samples: array<vec3<f32>, 3>;
+    for (var i = select(0u, 2u, has_normal_map); i < 3u; i++) {
         if (i == 0u) {
             material_texture_position = surface.position.xyz + du * surface.dpdu.xyz;
             material_texture_uv = surface.uv + vec2<f32>(du, 0.0);
@@ -201,11 +228,15 @@ fn apply_surface_bump(pixel: u32, surface: SurfaceWorkItem, material_root: Mater
             material_texture_position = surface.position.xyz;
             material_texture_uv = surface.uv;
         }
-        displacements[i] = sample_texture_program(texture_roots[texture_root], material_texture_uv).x;
+        samples[i] = sample_texture_program(texture_roots[texture_root], material_texture_uv);
     }
-    let u_displacement = displacements[0];
-    let v_displacement = displacements[1];
-    let displacement = displacements[2];
+    if (has_normal_map) {
+        apply_normal_map(pixel, surface, 2.0 * samples[2] - vec3<f32>(1.0));
+        return;
+    }
+    let u_displacement = samples[0].x;
+    let v_displacement = samples[1].x;
+    let displacement = samples[2].x;
 
     // Mesh dndu/dndv come from per-triangle vertex-normal differences and
     // carry a component along the shading normal. With a nonzero constant
