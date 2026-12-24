@@ -99,7 +99,8 @@ struct MaterialNode {
     child1: u32,
     displacement_texture_root: u32,
     bssrdf_index: u32,
-    _bssrdf_padding0: u32, _bssrdf_padding1: u32, _bssrdf_padding2: u32,
+    normal_map_texture_root: u32,
+    _bssrdf_padding0: u32, _bssrdf_padding1: u32,
 };
 
 struct MeasuredBsdfRecord {

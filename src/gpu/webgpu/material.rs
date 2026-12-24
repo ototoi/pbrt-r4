@@ -41,7 +41,8 @@ impl MaterialTable {
                     child1: material.child1,
                     displacement_texture_root: material.displacement_texture_root,
                     bssrdf_index: material.bssrdf_index,
-                    padding: [0; 3],
+                    normal_map_texture_root: material.normal_map_texture_root,
+                    padding: [0; 2],
                 }
             })
             .collect();
