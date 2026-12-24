@@ -127,3 +127,45 @@ fn two_channel_spectrum_imagemap_uses_luma_and_ignores_alpha() {
         .max_component_value();
     assert!((value - 51.0 / 255.0).abs() < 1e-5);
 }
+
+/// `v * 257` is the 16-bit spelling of the 8-bit value `v`.
+#[test]
+fn sixteen_bit_float_imagemaps_match_their_eight_bit_versions() {
+    let save = |image: image::DynamicImage| {
+        let file = tempfile::Builder::new()
+            .prefix("pbrt-r4-float-imagemap16-")
+            .suffix(".png")
+            .tempfile()
+            .unwrap();
+        image.save(file.path()).unwrap();
+        file
+    };
+    let gray = image::GrayImage::from_raw(2, 1, vec![51, 204]).unwrap();
+    let gray_alpha = image::GrayAlphaImage::from_raw(2, 1, vec![51, 255, 204, 100]).unwrap();
+    let opaque = image::RgbaImage::from_raw(2, 1, vec![0, 127, 254, 255, 20, 40, 90, 255]).unwrap();
+    let cutout = image::RgbaImage::from_raw(2, 1, vec![26, 51, 77, 51, 26, 51, 77, 204]).unwrap();
+    for image in [
+        image::DynamicImage::from(gray),
+        gray_alpha.into(),
+        opaque.into(),
+        cutout.into(),
+    ] {
+        let wide: image::DynamicImage = match image.color().channel_count() {
+            1 => image.to_luma16().into(),
+            2 => image.to_luma_alpha16().into(),
+            _ => image.to_rgba16().into(),
+        };
+        assert_eq!(
+            wide.color().bytes_per_pixel(),
+            2 * image.color().bytes_per_pixel()
+        );
+        let (eight, sixteen) = (save(image), save(wide));
+        for u in [0.25, 0.5, 0.75] {
+            let mut ctx = TextureEvalContext::default();
+            ctx.uv = Point2f::new(u, 0.5);
+            let expected = create_float_imagemap(&eight).evaluate(&ctx);
+            let value = create_float_imagemap(&sixteen).evaluate(&ctx);
+            assert!((value - expected).abs() < 1e-3, "{value} vs {expected}");
+        }
+    }
+}
