@@ -23,28 +23,16 @@ pub struct Hyperboloid {
     pub z_max: Float,
     pub r_max: Float,
     pub phi_max: Float,
-    pub ah: Float,
-    pub ch: Float,
+    /// `(a, b, c)` of the squared radius `a h^2 + b h + c` at height `h = z - p1.z`.
+    pub radius2: (Float, Float, Float),
 }
 
-fn compute_implicit_function_coefficients(point1: &Point3f, point2: &Point3f) -> (Float, Float) {
-    let mut p1 = *point1;
-    let mut p2 = *point2;
-    if p2.z == 0.0 {
-        std::mem::swap(&mut p1, &mut p2);
-    }
-    let mut pp = p1;
-    loop {
-        pp += 2.0 * (p2 - p1);
-        let xy1 = pp.x * pp.x + pp.y * pp.y;
-        let xy2 = p2.x * p2.x + p2.y * p2.y;
-        let ah = (1.0 / xy1 - (pp.z * pp.z) / (xy1 * p2.z * p2.z))
-            / (1.0 - (xy2 * pp.z * pp.z) / (xy1 * p2.z * p2.z));
-        let ch = (ah * xy2 - 1.0) / (p2.z * p2.z);
-        if Float::is_finite(ah) {
-            return (ah, ch);
-        }
-    }
+struct ObjectHit {
+    t: EFloat,
+    p: Point3f,
+    p_error: Vector3f,
+    phi: Float,
+    v: Float,
 }
 
 #[inline]
@@ -75,8 +63,15 @@ impl Hyperboloid {
         let z_min = Float::min(p1.z, p2.z);
         let z_max = Float::max(p1.z, p2.z);
 
-        // Compute implicit function coefficients for hyperboloid
-        let (ah, ch) = compute_implicit_function_coefficients(&p1, &p2);
+        // The profile is a segment, so its squared radius is quadratic in z.
+        // pbrt-v3 fits one centered on z = 0, which misses p1 or p2 when their
+        // radii differ.
+        let d = (p2 - p1) / (p2.z - p1.z);
+        let radius2 = (
+            d.x * d.x + d.y * d.y,
+            2.0 * (p1.x * d.x + p1.y * d.y),
+            p1.x * p1.x + p1.y * p1.y,
+        );
 
         Hyperboloid {
             base: BaseShape::new(o2w, w2o, reverse_orientation),
@@ -86,8 +81,7 @@ impl Hyperboloid {
             z_max,
             r_max,
             phi_max,
-            ah,
-            ch,
+            radius2,
         }
     }
 
@@ -101,12 +95,21 @@ impl Hyperboloid {
         let p2 = params.get_one_point3f("p2", &Point3f::new(1.0, 1.0, 1.0));
         let phimax = params.get_one_float("phimax", 360.0);
 
+        let no_height = p1.z == p2.z;
+        let no_radius = p1.x == 0.0 && p1.y == 0.0 && p2.x == 0.0 && p2.y == 0.0;
+        if no_height || no_radius {
+            return Err(PbrtError::error(&format!(
+                "Unable to create hyperboloid shape: p1=({}, {}, {}) and p2=({}, {}, {}) must differ in z and not both lie on the z axis",
+                p1.x, p1.y, p1.z, p2.x, p2.y, p2.z
+            )));
+        }
         Ok(Self::new(o2w, w2o, reverse_orientation, &p1, &p2, phimax))
     }
 }
 
 impl Hyperboloid {
-    fn parametric_point(&self, u: Float, v: Float) -> (Point3f, Vector3f, Vector3f) {
+    /// Object-space position, dpdu and dpdv at `(u, v)`.
+    pub fn parametric_point(&self, u: Float, v: Float) -> (Point3f, Vector3f, Vector3f) {
         let phi = u * self.phi_max;
         let cos_phi = Float::cos(phi);
         let sin_phi = Float::sin(phi);
@@ -163,8 +166,8 @@ impl Hyperboloid {
     pub fn object_bound(&self) -> Bounds3f {
         let r_max = self.r_max;
         return Bounds3f::new(
-            &Point3f::new(-r_max, -r_max, -r_max),
-            &Point3f::new(r_max, r_max, r_max),
+            &Point3f::new(-r_max, -r_max, self.z_min),
+            &Point3f::new(r_max, r_max, self.z_max),
         );
     }
 
@@ -178,91 +181,88 @@ impl Hyperboloid {
     pub fn normal_bounds(&self) -> DirectionCone {
         DirectionCone::entire_sphere()
     }
-    pub fn intersect(&self, r: &Ray, t_max: Float) -> Option<ShapeIntersection> {
-        // Transform _Ray_ to object space
-        let (ray, o_err, d_err) = self.base.world_to_object.transform_ray(r);
-
-        // Compute quadratic hyperboloid coefficients
-
-        // Initialize _EFloat_ ray coordinate values
-        let p1 = self.p1;
-        let p2 = self.p2;
-        let ah = EFloat::from(self.ah);
-        let ch = EFloat::from(self.ch);
-        let z_min = self.z_min;
-        let z_max = self.z_max;
-        let phi_max = self.phi_max;
-
+    /// Nearest hit of the object-space `ray` within the z and phi ranges.
+    fn intersect_object(
+        &self,
+        ray: &Ray,
+        o_err: &Vector3f,
+        d_err: &Vector3f,
+        t_max: Float,
+    ) -> Option<ObjectHit> {
+        // Initialize _EFloat_ ray coordinate values, with heights from p1
         let ox = EFloat::from((ray.o.x, o_err.x));
         let oy = EFloat::from((ray.o.y, o_err.y));
         let oz = EFloat::from((ray.o.z, o_err.z));
         let dx = EFloat::from((ray.d.x, d_err.x));
         let dy = EFloat::from((ray.d.y, d_err.y));
         let dz = EFloat::from((ray.d.z, d_err.z));
-        let a = ah * (dx * dx) + ah * (dy * dy) - ch * (dz * dz);
-        let b = 2.0 * (ah * (dx * ox) + ah * (dy * oy) - ch * (dz * oz));
-        let c = ah * (ox * ox) + ah * (oy * oy) - ch * (oz * oz) - EFloat::from(1.0);
+        let oh = oz - EFloat::from(self.p1.z);
+
+        // Compute quadratic hyperboloid coefficients
+        let ra = EFloat::from(self.radius2.0);
+        let rb = EFloat::from(self.radius2.1);
+        let rc = EFloat::from(self.radius2.2);
+        let a = dx * dx + dy * dy - ra * (dz * dz);
+        let b = 2.0 * (dx * ox + dy * oy - ra * (dz * oh)) - rb * dz;
+        let c = ox * ox + oy * oy - ra * (oh * oh) - rb * oh - rc;
 
         // Solve quadratic equation for _t_ values
-
         let (t0, t1) = EFloat::quadratic(a, b, c)?;
-        if t0.v.is_infinite() || t1.v.is_infinite() {
+        if !t0.v.is_finite() || !t1.v.is_finite() {
             return None;
         }
 
-        assert!(t0.v.is_finite());
-        assert!(t1.v.is_finite());
-        assert!(t0.v <= t1.v);
-        // Check quadric shape _t0_ and _t1_ for nearest intersection
+        // Take the nearest root that lies on the clipped surface
         if t0.upper_bound() > t_max || t1.lower_bound() <= 0.0 {
             return None;
         }
-
-        // Compute hyperboloid inverse mapping
-        let mut t_shape_hit = t0;
-        if t_shape_hit.lower_bound() <= 0.0 {
-            t_shape_hit = t1;
-            if t_max < t_shape_hit.upper_bound() {
+        for t in [t0, t1] {
+            if t.lower_bound() <= 0.0 {
+                continue;
+            }
+            if t.upper_bound() > t_max {
                 return None;
             }
-        }
 
-        // Compute hyperboloid inverse mapping
-        let mut p_hit = ray.o + ray.d * Float::from(t_shape_hit);
-        let mut v = (p_hit.z - p1.z) / (p2.z - p1.z);
-        let pr = (1.0 - v) * p1 + v * p2;
-        let mut phi = Float::atan2(
-            pr.x * p_hit.y - p_hit.x * pr.y,
-            p_hit.x * pr.x + p_hit.y * pr.y,
-        );
-        if phi < 0.0 {
-            phi += 2.0 * PI;
-        }
-
-        // Test hyperboloid intersection against clipping parameters
-        if p_hit.z < z_min || p_hit.z > z_max || phi > phi_max {
-            if t_shape_hit == t1 {
-                return None;
-            }
-            if t1.upper_bound() > t_max {
-                return None;
-            }
-            t_shape_hit = t1;
             // Compute hyperboloid inverse mapping
-            p_hit = ray.o + ray.d * Float::from(t_shape_hit);
-            v = (p_hit.z - p1.z) / (p2.z - p1.z);
-            let pr = (1.0 - v) * p1 + v * p2;
-            phi = Float::atan2(
-                pr.x * p_hit.y - p_hit.x * pr.y,
-                p_hit.x * pr.x + p_hit.y * pr.y,
-            );
+            let p = ray.o + ray.d * Float::from(t);
+            let v = (p.z - self.p1.z) / (self.p2.z - self.p1.z);
+            let pr = (1.0 - v) * self.p1 + v * self.p2;
+            let mut phi = Float::atan2(pr.x * p.y - p.x * pr.y, p.x * pr.x + p.y * pr.y);
             if phi < 0.0 {
                 phi += 2.0 * PI;
             }
-            if p_hit.z < z_min || p_hit.z > z_max || phi > phi_max {
-                return None;
+            if p.z < self.z_min || p.z > self.z_max || phi > self.phi_max {
+                continue;
             }
+
+            // Compute error bounds for intersection computed with ray equation
+            let px = ox + t * dx;
+            let py = oy + t * dy;
+            let pz = oz + t * dz;
+            let p_error = Vector3f::new(
+                px.get_absolute_error() as Float,
+                py.get_absolute_error() as Float,
+                pz.get_absolute_error() as Float,
+            );
+            return Some(ObjectHit {
+                t,
+                p,
+                p_error,
+                phi,
+                v,
+            });
         }
+        None
+    }
+
+    pub fn intersect(&self, r: &Ray, t_max: Float) -> Option<ShapeIntersection> {
+        // Transform _Ray_ to object space
+        let (ray, o_err, d_err) = self.base.world_to_object.transform_ray(r);
+
+        let hit = self.intersect_object(&ray, &o_err, &d_err, t_max)?;
+        let (p_hit, phi, v) = (hit.p, hit.phi, hit.v);
+        let (p1, p2, phi_max) = (self.p1, self.p2, self.phi_max);
 
         // Find parametric representation of hyperboloid hit
         let u = phi / phi_max;
@@ -300,18 +300,9 @@ impl Hyperboloid {
         let dndu = dpdu * ((f * F - e * G) * inv_egf2) + dpdv * ((e * F - f * E) * inv_egf2);
         let dndv = dpdu * ((g * F - f * G) * inv_egf2) + dpdv * ((f * F - g * E) * inv_egf2);
 
-        // Compute error bounds for intersection computed with ray equation
-        let px = ox + t_shape_hit * dx;
-        let py = oy + t_shape_hit * dy;
-        let pz = oz + t_shape_hit * dz;
-        let p_error = Vector3f::new(
-            px.get_absolute_error() as Float,
-            py.get_absolute_error() as Float,
-            pz.get_absolute_error() as Float,
-        );
         let mut isect = SurfaceInteraction::new(
             &p_hit,
-            &p_error,
+            &hit.p_error,
             &Point2f::new(u, v),
             &(-ray.d),
             &n,
@@ -326,98 +317,14 @@ impl Hyperboloid {
             .base
             .object_to_world
             .transform_surface_interaction(&isect);
-        return Some(ShapeIntersection::new(isect, t_shape_hit.into()));
+        return Some(ShapeIntersection::new(isect, hit.t.into()));
     }
 
     pub fn intersect_p(&self, r: &Ray, t_max: Float) -> bool {
         // Transform _Ray_ to object space
         let (ray, o_err, d_err) = self.base.world_to_object.transform_ray(r);
 
-        // Compute quadratic hyperboloid coefficients
-
-        // Initialize _EFloat_ ray coordinate values
-        let p1 = self.p1;
-        let p2 = self.p2;
-        let ah = EFloat::from(self.ah);
-        let ch = EFloat::from(self.ch);
-        let z_min = self.z_min;
-        let z_max = self.z_max;
-        let phi_max = self.phi_max;
-
-        let ox = EFloat::from((ray.o.x, o_err.x));
-        let oy = EFloat::from((ray.o.y, o_err.y));
-        let oz = EFloat::from((ray.o.z, o_err.z));
-        let dx = EFloat::from((ray.d.x, d_err.x));
-        let dy = EFloat::from((ray.d.y, d_err.y));
-        let dz = EFloat::from((ray.d.z, d_err.z));
-        let a = ah * (dx * dx) + ah * (dy * dy) - ch * (dz * dz);
-        let b = 2.0 * (ah * (dx * ox) + ah * (dy * oy) - ch * (dz * oz));
-        let c = ah * (ox * ox) + ah * (oy * oy) - ch * (oz * oz) - EFloat::from(1.0);
-
-        // Solve quadratic equation for _t_ values
-
-        if let Some((t0, t1)) = EFloat::quadratic(a, b, c) {
-            if t0.v.is_infinite() || t1.v.is_infinite() {
-                return false;
-            }
-
-            assert!(t0.v.is_finite());
-            assert!(t1.v.is_finite());
-            assert!(t0.v <= t1.v);
-            // Check quadric shape _t0_ and _t1_ for nearest intersection
-            if t0.upper_bound() > t_max || t1.lower_bound() <= 0.0 {
-                return false;
-            }
-
-            // Compute hyperboloid inverse mapping
-            let mut t_shape_hit = t0;
-            if t_shape_hit.lower_bound() <= 0.0 {
-                t_shape_hit = t1;
-                if t_max < t_shape_hit.upper_bound() {
-                    return false;
-                }
-            }
-
-            // Compute hyperboloid inverse mapping
-            let mut p_hit = ray.o + ray.d * Float::from(t_shape_hit);
-            let mut v = (p_hit.z - p1.z) / (p2.z - p1.z);
-            let pr = (1.0 - v) * p1 + v * p2;
-            let mut phi = Float::atan2(
-                pr.x * p_hit.y - p_hit.x * pr.y,
-                p_hit.x * pr.x + p_hit.y * pr.y,
-            );
-            if phi < 0.0 {
-                phi += 2.0 * PI;
-            }
-
-            // Test hyperboloid intersection against clipping parameters
-            if p_hit.z < z_min || p_hit.z > z_max || phi > phi_max {
-                if t_shape_hit == t1 {
-                    return false;
-                }
-                if t1.upper_bound() > t_max {
-                    return false;
-                }
-                t_shape_hit = t1;
-                // Compute hyperboloid inverse mapping
-                p_hit = ray.o + ray.d * Float::from(t_shape_hit);
-                v = (p_hit.z - p1.z) / (p2.z - p1.z);
-                let pr = (1.0 - v) * p1 + v * p2;
-                phi = Float::atan2(
-                    pr.x * p_hit.y - p_hit.x * pr.y,
-                    p_hit.x * pr.x + p_hit.y * pr.y,
-                );
-                if phi < 0.0 {
-                    phi += 2.0 * PI;
-                }
-                if p_hit.z < z_min || p_hit.z > z_max || phi > phi_max {
-                    return false;
-                }
-            }
-            return true;
-        } else {
-            return false;
-        }
+        self.intersect_object(&ray, &o_err, &d_err, t_max).is_some()
     }
 
     pub fn area(&self) -> Float {
