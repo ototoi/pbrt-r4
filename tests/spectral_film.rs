@@ -10,7 +10,7 @@ use pbrt_r4::util::spectrum::{SampledSpectrum, SampledWavelengths};
 fn make_film(lambda_min: Float, lambda_max: Float, n_buckets: usize) -> SpectralFilm {
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let sensor = PixelSensor::create("cie1931", 100.0, 0.0).unwrap();
+    let sensor = PixelSensor::create("cie1931", 1.0, 100.0, 0.0).unwrap();
     let params = FilmBaseParameters {
         full_resolution: Point2i::from((4, 4)),
         pixel_bounds: Bounds2i::from(((0, 0), (4, 4))),

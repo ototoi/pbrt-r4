@@ -359,10 +359,14 @@ pub fn flatten_node_ref(
             region_offset,
             region_resolution,
         });
+        let exposure_time = match &camera {
+            Some(camera) => crate::base::camera::Camera::exposure_time(&camera.params)?,
+            None => 1.0,
+        };
         let sensor_name = film.params.get_one_string("sensor", "cie1931");
         let iso = film.params.get_one_float("iso", 100.0);
         let white_balance = film.params.get_one_float("whitebalance", 0.0);
-        let sensor = PixelSensor::create(&sensor_name, iso, white_balance)?;
+        let sensor = PixelSensor::create(&sensor_name, exposure_time, iso, white_balance)?;
         let mut sensor_response = [0; 3];
         for (id, response) in sensor_response.iter_mut().zip(sensor.response_spectra()) {
             *id = builder.spectrum_table_builder.intern_dense(response, 0)?;
@@ -439,13 +443,10 @@ pub fn flatten_node_ref(
             PbrtError::error("A camera must be attached to a node with a film component.")
         })?;
         let medium = resolve_medium_reference(&camera.medium, builder)?;
-        let mut shutter = [
+        let shutter = [
             camera.params.get_one_float("shutteropen", 0.0) as f32,
             camera.params.get_one_float("shutterclose", 1.0) as f32,
         ];
-        if shutter[1] < shutter[0] {
-            shutter.swap(0, 1);
-        }
         // A static camera still carries the shutter: animated geometry samples it.
         let motion = Some(match camera.motion.as_ref() {
             Some(motion) => CameraMotion {

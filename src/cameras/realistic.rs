@@ -655,10 +655,8 @@ impl RealisticCamera {
         // Return weighting for _RealisticCamera_ ray
         let cos_theta = r_film.d.normalize().z;
         let cos_4_theta = (cos_theta * cos_theta) * (cos_theta * cos_theta);
-        let weight = (self.base.base.shutter_close - self.base.base.shutter_open)
-            * cos_4_theta
-            * exit_pupil_bounds_area
-            / (self.lens_rear_z() * self.lens_rear_z());
+        let weight =
+            cos_4_theta * exit_pupil_bounds_area / (self.lens_rear_z() * self.lens_rear_z());
 
         return Some(CameraRay { ray, weight });
     }
@@ -678,12 +676,7 @@ impl RealisticCamera {
             return None;
         }
 
-        let shutter = self.base.base.shutter_close - self.base.base.shutter_open;
-        if shutter <= 0.0 {
-            return None;
-        }
-        let weight =
-            (self.lens_rear_z() * self.lens_rear_z()) / (shutter * exit_pupil_area * cos4_theta);
+        let weight = (self.lens_rear_z() * self.lens_rear_z()) / (exit_pupil_area * cos4_theta);
 
         if !weight.is_finite() || weight <= 0.0 {
             return None;

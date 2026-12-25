@@ -1391,7 +1391,8 @@ impl SceneBuilder {
     }
 
     fn realize_film(&self, filter: &Filter) -> Result<Arc<RwLock<Film>>, PbrtError> {
-        Film::create(&self.film_name, &self.film_params, filter)
+        let exposure_time = Camera::exposure_time(&self.camera_params)?;
+        Film::create(&self.film_name, &self.film_params, exposure_time, filter)
     }
 
     fn realize_camera(

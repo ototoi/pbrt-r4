@@ -8,7 +8,7 @@ use pbrt_r4::paramdict::ParameterDictionary;
 fn create_film(params: &ParameterDictionary) -> std::sync::Arc<std::sync::RwLock<Film>> {
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    Film::create("rgb", params, &filter).expect("film should create")
+    Film::create("rgb", params, 1.0, &filter).expect("film should create")
 }
 
 #[test]

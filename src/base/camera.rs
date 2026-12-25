@@ -73,6 +73,20 @@ pub enum Camera {
 }
 
 impl Camera {
+    /// How long the shutter of a camera with `params` stays open. As in
+    /// pbrt-v4, the film needs it before the camera exists.
+    pub fn exposure_time(params: &ParameterDictionary) -> Result<Float, PbrtError> {
+        let open = params.get_one_float("shutteropen", 0.0);
+        let close = params.get_one_float("shutterclose", 1.0);
+        if close > open {
+            Ok(close - open)
+        } else {
+            Err(PbrtError::error(&format!(
+                "The camera shutter does not open: shutteropen is {open} and shutterclose is {close}."
+            )))
+        }
+    }
+
     /// Create a Camera from a name and ParameterDictionary (ParameterDictionary in Rust)
     /// Matches pbrt-v4's Camera::Create API
     pub fn create(

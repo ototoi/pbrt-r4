@@ -141,6 +141,7 @@ impl Film {
     pub fn create(
         name: &str,
         params: &ParameterDictionary,
+        exposure_time: Float,
         filter: &Filter,
     ) -> Result<Arc<RwLock<Film>>, PbrtError> {
         let filename = params.get_one_string("filename", "pbrt.exr");
@@ -162,7 +163,7 @@ impl Film {
         let iso = params.get_one_float("iso", 100.0);
         let white_balance = params.get_one_float("whitebalance", 0.0);
         let sensor_name = params.get_one_string("sensor", "cie1931");
-        let pixel_sensor = PixelSensor::create(&sensor_name, iso, white_balance)?;
+        let pixel_sensor = PixelSensor::create(&sensor_name, exposure_time, iso, white_balance)?;
         let gbuffer_coordinate_system =
             match params.get_one_string("coordinatesystem", "camera").as_str() {
                 "camera" => GBufferCoordinateSystem::Camera,

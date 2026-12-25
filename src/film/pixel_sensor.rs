@@ -42,14 +42,19 @@ pub struct PixelSensor {
 
 impl Default for PixelSensor {
     fn default() -> Self {
-        Self::create("cie1931", 100.0, 0.0).expect("default pixel sensor should be valid")
+        Self::create("cie1931", 1.0, 100.0, 0.0).expect("default pixel sensor should be valid")
     }
 }
 
 impl PixelSensor {
-    pub fn create(sensor_name: &str, iso: Float, white_balance: Float) -> Result<Self, PbrtError> {
+    pub fn create(
+        sensor_name: &str,
+        exposure_time: Float,
+        iso: Float,
+        white_balance: Float,
+    ) -> Result<Self, PbrtError> {
         let sensor_key = sensor_name.to_ascii_lowercase();
-        let imaging_ratio = Float::max(0.0, iso) / 100.0;
+        let imaging_ratio = exposure_time * Float::max(0.0, iso) / 100.0;
         match sensor_key.as_str() {
             "cie1931" => {
                 // pbrt-v4 `PixelSensor(outputColorSpace, sensorIllum, ...)`
