@@ -350,45 +350,110 @@ fn infinite_light_filename(params: &ParameterDictionary) -> String {
     }
 }
 
-pub fn area_light_record(
+struct AreaEmission {
+    /// The light's `L`, or the illuminant that the image modulates.
+    spectrum: Spectrum,
+    max: f32,
+    scale: f32,
+    two_sided: bool,
+    /// `power` for an average image value of 1.
+    power: Option<f32>,
+    image: Option<AreaImage>,
+}
+
+struct AreaImage {
+    /// Index into `InfiniteLightBuilder::mipmaps`.
+    index: u32,
+    power: ImagePowerSum,
+}
+
+fn area_emission(
     light: &NodeAreaLight,
     node_name: &str,
-) -> Result<(Spectrum, f32, f32, bool, Option<f32>), PbrtError> {
+    builder: &mut FlatBuilder,
+) -> Result<AreaEmission, PbrtError> {
     if light.name != "diffuse" {
         return Err(PbrtError::error(&format!(
             "Unsupported GPU area light \"{}\" on node \"{}\".",
             light.name, node_name
         )));
     }
-    if light.params.has_parameter("filename") {
-        return Err(PbrtError::error(&format!(
-            "Textured GPU area light on node \"{}\" is not implemented.",
-            node_name
-        )));
-    }
     let white = Spectrum::from(light.params.color_space().illuminant.to_dense());
-    let emission_spectrum =
-        light
-            .params
-            .get_one_spectrum_typed("L", &white, SpectrumType::Illuminant);
-    let photometric = spectrum_to_photometric(&emission_spectrum);
+    let mut spectrum = light
+        .params
+        .get_one_spectrum_typed("L", &white, SpectrumType::Illuminant);
+    let photometric = spectrum_to_photometric(&spectrum);
     let scale = light.params.get_one_float("scale", 1.0)
         / if photometric > 0.0 { photometric } else { 1.0 };
-    let power = light.params.get_one_float("power", -1.0);
-    let emission_max = emission_spectrum.to_dense().max_value() as f32;
     if !scale.is_finite() {
         return Err(PbrtError::error(&format!(
             "GPU area light on node \"{}\" contains a non-finite emission value.",
             node_name
         )));
     }
-    Ok((
-        emission_spectrum,
-        emission_max,
-        scale as f32,
-        light.params.get_one_bool("twosided", false),
-        (power > 0.0).then_some(power as f32),
-    ))
+    let mut power = Some(light.params.get_one_float("power", -1.0) as f32).filter(|&p| p > 0.0);
+    let mut max = 1.0;
+    let mut image = None;
+    let filename = light.params.get_one_string("filename", "");
+    if !filename.is_empty() {
+        if light.params.has_parameter("L") {
+            return Err(PbrtError::error(
+                "Both \"L\" and \"filename\" specified for DiffuseAreaLight.",
+            ));
+        }
+        let resources = &mut builder.lights.infinite_resources;
+        let source = resources
+            .image_decoder
+            .decode_rgb_storage(std::path::Path::new(&filename), "srgb")?;
+        let pixels = project_linear_rgb_mipmap(&source)?;
+        let color_space = rgb_color_space(pixels.color_space);
+        let mean = mean_rgb(&pixels)?;
+        if !mean.iter().all(|value| value.is_finite()) {
+            return Err(PbrtError::error(&format!(
+                "{filename}: image has infinite or not-a-number pixel values and so is not suitable as a light."
+            )));
+        }
+        let luminance = color_space.luminance_vector();
+        let mean_luminance: f32 = (0..3).map(|c| mean[c] * luminance[c] as f32).sum();
+        power = power.map(|power| power / mean_luminance);
+        max = mean.iter().sum::<f32>().max(0.0) / 3.0;
+        spectrum = image_illuminant(pixels.color_space);
+        let mipmap = resources
+            .image_compiler
+            .compile(&source, ImageValueType::LinearRgb)?;
+        image = Some(AreaImage {
+            index: resources.append_mipmap(mipmap)?,
+            power: ImagePowerSum::image(&pixels, color_space)?,
+        });
+    }
+    Ok(AreaEmission {
+        max: max * spectrum.to_dense().max_value() as f32,
+        spectrum,
+        scale: scale as f32,
+        two_sided: light.params.get_one_bool("twosided", false),
+        power,
+        image,
+    })
+}
+
+fn mean_rgb(mipmap: &Mipmap) -> Result<[f32; 3], PbrtError> {
+    let level = mipmap
+        .levels
+        .first()
+        .ok_or_else(|| PbrtError::error("Area light image has no mipmap levels."))?;
+    let MipmapLevelData::F32(values) = &level.data else {
+        return Err(PbrtError::error(
+            "Area light image must have linear float storage.",
+        ));
+    };
+    let mut sum = [0.0f64; 3];
+    for pixel in values.chunks_exact(level.channels as usize) {
+        for channel in 0..3 {
+            sum[channel] += pixel[channel] as f64;
+        }
+    }
+    let count = level.resolution[0] as f64 * level.resolution[1] as f64;
+    Ok(sum.map(|value| (value / count) as f32))
 }
 
 pub fn flatten_light(
@@ -782,13 +847,29 @@ pub fn flatten_light(
 /// The factor that makes each source shape of the mesh emit `power`.
 ///
 /// As on the CPU and in pbrt-v4, every triangle or quad of a mesh is a light of
-/// its own with the full power, and quadrics use their object-space area.
+/// its own with the full power, and quadrics use their object-space area. So
+/// is every piece that the CPU splits a curve into, whose areas are
+/// `curve_piece_areas`, from the start to the end of the curve.
 fn power_emission_scales(
     shape: &TriangleMeshShape,
     world_transform: &Transform,
     power: f32,
     two_sided: bool,
+    curve_piece_areas: Option<&[f32]>,
 ) -> Result<Vec<f32>, PbrtError> {
+    let sides = if two_sided { 2.0 } else { 1.0 };
+    let emission_scale = |area: f64| (power as f64 / (sides * std::f64::consts::PI * area)) as f32;
+    if let (Some(areas), Some(uvs)) = (curve_piece_areas, &shape.uvs) {
+        return Ok(shape
+            .indices
+            .chunks_exact(3)
+            .map(|corners| {
+                let u = corners.iter().map(|&i| uvs[i as usize].0[0]).sum::<f32>() / 3.0;
+                let piece = (u * areas.len() as f32) as usize;
+                emission_scale(areas[piece.min(areas.len() - 1)] as f64)
+            })
+            .collect());
+    }
     let quadric = SourceShape::from_name(&shape.source_shape)?.is_quadric();
     let face = |triangle: usize| match &shape.faces {
         _ if quadric => 0,
@@ -812,11 +893,8 @@ fn power_emission_scales(
         };
         face_areas[face(triangle)] += triangle_area([position(0), position(1), position(2)]) as f64;
     }
-    let sides = if two_sided { 2.0 } else { 1.0 };
     Ok((0..triangle_count)
-        .map(|triangle| {
-            (power as f64 / (sides * std::f64::consts::PI * face_areas[face(triangle)])) as f32
-        })
+        .map(|triangle| emission_scale(face_areas[face(triangle)]))
         .collect())
 }
 
@@ -838,10 +916,29 @@ pub fn append_area_light(
             "Area-light shape node \"{name}\" contains no triangles."
         )));
     }
-    let (emission, emission_max, scale, two_sided, power) = area_light_record(&area_light, &name)?;
+    let AreaEmission {
+        spectrum: emission,
+        max: emission_max,
+        scale,
+        two_sided,
+        power,
+        image,
+    } = area_emission(&area_light, name, builder)?;
+    let curve_piece_areas = area_light
+        .curve
+        .as_ref()
+        .map(|curve| &curve.piece_areas[..]);
     let emission_scales = power
-        .map(|power| power_emission_scales(shape, world_transform, power, two_sided))
+        .map(|power| {
+            power_emission_scales(shape, world_transform, power, two_sided, curve_piece_areas)
+        })
         .transpose()?;
+    // Curves turn towards every ray that hits them, so no side of a ribbon is
+    // dark. Only the outside of a tube may emit: its ends are open.
+    let two_sided = area_light
+        .curve
+        .as_ref()
+        .map_or(two_sided, |curve| curve.is_ribbon);
     let distribution_offset = u32::try_from(builder.lights.triangle_distributions.len())
         .map_err(|_| PbrtError::error("The flattened GPU distribution table exceeds u32."))?;
     let mut total_area = 0.0;
@@ -961,13 +1058,13 @@ pub fn append_area_light(
         kind: LightKind::Area,
         attributes: vec![emission_attr, scale_attr],
         sampling_model,
-        image_index: INVALID_INDEX,
+        image_index: image.as_ref().map_or(INVALID_INDEX, |image| image.index),
     });
     if builder.power_sampler_requested() {
-        builder
-            .lights
-            .power_inputs
-            .push(area_power(&emission, scale, total_area, two_sided));
+        builder.lights.power_inputs.push(match &image {
+            Some(image) => image.power.area_power(scale, total_area, two_sided),
+            None => area_power(&emission, scale, total_area, two_sided),
+        });
     }
     builder
         .lights

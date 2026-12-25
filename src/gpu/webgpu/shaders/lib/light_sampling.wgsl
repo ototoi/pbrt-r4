@@ -90,8 +90,14 @@ fn sample_area_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32
         )) {
             return invalid_direct_light_sample();
         }
-        light_radiance = load_light_spectrum(light_index, 0u, lambda) * load_light_scale(light_index)
-            * triangle_selection.emission_scale;
+        var light_uv = vec2<f32>(0.0);
+        if (load_area_image(light_index) != 0xffffffffu) {
+            light_uv = reconstruct_static_triangle_surface(
+                load_area_instance(light_payload), triangle_selection.primitive, b,
+            ).uv;
+        }
+        light_radiance = load_area_light_spectrum(light_index, light_uv, lambda)
+            * load_light_scale(light_index) * triangle_selection.emission_scale;
         light_error = (abs(triangle.p0.xyz * b.x) + abs(triangle.p1.xyz * b.y)
             + abs(triangle.p2.xyz * b.z)) * gamma(6.0)
             + hardware_intersection_error(triangle.p0.xyz, triangle.p1.xyz, triangle.p2.xyz);

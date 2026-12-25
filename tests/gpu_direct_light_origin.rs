@@ -74,7 +74,7 @@ fn direct_sampling_drops_material_dependencies_without_growing_producers() {
             for (id, storage, uniform) in [
                 (ComputeStageId::SelectSurfaceLight, 15, 1),
                 (ComputeStageId::SelectMediumLight, 14, 1),
-                (ComputeStageId::SampleAreaLight, 18, 0),
+                (ComputeStageId::SampleAreaLight, 19, 0),
                 (ComputeStageId::SampleImageInfiniteLight, 20, 0),
                 (ComputeStageId::SampleOtherLight, 15, 0),
                 (ComputeStageId::ClassifySurfaceScatter, 19, 3),

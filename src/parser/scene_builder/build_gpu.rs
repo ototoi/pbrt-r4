@@ -7,7 +7,7 @@ use crate::gpu::node::{
     AreaLight as NodeAreaLight, AreaLightComponent, BilinearMeshShape, Camera, CameraComponent,
     Component, ConeShape, CurvesShape, CylinderShape, DiskShape, Film, FilmComponent, Filter,
     FilterComponent, HeightFieldShape, HyperboloidShape, Instance, InstanceComponent, Integrator,
-    IntegratorComponent, Light, LightComponent, Material, MaterialComponent, Medium,
+    IntegratorComponent, Light, LightComponent, LightCurve, Material, MaterialComponent, Medium,
     MediumComponent, MediumInterface, Motion, Node, NodeRef, NurbsShape, Output, OutputComponent,
     ParaboloidShape, Sampler, SamplerComponent, Scene, SceneComponent, Shape, ShapeComponent,
     SphereShape, Texture, TextureComponent, TextureKind as NodeTextureKind, TextureMapping,
@@ -19,6 +19,7 @@ use crate::gpu::wavefront::WavefrontPathIntegrator;
 #[cfg(feature = "webgpu")]
 use crate::gpu::webgpu::profile;
 use crate::paramdict::ParameterDictionary;
+use crate::shapes::create_curve_shape;
 use crate::util::error::PbrtError;
 use crate::util::spectrum::Spectrum;
 use crate::util::transform::Transform as CpuTransform;
@@ -519,12 +520,15 @@ impl SceneBuilder {
             "nurbs" => Shape::Nurbs(Box::new(NurbsShape {
                 params: shape.base.params.clone(),
             })),
-            "curves" => {
-                // SceneBuilder's internal grouping of consecutive
-                // `Shape "curve"` statements. Area lights never group, so an
-                // ungrouped "curve" entity falls to the unsupported-shape
-                // error below.
-                if shape.child_params.is_empty() {
+            "curve" | "curves" => {
+                // "curves" is SceneBuilder's internal grouping of consecutive
+                // `Shape "curve"` statements. Area lights never group.
+                let curves = if shape.base.name == "curve" {
+                    vec![light_curve_params(params)]
+                } else {
+                    shape.child_params.clone()
+                };
+                if curves.is_empty() {
                     return Err(PbrtError::error(
                         "Shape \"curves\" is reserved for SceneBuilder's internal representation.",
                     ));
@@ -532,16 +536,14 @@ impl SceneBuilder {
                 // curve alpha/shadowalpha are rejected here: the curve dicer
                 // does not implement cutout transparency, and silently
                 // ignoring the parameters would hide that.
-                for params in &shape.child_params {
+                for params in &curves {
                     if params.has_parameter("alpha") || params.has_parameter("shadowalpha") {
                         return Err(PbrtError::error(
                             "WebGPU does not support curve \"alpha\"/\"shadowalpha\" parameters.",
                         ));
                     }
                 }
-                Shape::Curves(Box::new(CurvesShape {
-                    params: shape.child_params.clone(),
-                }))
+                Shape::Curves(Box::new(CurvesShape { params: curves }))
             }
             "trianglemesh" | "plymesh" => {
                 match triangle_mesh_from_params(shape.base.name.as_str(), params)? {
@@ -575,7 +577,8 @@ impl SceneBuilder {
         node.motion = node_motion(&shape.render_from_object);
         node.add_component(Component::Shape(ShapeComponent {
             shape: shape_value,
-            reverse_orientation: shape.reverse_orientation,
+            // The tube of a curve light always emits outwards.
+            reverse_orientation: shape.reverse_orientation && shape.base.name != "curve",
         }));
         node.add_component(Component::Medium(MediumComponent {
             medium_interface: MediumInterface::new(
@@ -599,6 +602,9 @@ impl SceneBuilder {
                     area_light: NodeAreaLight {
                         name: area_light.base.name.clone(),
                         params: area_light.base.params.clone(),
+                        curve: (shape.base.name == "curve")
+                            .then(|| light_curve(params))
+                            .transpose()?,
                     },
                 }));
             }
@@ -1270,4 +1276,30 @@ fn texture_attributes_for_material(
         attributes.push((key_name, node));
     }
     Ok(attributes)
+}
+
+/// The default dicing suits hair. It would show the few curves that are lights
+/// as straight, square rods, which are also too dark.
+fn light_curve_params(params: &ParameterDictionary) -> ParameterDictionary {
+    let mut params = params.clone();
+    let ribbon = is_ribbon(&params);
+    for (name, count) in [("nu", 16), ("nv", if ribbon { 1 } else { 16 })] {
+        if !params.has_parameter(name) {
+            params.add_int(name, count);
+        }
+    }
+    params
+}
+
+fn light_curve(params: &ParameterDictionary) -> Result<LightCurve, PbrtError> {
+    let identity = CpuTransform::identity();
+    let pieces = create_curve_shape(&identity, &identity, false, params)?;
+    Ok(LightCurve {
+        piece_areas: pieces.iter().map(|piece| piece.area() as f32).collect(),
+        is_ribbon: is_ribbon(params),
+    })
+}
+
+fn is_ribbon(params: &ParameterDictionary) -> bool {
+    params.get_one_string("type", "flat") == "ribbon"
 }

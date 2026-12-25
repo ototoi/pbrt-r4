@@ -493,6 +493,7 @@ fn dice_curve_to_mesh(
     let n_dice_v = usize::try_from(nv)
         .map_err(|_| PbrtError::error("Curve dicing resolution \"nv\" is too large."))?;
     let slice_vertex_count = n_dice_v + 1;
+    let mut previous_radial: Option<Vector3f> = None;
 
     for slice in 0..=n_dice_u {
         let u = slice as Float / n_dice_u as Float;
@@ -562,7 +563,20 @@ fn dice_curve_to_mesh(
             CurveType::Flat | CurveType::Cylinder => {
                 // pbrt-v4 dices flat and cylinder curves identically: both
                 // become a closed tube around the curve tangent.
-                let (radial0, radial1) = coordinate_system(&dpdu.normalize());
+                // Unlike pbrt-v4, carry the frame along: one made from the
+                // tangent alone can flip between slices and pinch the tube.
+                let tangent = dpdu.normalize();
+                let carried = previous_radial
+                    .map(|radial| radial - radial.dot(&tangent) * tangent)
+                    .filter(|radial| radial.length_squared() > 1e-6);
+                let (radial0, radial1) = match carried {
+                    Some(radial) => {
+                        let radial = radial.normalize();
+                        (radial, Vector3f::cross(&tangent, &radial))
+                    }
+                    None => coordinate_system(&tangent),
+                };
+                previous_radial = Some(radial0);
                 let o0 = radial0 * (width * 0.5);
                 let o1 = radial1 * (width * 0.5);
                 for v in 0..=n_dice_v {

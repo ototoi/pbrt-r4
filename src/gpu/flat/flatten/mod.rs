@@ -110,7 +110,8 @@ pub fn flatten_node_with_material_override(
     texture_library
         .mipmaps
         .extend(builder.lights.infinite_resources.mipmaps);
-    for light in &mut builder.lights.infinite_records {
+    let lights = builder.lights.records.iter_mut();
+    for light in lights.chain(&mut builder.lights.infinite_records) {
         if light.image_index != INVALID_INDEX {
             light.image_index = light
                 .image_index

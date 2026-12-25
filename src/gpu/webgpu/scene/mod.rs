@@ -38,7 +38,7 @@ mod texture;
 pub mod upload;
 
 pub use texture::{
-    color_space_id, lower_texture_library_records, resolve_infinite_image_bindings,
+    color_space_id, lower_texture_library_records, resolve_light_image_bindings,
     texture_binding_counts,
 };
 
@@ -240,8 +240,11 @@ impl Scene {
             &texture_binding_plan,
             material_view_offset,
         )?;
-        let infinite_image_bindings = resolve_infinite_image_bindings(
-            &flat.lights.infinite_lights,
+        let light_image_bindings = resolve_light_image_bindings(
+            flat.lights
+                .lights
+                .iter()
+                .chain(&flat.lights.infinite_lights),
             &flat.texture_library.mipmaps,
             &texture_views,
             &texture_binding_plan.image_views,
@@ -251,7 +254,7 @@ impl Scene {
             &flat.lights.lights,
             &flat.lights.infinite_lights,
             material_table.attributes,
-            &infinite_image_bindings,
+            &light_image_bindings,
         )?;
         let attribute_refs = light_data.attributes;
         let light_records = light_data.records;
