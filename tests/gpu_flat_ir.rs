@@ -3044,20 +3044,6 @@ fn flatten_subsurface_generates_finite_tables_across_eta_one() {
 }
 
 #[test]
-fn flatten_subsurface_rejects_normal_maps_instead_of_ignoring_them() {
-    let mut params = ParameterDictionary::default();
-    params.add_string("string normalmap", "surface-normals.png");
-    let error = subsurface_test_scene(vec![subsurface_test_material(params)]).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("subsurface normal maps are not supported"));
-
-    let mut empty = ParameterDictionary::default();
-    empty.add_string("string normalmap", "");
-    assert!(subsurface_test_scene(vec![subsurface_test_material(empty)]).is_ok());
-}
-
-#[test]
 fn flatten_node_packs_multiple_portal_and_image_distributions_independently() {
     let directory = tempfile::tempdir().unwrap();
     let image_path = directory.path().join("environment.png");

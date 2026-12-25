@@ -52,6 +52,7 @@ fn normal_map_is_registered_once_per_material() {
         "diffusetransmission",
         "coateddiffuse",
         "coatedconductor",
+        "subsurface",
     ] {
         let scene = flatten(&format!(
             r#"Material "{kind}" "string normalmap" "{}""#,
@@ -200,4 +201,26 @@ fn normal_map_shading_matches_cpu() {
         assert!((cpu - plain).abs() / plain > 0.02, "{label}: map too weak");
         assert!((gpu - cpu).abs() / cpu < 0.01, "{label}: {cpu} vs {gpu}");
     }
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn subsurface_normal_map_matches_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    write_rgb(&directory.path().join("n.png"), [90, 220, 200]);
+    let render = |map: &str, gpu: bool| {
+        let material = format!(
+            r#"Material "subsurface" "float roughness" 0.3 "rgb reflectance" [0.8 0.5 0.3]
+    "rgb mfp" [0.05 0.03 0.02] {map}"#
+        );
+        let text = scene(&material, false, false, false)
+            .replace(r#""integer maxdepth" [ 1 ]"#, r#""integer maxdepth" [ 8 ]"#)
+            .replace("[ 64 ]", "[ 1024 ]");
+        render(directory.path(), &text, gpu)
+    };
+    let map = r#""string normalmap" "n.png""#;
+    let (cpu, gpu, plain) = (render(map, false), render(map, true), render("", false));
+    eprintln!("CPU={cpu:.5} GPU={gpu:.5} without map={plain:.5}");
+    assert!((cpu - plain).abs() / plain > 0.05, "map too weak");
+    assert!((gpu - cpu).abs() / cpu < 0.02, "{cpu} vs {gpu}");
 }

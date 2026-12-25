@@ -471,8 +471,7 @@ fn register_add_pair(
     Ok(index)
 }
 
-/// The materials whose CPU version reads `normalmap`. Subsurface rejects it
-/// in `register_subsurface`.
+/// The materials whose CPU version reads `normalmap`.
 fn uses_normal_map(kind: MaterialKind) -> bool {
     matches!(
         kind,
@@ -485,6 +484,7 @@ fn uses_normal_map(kind: MaterialKind) -> bool {
             | MaterialKind::CoatedDiffuse
             | MaterialKind::CoatedConductor
             | MaterialKind::Measured
+            | MaterialKind::Subsurface
     )
 }
 

@@ -13,12 +13,6 @@ pub fn register_subsurface(
     material: &NodeMaterial,
     builder: &mut FlatBuilder,
 ) -> Result<u32, PbrtError> {
-    if !material.params.get_one_string("normalmap", "").is_empty() {
-        return Err(PbrtError::error(&format!(
-            "Material \"{}\": WebGPU subsurface normal maps are not supported yet.",
-            material.name
-        )));
-    }
     let scale = material.params.get_one_float("scale", 1.0) as f32;
     let eta = material.params.get_one_float("eta", 1.33) as f32;
     let mut g = material.params.get_one_float("g", 0.0) as f32;
