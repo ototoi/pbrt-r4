@@ -392,7 +392,7 @@ pub struct TriangleDistributionEntry {
     pub primitive: u32,
     pub cdf: f32,
     pub area: f32,
-    pub reserved: u32,
+    pub emission_scale: f32,
 }
 
 #[repr(C)]

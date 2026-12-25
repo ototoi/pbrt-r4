@@ -27,6 +27,7 @@ fn area_triangle_bounds_apply_orientation_and_area() {
         triangles: vec![AreaTriangleInput {
             world_positions: [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             area: 1.0,
+            emission_scale: 1.0,
             geometric_normal: [0.0, 0.0, -1.0],
         }],
         emission_max: 4.0,
@@ -48,11 +49,13 @@ fn area_group_unions_triangle_bounds_and_phi() {
             AreaTriangleInput {
                 world_positions: [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
                 area: 1.0,
+                emission_scale: 1.0,
                 geometric_normal: [0.0, 0.0, 1.0],
             },
             AreaTriangleInput {
                 world_positions: [[3.0, 0.0, 0.0], [3.0, 1.0, 0.0], [3.0, 0.0, 1.0]],
                 area: 0.5,
+                emission_scale: 1.0,
                 geometric_normal: [1.0, 0.0, 0.0],
             },
         ],
@@ -74,6 +77,7 @@ fn input_normals_do_not_change_geometric_normal() {
         triangles: vec![AreaTriangleInput {
             world_positions: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             area: 0.5,
+            emission_scale: 1.0,
             geometric_normal: [0.0, 0.0, -1.0],
         }],
         emission_max: 1.0,
@@ -91,6 +95,7 @@ fn invalid_geometric_normal_is_rejected() {
         triangles: vec![AreaTriangleInput {
             world_positions: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             area: 0.5,
+            emission_scale: 1.0,
             geometric_normal: [0.0, 0.0, 0.0],
         }],
         emission_max: 1.0,

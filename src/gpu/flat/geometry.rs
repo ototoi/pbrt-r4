@@ -19,6 +19,18 @@ pub enum SourceShape {
     Curves,
 }
 impl SourceShape {
+    pub fn is_quadric(self) -> bool {
+        matches!(
+            self,
+            Self::Disk
+                | Self::Sphere
+                | Self::Cylinder
+                | Self::Cone
+                | Self::Paraboloid
+                | Self::Hyperboloid
+        )
+    }
+
     pub fn from_name(name: &str) -> Result<Self, PbrtError> {
         match name {
             "trianglemesh" => Ok(Self::TriangleMesh),

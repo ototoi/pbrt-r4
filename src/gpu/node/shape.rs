@@ -18,6 +18,8 @@ pub struct TriangleMeshShape {
     pub normals: Option<Vec<Vec3f>>,
     pub tangents: Option<Vec<Vec3f>>,
     pub uvs: Option<Vec<Vec2f>>,
+    /// The quad each triangle came from, for shapes that pbrt keeps as quads.
+    pub faces: Option<Vec<u32>>,
 }
 
 #[derive(Clone)]
@@ -89,8 +91,15 @@ pub fn triangle_mesh_from_params(
     if shape_name == "plymesh" {
         let filename = params.get_one_string("filename", "");
         let mut mesh = TriQuadMesh::read_ply(&filename)?;
+        let triangles = mesh.tri_indices.len() as u32 / 3;
+        let quads = mesh.quad_indices.len() as u32 / 4;
         mesh.convert_to_only_triangles();
-        return Ok(tri_quad_mesh_to_node_mesh(&mesh));
+        let mut shape = tri_quad_mesh_to_node_mesh(&mesh);
+        if let Some(shape) = shape.as_mut().filter(|_| quads > 0) {
+            let quad_faces = (triangles..triangles + quads).flat_map(|face| [face; 2]);
+            shape.faces = Some((0..triangles).chain(quad_faces).collect());
+        }
+        return Ok(shape);
     }
 
     let points = params.get_points("P");
@@ -134,6 +143,7 @@ pub fn triangle_mesh_from_params(
             Some(uvs) => Some(uvs),
             None => node_vec2_attribute(params, "st", vertex_count)?,
         },
+        faces: None,
     }))
 }
 
@@ -188,6 +198,7 @@ pub fn loop_subdiv_mesh_from_params(
         normals,
         tangents,
         uvs,
+        faces: None,
     }))
 }
 
@@ -273,17 +284,11 @@ pub fn complete_triangle_attributes(
         }
         repair_zero_normals(&shape.positions, &shape.indices, &mut normals);
         if normals.iter().any(|normal| length_squared(normal.0) == 0.0) {
-            shape.indices = shape
-                .indices
-                .chunks_exact(3)
-                .filter(|triangle| {
-                    triangle
-                        .iter()
-                        .all(|&index| length_squared(normals[index as usize].0) > 0.0)
-                })
-                .flatten()
-                .copied()
-                .collect();
+            retain_triangles(&mut shape, |_, triangle| {
+                triangle
+                    .iter()
+                    .all(|&index| length_squared(normals[index as usize].0) > 0.0)
+            });
             shape.normals = Some(normals);
             remove_unreferenced_vertices(&mut shape);
             if shape.indices.is_empty() {
@@ -311,6 +316,7 @@ pub fn complete_triangle_attributes(
         normals: shape.normals,
         tangents,
         uvs: Some(uvs),
+        faces: shape.faces,
     })
 }
 
@@ -385,23 +391,35 @@ pub fn remove_invalid_triangles(
         ));
     }
 
-    shape.indices = shape
-        .indices
-        .chunks_exact(3)
-        .filter(|triangle| {
-            let p = [
-                shape.positions[triangle[0] as usize].0,
-                shape.positions[triangle[1] as usize].0,
-                shape.positions[triangle[2] as usize].0,
-            ];
-            let normal = cross(sub(p[1], p[0]), sub(p[2], p[0]));
-            normal.iter().all(|value| value.is_finite()) && length_squared(normal) > 0.0
-        })
-        .flatten()
-        .copied()
-        .collect();
+    retain_triangles(&mut shape, |positions, triangle| {
+        let p = [
+            positions[triangle[0] as usize].0,
+            positions[triangle[1] as usize].0,
+            positions[triangle[2] as usize].0,
+        ];
+        let normal = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+        normal.iter().all(|value| value.is_finite()) && length_squared(normal) > 0.0
+    });
     remove_unreferenced_vertices(&mut shape);
     Ok(shape)
+}
+
+/// Keeps the triangles that pass `keep`, along with their faces.
+fn retain_triangles(shape: &mut TriangleMeshShape, keep: impl Fn(&[Vec3f], &[u32]) -> bool) {
+    let kept: Vec<bool> = shape
+        .indices
+        .chunks_exact(3)
+        .map(|triangle| keep(&shape.positions, triangle))
+        .collect();
+    let mut corner = 0;
+    shape.indices.retain(|_| {
+        corner += 1;
+        kept[(corner - 1) / 3]
+    });
+    if let Some(faces) = shape.faces.as_mut() {
+        let mut kept = kept.iter();
+        faces.retain(|_| *kept.next().unwrap_or(&false));
+    }
 }
 
 /// Compacts vertex attributes after invalid triangles have been removed.
@@ -574,6 +592,7 @@ fn tri_quad_mesh_to_node_mesh(mesh: &TriQuadMesh) -> Option<TriangleMeshShape> {
         normals,
         tangents: None,
         uvs,
+        faces: None,
     })
 }
 

@@ -43,7 +43,7 @@ impl LightSamplingData {
                     primitive: entry.primitive,
                     cdf: entry.cdf,
                     area: entry.area,
-                    reserved: 0,
+                    emission_scale: entry.emission_scale,
                 })
                 .collect(),
             portal_records: scene
@@ -175,6 +175,8 @@ pub fn validate_instance_area_lights(
         if entry.primitive >= triangle_count
             || !entry.area.is_finite()
             || entry.area <= 0.0
+            || !entry.emission_scale.is_finite()
+            || entry.emission_scale <= 0.0
             || !entry.cdf.is_finite()
             || entry.cdf < previous_cdf
             || entry.cdf > 1.0
@@ -184,7 +186,7 @@ pub fn validate_instance_area_lights(
             )));
         }
         previous_cdf = entry.cdf;
-        area_sum += entry.area;
+        area_sum += entry.area * entry.emission_scale;
     }
     if previous_cdf != 1.0 || (area_sum - model.total_area).abs() > model.total_area.abs() * 1e-5 {
         return Err(PbrtError::error(&format!(

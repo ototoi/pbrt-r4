@@ -107,6 +107,7 @@ fn plane_scene(context: &Context) -> Scene {
                 normals: Some(vec![Vec3f([0.0, 0.0, 1.0]); 3]),
                 tangents: Some(vec![Vec3f([1.0, 0.0, 0.0]); 3]),
                 uvs: Some(vec![Vec2f([0.0, 0.0]); 3]),
+                faces: None,
             })),
             reverse_orientation: false,
         }));

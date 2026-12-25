@@ -158,6 +158,7 @@ fn paraboloid_to_mesh(shape: &ParaboloidShape) -> Result<TriangleMeshShape, Pbrt
         normals: Some(normals),
         tangents: Some(tangents),
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -202,6 +203,7 @@ fn heightfield_to_mesh(shape: &HeightFieldShape) -> Result<TriangleMeshShape, Pb
         normals: None,
         tangents: None,
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -235,7 +237,9 @@ fn bilinear_to_mesh(shape: &BilinearMeshShape) -> Result<TriangleMeshShape, Pbrt
     let mut tessellated_uvs = Vec::new();
     let mut tessellated_normals = Vec::new();
     let mut tessellated_tangents = Vec::new();
-    for quad in quads.chunks_exact(4) {
+    let mut faces = Vec::new();
+    for (face, quad) in quads.chunks_exact(4).enumerate() {
+        faces.extend(std::iter::repeat_n(face as u32, nu * nv * 2));
         let [a, b, c, d] = [quad[0], quad[1], quad[2], quad[3]];
         if [a, b, c, d].iter().any(|&i| i as usize >= positions.len()) {
             return Err(PbrtError::error("BilinearMesh index is out of range."));
@@ -304,6 +308,7 @@ fn bilinear_to_mesh(shape: &BilinearMeshShape) -> Result<TriangleMeshShape, Pbrt
         normals: Some(tessellated_normals),
         tangents: Some(tessellated_tangents),
         uvs: Some(tessellated_uvs),
+        faces: Some(faces),
     })
 }
 
@@ -369,6 +374,7 @@ fn hyperboloid_to_mesh(shape: &HyperboloidShape) -> Result<TriangleMeshShape, Pb
         normals: Some(normals),
         tangents: Some(tangents),
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -411,6 +417,7 @@ fn nurbs_to_mesh(shape: &NurbsShape) -> Result<TriangleMeshShape, PbrtError> {
         normals,
         tangents,
         uvs,
+        faces: None,
     })
 }
 
@@ -441,6 +448,7 @@ fn curves_to_mesh(curves: &CurvesShape) -> Result<TriangleMeshShape, PbrtError> 
         normals: Some(normals),
         tangents: None,
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -649,6 +657,7 @@ fn cylinder_to_mesh(cylinder: &CylinderShape) -> Result<TriangleMeshShape, PbrtE
         normals: Some(normals),
         tangents: Some(tangents),
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -699,6 +708,7 @@ fn cone_to_mesh(cone: &ConeShape) -> Result<TriangleMeshShape, PbrtError> {
         normals: Some(normals),
         tangents: Some(tangents),
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -819,6 +829,7 @@ fn disk_to_mesh(disk: &DiskShape) -> Result<TriangleMeshShape, PbrtError> {
         normals: Some(normals),
         tangents: Some(tangents),
         uvs: Some(uvs),
+        faces: None,
     })
 }
 
@@ -921,5 +932,6 @@ fn sphere_to_mesh(sphere: &SphereShape) -> TriangleMeshShape {
         normals: Some(normals),
         tangents: Some(tangents),
         uvs: Some(uvs),
+        faces: None,
     }
 }

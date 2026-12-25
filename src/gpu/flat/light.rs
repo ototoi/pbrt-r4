@@ -73,6 +73,7 @@ pub struct LightSamplingModel {
     pub direction_index: u32,
     pub distribution_offset: u32,
     pub distribution_count: u32,
+    /// Sum of `area * emission_scale` over the light's triangles.
     pub total_area: f32,
     pub flags: u32,
     pub world_to_light: [[f32; 4]; 3],
@@ -83,6 +84,8 @@ pub struct TriangleDistributionEntry {
     pub primitive: u32,
     pub cdf: f32,
     pub area: f32,
+    /// Extra factor on the light's emission; 1 unless the light sets "power".
+    pub emission_scale: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
