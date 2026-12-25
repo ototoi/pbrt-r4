@@ -35,7 +35,7 @@ fn webgpu_affine_validation_accepts_f32_roundoff_but_rejects_projective_rows() {
 
 #[test]
 fn webgpu_storage_struct_sizes_match_shader_layout() {
-    assert_eq!(std::mem::size_of::<CameraUniform>(), 448);
+    assert_eq!(std::mem::size_of::<CameraUniform>(), 480);
     assert_eq!(std::mem::size_of::<ViewportUniform>(), 64);
     assert_eq!(std::mem::size_of::<MaterialTableUniform>(), 72);
     assert_eq!(std::mem::size_of::<LightTableUniform>(), 48);

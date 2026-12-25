@@ -401,9 +401,24 @@ pub fn flatten_node_ref(
     if let Some(camera) = camera {
         let kind = match camera.kind.as_str() {
             "perspective" => CameraKind::Perspective,
+            "orthographic" => CameraKind::Orthographic,
+            "spherical" => match camera
+                .params
+                .get_one_string("mapping", "equalarea")
+                .as_str()
+            {
+                "equalarea" => CameraKind::SphericalEqualArea,
+                "equirectangular" => CameraKind::SphericalEquirectangular,
+                name => {
+                    return Err(PbrtError::error(&format!(
+                        "Unknown mapping for spherical camera: {name}"
+                    )))
+                }
+            },
             other => {
                 return Err(PbrtError::error(&format!(
-                    "WebGPU camera kind \"{other}\" is unsupported; expected perspective."
+                    "WebGPU camera kind \"{other}\" is unsupported; expected perspective, \
+                     orthographic or spherical."
                 )))
             }
         };

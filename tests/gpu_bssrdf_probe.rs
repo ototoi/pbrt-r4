@@ -388,9 +388,9 @@ fn gpu_bssrdf_probe_samples_segments_and_same_material_reservoir() {
 fn gpu_bssrdf_sp_pdf_and_normalized_fresnel_match_cpu() {
     let context = Context::new(
         RequiredLimits {
-            storage_buffers_per_shader_stage: 9,
+            storage_buffers_per_shader_stage: 10,
             uniform_buffers_per_shader_stage: 0,
-            buffers_and_acceleration_structures_per_shader_stage: 10,
+            buffers_and_acceleration_structures_per_shader_stage: 11,
             bind_groups: 2,
         },
         0,
@@ -398,7 +398,7 @@ fn gpu_bssrdf_sp_pdf_and_normalized_fresnel_match_cpu() {
     )
     .unwrap();
     let scene = plane_scene(&context);
-    let entries = (0..10)
+    let entries = (0..11)
         .map(|binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::COMPUTE,
@@ -410,7 +410,7 @@ fn gpu_bssrdf_sp_pdf_and_normalized_fresnel_match_cpu() {
             } else {
                 wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Storage {
-                        read_only: binding < 7,
+                        read_only: binding < 7 || binding == 10,
                     },
                     has_dynamic_offset: false,
                     min_binding_size: None,

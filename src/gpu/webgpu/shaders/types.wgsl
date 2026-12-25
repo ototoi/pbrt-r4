@@ -197,16 +197,22 @@ const TEXTURE_OPERATION_BILERP: u32 = 10u;
 const TEXTURE_OPERATION_MARBLE: u32 = 11u;
 const TEXTURE_PROGRAM_CAPACITY: u32 = 256u;
 
+const CAMERA_KIND_ORTHOGRAPHIC: u32 = 1u;
+const CAMERA_KIND_SPHERICAL_EQUAL_AREA: u32 = 2u;
+const CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR: u32 = 3u;
+
 struct CameraUniform {
     camera_to_world: mat4x4<f32>,
     raster_to_camera: mat4x4<f32>,
     world_to_camera: mat4x4<f32>,
     min_dir_differential_x: vec4<f32>,
     min_dir_differential_y: vec4<f32>,
+    min_pos_differential_x: vec4<f32>,
+    min_pos_differential_y: vec4<f32>,
     medium_id: u32,
     disable_texture_filtering: u32,
     disable_pixel_jitter: u32,
-    _padding: u32,
+    kind: u32,
     lens_radius: f32,
     focal_distance: f32,
     _lens_padding: vec2<f32>,
