@@ -8,6 +8,7 @@ use super::shape::{
 use super::types::{Vec2f, Vec3f};
 use crate::paramdict::ParameterDictionary;
 use crate::shapes::curve::{curve_geometry_from_params, eval_bezier, CurveType};
+use crate::shapes::Hyperboloid;
 use crate::util::base::{lerp, Float, Vector3f, PI};
 use crate::util::error::PbrtError;
 use crate::util::vecmath::{angle_between, coordinate_system};
@@ -308,19 +309,13 @@ fn bilinear_to_mesh(shape: &BilinearMeshShape) -> Result<TriangleMeshShape, Pbrt
 
 fn hyperboloid_to_mesh(shape: &HyperboloidShape) -> Result<TriangleMeshShape, PbrtError> {
     let p = &shape.params;
-    let a = p.get_points("p1");
-    let b = p.get_points("p2");
-    if a.len() != 3 || b.len() != 3 {
-        return Err(PbrtError::error("Hyperboloid requires p1 and p2."));
-    }
-    let zmin = a[2].min(b[2]);
-    let zmax = a[2].max(b[2]);
-    let radius = ((a[0] * a[0] + a[1] * a[1]).max(b[0] * b[0] + b[1] * b[1])).sqrt();
-    let phi = p.get_one_float("phimax", 360.0).clamp(0.0, 360.0);
-    if ![zmin, zmax, radius, phi].iter().all(|v| v.is_finite())
-        || zmax <= zmin
-        || radius <= 0.0
-        || phi <= 0.0
+    let identity = crate::util::transform::Transform::identity();
+    let surface = Hyperboloid::create(&identity, &identity, false, p)?;
+    let (p1, p2) = (surface.p1, surface.p2);
+    if ![p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, surface.phi_max]
+        .iter()
+        .all(|v| v.is_finite())
+        || surface.phi_max <= 0.0
     {
         return Err(PbrtError::error(
             "Hyperboloid has invalid tessellation parameters.",
@@ -328,27 +323,41 @@ fn hyperboloid_to_mesh(shape: &HyperboloidShape) -> Result<TriangleMeshShape, Pb
     }
     let us = p.get_one_int("udiv", 64).max(4) as usize;
     let vs = p.get_one_int("vdiv", 16).max(1) as usize;
-    let mut positions = Vec::new();
-    let mut uvs = Vec::new();
-    for j in 0..=vs {
-        let v = j as f32 / vs as f32;
-        let z = zmin + (zmax - zmin) * v;
-        let base_x = a[0] + (b[0] - a[0]) * v;
-        let base_y = a[1] + (b[1] - a[1]) * v;
-        let row_radius = (base_x * base_x + base_y * base_y).sqrt() as f32;
-        for i in 0..=us {
-            let u = i as f32 / us as f32;
-            let q = (phi as f32).to_radians() * u;
-            let (s, c) = q.sin_cos();
-            positions.push(Vec3f([row_radius * c, row_radius * s, z as f32]));
-            uvs.push(Vec2f([u, v]));
-        }
+    let mut rows: Vec<Float> = (0..=vs).map(|j| j as Float / vs as Float).collect();
+    // Move the nearest inner row to the waist, where a profile that crosses the
+    // z axis narrows to a point.
+    let d = p2 - p1;
+    let waist = -(p1.x * d.x + p1.y * d.y) / (d.x * d.x + d.y * d.y);
+    if vs > 1 && waist > 0.0 && waist < 1.0 {
+        let nearest = (waist * vs as Float).round() as usize;
+        rows[nearest.clamp(1, vs - 1)] = waist;
     }
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut tangents = Vec::new();
+    let mut uvs = Vec::new();
     let mut indices = Vec::new();
-    for j in 0..vs {
-        for i in 0..us {
-            let x = (j * (us + 1) + i) as u32;
-            let y = x + (us + 1) as u32;
+    // Strips do not share rows: the normal flips where the profile crosses the axis.
+    for strip in rows.windows(2) {
+        let x0 = positions.len() as u32;
+        let y0 = x0 + us as u32 + 1;
+        for &v in strip {
+            for i in 0..=us {
+                let u = i as Float / us as Float;
+                let (position, mut dpdu, mut dpdv) = surface.parametric_point(u, v);
+                if position.x.hypot(position.y) <= 1e-5 * surface.r_max {
+                    // dpdu vanishes on the axis; use the direction inside this strip.
+                    let middle = 0.5 * (strip[0] + strip[1]);
+                    (_, dpdu, dpdv) = surface.parametric_point(u, middle);
+                }
+                positions.push(to_vec3f(position));
+                normals.push(to_vec3f(Vector3f::cross(&dpdu, &dpdv).normalize()));
+                tangents.push(to_vec3f(dpdu.normalize()));
+                uvs.push(Vec2f([u as f32, v as f32]));
+            }
+        }
+        for i in 0..us as u32 {
+            let (x, y) = (x0 + i, y0 + i);
             indices.extend_from_slice(&[x, x + 1, y + 1, x, y + 1, y]);
         }
     }
@@ -357,8 +366,8 @@ fn hyperboloid_to_mesh(shape: &HyperboloidShape) -> Result<TriangleMeshShape, Pb
         object_bounds: None,
         positions,
         indices,
-        normals: None,
-        tangents: None,
+        normals: Some(normals),
+        tangents: Some(tangents),
         uvs: Some(uvs),
     })
 }
