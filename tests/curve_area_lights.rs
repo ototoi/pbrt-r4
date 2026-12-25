@@ -9,12 +9,12 @@ use pbrt_r4::util::lowdiscrepancy::radical_inverse;
 use pbrt_r4::util::transform::Transform;
 use std::collections::HashMap;
 
-const KINDS: [&str; 3] = ["flat", "cylinder", "ribbon"];
+const KINDS: [&str; 4] = ["flat", "cylinder", "ribbon", "untwisted ribbon"];
 
 /// The eight segments of one curve.
 fn create(kind: &str, transform: &Transform) -> Vec<Shape> {
     let mut params = ParameterDictionary::new();
-    params.add_string("type", kind);
+    params.add_string("type", kind.trim_start_matches("untwisted "));
     params.add_point(
         "P",
         &[
@@ -25,6 +25,8 @@ fn create(kind: &str, transform: &Transform) -> Vec<Shape> {
     params.add_float("width1", 0.2);
     if kind == "ribbon" {
         params.add_point("normal N", &[0.0, 0.3, 1.0, 0.0, -0.3, 1.0]);
+    } else if kind == "untwisted ribbon" {
+        params.add_point("normal N", &[0.0, 0.3, 1.0, 0.0, 0.3, 1.0]);
     }
     let textures = HashMap::new();
     let inverse = transform.inverse();
