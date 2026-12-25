@@ -35,11 +35,7 @@ impl ScaleTexture<Float, Float> {
         let tex = parameters
             .get_float_texture_or_null("tex")?
             .or(parameters.get_float_texture_or_null("tex1")?)
-            .ok_or_else(|| {
-                PbrtError::error(
-                    "Scale texture requires a float texture named \"tex\" or \"tex1\".",
-                )
-            })?;
+            .unwrap_or_else(|| Arc::new(FloatTexture::Constant(ConstantTexture::new(&1.0))));
         let scale = parameters
             .get_float_texture_or_null("scale")?
             .or(parameters.get_float_texture_or_null("tex2")?)
@@ -110,11 +106,11 @@ impl ScaleSpectrumTexture {
         let tex = parameters
             .get_spectrum_texture_or_null_typed("tex", spectrum_type)?
             .or(parameters.get_spectrum_texture_or_null_typed("tex1", spectrum_type)?)
-            .ok_or_else(|| {
-                PbrtError::error(
-                    "Scale texture requires a spectrum texture named \"tex\" or \"tex1\".",
-                )
-            })?;
+            .unwrap_or_else(|| {
+                Arc::new(SpectrumTexture::Constant(ConstantTexture::new(
+                    &Spectrum::one(),
+                )))
+            });
         let spectrum_scale_key = parameters.params.get_keys().into_iter().find(|key| {
             parameters.params.get_key_name(key) == "scale"
                 && match parameters.params.get_key_type(key).as_str() {

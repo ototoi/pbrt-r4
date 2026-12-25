@@ -3,6 +3,11 @@ use std::process::Command;
 use pbrt_r4::util::imageio::read_image::read_image;
 
 fn render(reflectance: &str) -> [f32; 3] {
+    try_render(reflectance).expect("the scene should render")
+}
+
+/// `None` if the renderer rejects the scene.
+fn try_render(reflectance: &str) -> Option<[f32; 3]> {
     let directory = tempfile::tempdir().unwrap();
     let scene = directory.path().join("scene.pbrt");
     let output = directory.path().join("scene.exr");
@@ -34,7 +39,9 @@ Shape "trianglemesh"
         ])
         .status()
         .unwrap();
-    assert!(status.success());
+    if !status.success() {
+        return None;
+    }
     let (pixels, _) = read_image(output.to_str().unwrap()).unwrap();
     let mut sum = [0.0f32; 3];
     for pixel in &pixels {
@@ -42,7 +49,7 @@ Shape "trianglemesh"
             *s += v;
         }
     }
-    sum.map(|s| s / pixels.len() as f32)
+    Some(sum.map(|s| s / pixels.len() as f32))
 }
 
 fn assert_close(a: [f32; 3], b: [f32; 3], tolerance: f32) {
@@ -79,4 +86,47 @@ fn float_scale_still_scales_uniformly() {
 Material "diffuse" "texture reflectance" "r""#,
     );
     assert_close(float_scale, expected, 0.02);
+}
+
+#[test]
+fn omitted_spectrum_tex_is_one() {
+    for (parameters, value) in [("\"float scale\" 0.5", 0.5), ("", 1.0)] {
+        let expected = render(&format!(
+            r#"Material "diffuse" "spectrum reflectance" [300 {value} 900 {value}]"#
+        ));
+        let omitted = render(&format!(
+            r#"Texture "r" "spectrum" "scale" {parameters}
+Material "diffuse" "texture reflectance" "r""#
+        ));
+        assert_close(omitted, expected, 1e-3);
+    }
+}
+
+#[test]
+fn omitted_float_tex_is_one() {
+    let mix = |amount: &str| {
+        format!(
+            r#"Texture "r" "spectrum" "mix" "texture tex1" "base" "texture tex2" "tint" {amount}
+Material "diffuse" "texture reflectance" "r""#
+        )
+    };
+    for (parameters, value) in [("\"float scale\" 0.3", 0.3), ("", 1.0)] {
+        let expected = render(&mix(&format!(r#""float amount" {value}"#)));
+        let omitted = render(&format!(
+            "Texture \"f\" \"float\" \"scale\" {parameters}\n{}",
+            mix(r#""texture amount" "f""#)
+        ));
+        assert_close(omitted, expected, 1e-3);
+    }
+}
+
+#[test]
+fn unknown_tex_name_is_still_an_error() {
+    for kind in ["spectrum", "float"] {
+        let scene = format!(
+            r#"Texture "r" "{kind}" "scale" "texture tex" "missing" "float scale" 0.5
+Material "diffuse""#
+        );
+        assert!(try_render(&scene).is_none(), "{kind}");
+    }
 }
