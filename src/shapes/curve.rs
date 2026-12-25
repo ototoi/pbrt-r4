@@ -750,17 +750,14 @@ impl Curve {
             return None;
         }
         let tangent = dpdu.normalize();
-        let (n_obj, p_obj) = match &common.normals {
-            Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
-                let n = normals.interpolate(u_curve);
-                // The given normal may lean along the curve; the ribbon cannot.
-                let n = (n - n.dot(&tangent) * tangent).normalize();
+        let (n_obj, p_obj) = match self.ribbon_normal(u_curve, &tangent) {
+            Some(n) => {
                 let n = if u.y < 0.5 { n } else { -n };
                 // The strip that a ray sees turns around the center line. Start
                 // just in front of that line, where no ray can hit the strip.
                 (n, p_center + 0.05 * width * n)
             }
-            _ => {
+            None => {
                 let (sx, sy) = coordinate_system(&tangent);
                 let phi = 2.0 * PI * u.y;
                 let n = Float::cos(phi) * sx + Float::sin(phi) * sy;
@@ -798,34 +795,53 @@ impl Curve {
         Float::recip((self.u_max - self.u_min) * dpdu.length() * width)
     }
 
-    /// The width that intersection tests give the curve at `u` for a ray with
-    /// the object-space unit direction `d`.
-    fn width_facing(&self, u: Float, d: &Vector3f) -> Float {
+    /// The object-space normal of a ribbon at `u`, or `None` for other curves.
+    /// The given normal may lean along the curve; the ribbon cannot.
+    fn ribbon_normal(&self, u: Float, tangent: &Vector3f) -> Option<Normal3f> {
         let common = self.common.as_ref();
-        let width = lerp(u, common.width[0], common.width[1]);
         match &common.normals {
             Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
-                let (_, dpdu) = eval_bezier(&common.cp_obj, u);
-                width * ribbon_narrowing(&normals.interpolate(u), &dpdu, d)
+                let n = normals.interpolate(u);
+                Some((n - n.dot(tangent) * *tangent).normalize())
             }
-            _ => width,
+            _ => None,
         }
     }
 
     /// Intersects the curve and returns the hit with the solid-angle density of
-    /// [`Self::sample_from`]. A ray meets the curve as a strip that faces it.
+    /// [`Self::sample_from`].
     fn hit_from(&self, inter: &Interaction, wi: &Vector3f) -> Option<(Interaction, Float)> {
-        let base = &self.common.curves.base;
+        let common = self.common.as_ref();
+        let base = &common.curves.base;
         let hit = self.intersect(&inter.spawn_ray(wi), Float::INFINITY)?.intr;
         let u = hit.uv.x;
+        let width = lerp(u, common.width[0], common.width[1]);
         let d = base.world_to_object.transform_vector(wi).normalize();
-        let (_, dpdu) = eval_bezier(&self.common.cp_obj, u);
+        let (p_center, dpdu) = eval_bezier(&common.cp_obj, u);
         let tangent = dpdu.normalize();
-        let n_obj = Vector3f::dot(&d, &tangent) * tangent - d;
-        let n = base.object_to_world.transform_normal(&n_obj).normalize();
+        let across_curve = d - Vector3f::dot(&d, &tangent) * tangent;
 
-        let area_pdf = base.world_area_pdf(self.strip_pdf(u, self.width_facing(u, &d)), &n);
-        let pdf = area_pdf * Vector3f::distance_squared(&inter.get_p(), &hit.p)
+        let (p, n, strip_pdf) = match self.ribbon_normal(u, &tangent) {
+            // Rays hit a ribbon where they pass its flat surface, but at the
+            // `u` of the strip that faces them. That changes the length of
+            // the surface that belongs to a step in `u`.
+            Some(n_obj) => {
+                let origin = base.world_to_object.transform_point(&inter.get_p());
+                let to_center = p_center - origin;
+                let t = Vector3f::dot(&to_center, &n_obj) / Vector3f::dot(&d, &n_obj);
+                let v = t * across_curve;
+                let stretch = v.length_squared() / Vector3f::dot(&v, &to_center);
+                let p = base.object_to_world.transform_point(&(origin + t * d));
+                (p, hit.n, self.strip_pdf(u, width) / stretch)
+            }
+            // A ray meets other curves as a strip that faces it.
+            None => {
+                let n = base.object_to_world.transform_normal(&-across_curve);
+                (hit.p, n.normalize(), self.strip_pdf(u, width))
+            }
+        };
+        let pdf = base.world_area_pdf(strip_pdf, &n)
+            * Vector3f::distance_squared(&inter.get_p(), &p)
             / Vector3f::abs_dot(&n, wi);
         if !pdf.is_finite() || pdf <= 0.0 {
             return None;
@@ -838,18 +854,28 @@ impl Curve {
     }
 
     pub fn sample_from(&self, inter: &Interaction, u: &Point2f) -> Option<(Interaction, Float)> {
-        let base = &self.common.curves.base;
+        let common = self.common.as_ref();
+        let base = &common.curves.base;
         let u_curve = lerp(u.x, self.u_min, self.u_max);
-        let (p_center, dpdu) = eval_bezier(&self.common.cp_obj, u_curve);
+        let (p_center, dpdu) = eval_bezier(&common.cp_obj, u_curve);
         let origin = base.world_to_object.transform_point(&inter.get_p());
         let d = p_center - origin;
-        let across = Vector3f::cross(&d, &dpdu);
+        let tangent = dpdu.normalize();
+        let ribbon_normal = self.ribbon_normal(u_curve, &tangent);
+        let across = Vector3f::cross(&ribbon_normal.unwrap_or(d), &dpdu);
         if across.length_squared() == 0.0 {
             return None;
         }
-        let width = self.width_facing(u_curve, &d.normalize());
-        let target = p_center + (u.y - 0.5) * width * across.normalize();
-        let wi = base.object_to_world.transform_vector(&(target - origin));
+        let width = lerp(u_curve, common.width[0], common.width[1]);
+        let mut wi = d + (u.y - 0.5) * width * across.normalize();
+        if ribbon_normal.is_some() {
+            // Turn the ray along the curve so that it hits the strip that faces
+            // it at `u_curve`. Else it may miss this part of the curve.
+            let along = Vector3f::dot(&d, &tangent);
+            let v = (wi - along * tangent).normalize();
+            wi = along * tangent + Vector3f::dot(&d, &v) * v;
+        }
+        let wi = base.object_to_world.transform_vector(&wi);
         if wi.length_squared() == 0.0 {
             return None;
         }
