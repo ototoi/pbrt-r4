@@ -2,12 +2,15 @@
 
 use pbrt_r4::base::shape::{Shape, ShapeSampleContext};
 use pbrt_r4::interaction::{BaseInteraction, Interaction};
+use pbrt_r4::lights::DiffuseAreaLight;
 use pbrt_r4::paramdict::ParameterDictionary;
 use pbrt_r4::util::base::{Float, Point2f, Point3f, Vector3f, PI};
 use pbrt_r4::util::geometry::{coordinate_system, Ray};
 use pbrt_r4::util::lowdiscrepancy::radical_inverse;
+use pbrt_r4::util::spectrum::SampledWavelengths;
 use pbrt_r4::util::transform::Transform;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const KINDS: [&str; 4] = ["flat", "cylinder", "ribbon", "untwisted ribbon"];
 
@@ -164,5 +167,32 @@ fn emitted_light_leaves_the_curve_with_the_visible_flux() {
             (actual / expected - 1.0).abs() < 0.04,
             "{kind}: {actual} instead of {expected}"
         );
+    }
+}
+
+#[test]
+fn two_sided_curve_lights_emit_no_extra_light() {
+    let flux = |kind: &str, two_sided: bool| {
+        let shape = Arc::new(create(kind, &Transform::identity()).remove(3));
+        let mut params = ParameterDictionary::new();
+        params.add_bool("twosided", two_sided);
+        let light = DiffuseAreaLight::create(&Transform::identity(), &None, &params, &shape);
+        let light = light.unwrap();
+        let lambda = SampledWavelengths::sample_visible(0.5);
+        let count = 2000;
+        let mut flux: Float = 0.0;
+        for i in 1..=count {
+            let u1 = Point2f::new(radical_inverse(0, i), radical_inverse(1, i));
+            let u2 = Point2f::new(radical_inverse(2, i), radical_inverse(3, i));
+            let sample = light.sample_le(u1, u2, &lambda, 0.0).unwrap();
+            let n = sample.intr.as_ref().unwrap().get_n();
+            let cos = Vector3f::abs_dot(&n, &sample.ray.d);
+            flux += sample.l.average() * cos / (sample.pdf_pos * sample.pdf_dir * count as Float);
+        }
+        flux
+    };
+    for kind in KINDS {
+        let (one, two) = (flux(kind, false), flux(kind, true));
+        assert!((two / one - 1.0).abs() < 1e-3, "{kind}: {two} and {one}");
     }
 }
