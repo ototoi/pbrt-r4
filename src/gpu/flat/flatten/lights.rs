@@ -988,7 +988,8 @@ pub fn append_area_light(
         .map_or(two_sided, |curve| curve.is_ribbon);
     let distribution_offset = u32::try_from(builder.lights.triangle_distributions.len())
         .map_err(|_| PbrtError::error("The flattened GPU distribution table exceeds u32."))?;
-    let mut total_area = 0.0;
+    // f32 sums over many triangles drift, and lose the smallest ones.
+    let mut area_sum = 0.0f64;
     let normal_from_object = if shape.normals.is_some() {
         Some(inverse_linear_transform(world_transform).map_err(PbrtError::error)?)
     } else {
@@ -1045,7 +1046,7 @@ pub fn append_area_light(
                 "Area light shape node \"{name}\" is too small for its power."
             )));
         }
-        total_area += area * emission_scale;
+        area_sum += area as f64 * emission_scale as f64;
         bound_triangles.push(AreaTriangleInput {
             world_positions: positions,
             area,
@@ -1054,30 +1055,24 @@ pub fn append_area_light(
         });
         entries.push((primitive, area, emission_scale));
     }
+    let total_area = area_sum as f32;
     if entries.is_empty() || !total_area.is_finite() || total_area <= 0.0 {
         return Err(PbrtError::error(&format!(
             "Area-light shape node \"{name}\" contains no valid triangles."
         )));
     }
-    let mut cumulative = 0.0;
-    let mut previous_cdf = 0.0;
+    let mut cumulative = 0.0f64;
     for (primitive, area, emission_scale) in entries {
-        cumulative += area * emission_scale / total_area;
-        if cumulative <= previous_cdf {
-            return Err(PbrtError::error(&format!(
-                        "Area-light shape node \"{name}\" has indistinguishable adjacent CDF entries after f32 packing."
-                    )));
-        }
+        cumulative += area as f64 * emission_scale as f64 / area_sum;
         builder
             .lights
             .triangle_distributions
             .push(TriangleDistributionEntry {
                 primitive,
-                cdf: cumulative,
+                cdf: cumulative.min(1.0) as f32,
                 area,
                 emission_scale,
             });
-        previous_cdf = cumulative;
     }
     if let Some(last) = builder.lights.triangle_distributions.last_mut() {
         last.cdf = 1.0;

@@ -10,6 +10,7 @@ use pbrt_r4::gpu::webgpu::{
     abi::light_table_uniform,
     light_bvh::{pack_light_bvh, LightBvhUploadData},
     light_sampler::LightSamplerKind,
+    scene::light::validate_instance_area_lights,
 };
 use pbrt_r4::parser::{parse_string, scene_builder::SceneBuilder};
 use pbrt_r4::util::imageio::read_image::read_image;
@@ -262,6 +263,47 @@ fn mesh_lights_match_the_cpu() {
         let sum = |image: &[[f32; 3]]| -> f32 { image[image.len() / 2..].iter().flatten().sum() };
         let ratio = sum(&gpu) / sum(&cpu);
         assert!((ratio - 1.0).abs() < 0.02, "{name}: {ratio}");
+    }
+}
+
+#[cfg(feature = "webgpu")]
+#[test]
+fn lights_may_have_many_or_very_small_triangles() {
+    let mesh = |points: Vec<[f32; 2]>, indices: Vec<usize>| {
+        let points: Vec<_> = points.iter().map(|[x, y]| format!("{x} {y} 2")).collect();
+        let indices: Vec<_> = indices.iter().map(|index| index.to_string()).collect();
+        format!(
+            r#"Shape "trianglemesh" "point3 P" [{}] "integer indices" [{}]"#,
+            points.join(" "),
+            indices.join(" ")
+        )
+    };
+    // An f32 sum of these areas makes the CDF pass 1.
+    let n = 100;
+    let position = |i: usize| -0.3 + 0.6 * i as f32 / n as f32;
+    let grid = mesh(
+        (0..=n)
+            .flat_map(|y| (0..=n).map(move |x| [position(x), position(y)]))
+            .collect(),
+        (0..n * n)
+            .map(|cell| cell + cell / n)
+            .flat_map(|a| [a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+            .collect(),
+    );
+    let small = [[0.4, 0.0], [0.40005, 0.0], [0.4, 0.00005]];
+    let uneven = mesh(
+        [vec![[-0.3, -0.3], [0.3, -0.3], [0.0, 0.3]], small.to_vec()].concat(),
+        (0..6).collect(),
+    );
+    for (name, shape, count) in [("many", grid, 2 * n * n), ("small", uneven, 2)] {
+        let flat = flatten(&scene("", &shape)).unwrap();
+        let entries = &flat.lights.triangle_distributions;
+        assert_eq!(entries.len(), count, "{name}");
+        assert!(entries.windows(2).all(|pair| pair[0].cdf <= pair[1].cdf));
+        for (index, instance) in flat.instances.iter().enumerate() {
+            validate_instance_area_lights(index, instance, &flat)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
     }
 }
 
