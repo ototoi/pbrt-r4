@@ -1,4 +1,5 @@
 use crate::base::camera::{Camera, CameraRay, CameraRayDifferential, CameraSample, CameraWiSample};
+use crate::cameras::aperture::{aperture_image, aperture_reach};
 use crate::cameras::*;
 use crate::film::*;
 use crate::interaction::*;
@@ -9,6 +10,7 @@ use crate::paramdict::*;
 use crate::util::base::*;
 use crate::util::error::*;
 use crate::util::geometry::*;
+use crate::util::image::{Image, ImageWrapMode};
 use crate::util::lowdiscrepancy::*;
 use crate::util::misc::*;
 use crate::util::sampling::*;
@@ -17,6 +19,7 @@ use crate::util::spectrum::*;
 use crate::util::transform::*; // For refract and other scattering functions
 
 use log::*;
+use rayon::prelude::*;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -35,6 +38,7 @@ pub struct LensElementInterface {
 struct BaseRealisticCamera {
     pub base: BaseCamera,
     pub element_interfaces: Vec<LensElementInterface>,
+    pub aperture_image: Option<Arc<Image>>,
 }
 
 impl BaseRealisticCamera {
@@ -48,66 +52,6 @@ impl BaseRealisticCamera {
 
     fn rear_element_radius(&self) -> Float {
         return self.element_interfaces.last().unwrap().aperture_radius;
-    }
-
-    pub fn focus_binary_search(&self, focus_distance: Float) -> Float {
-        let film_distance = self.focus_thick_lens(focus_distance);
-        let mut film_distance_lower = film_distance;
-        let mut film_distance_upper = film_distance;
-        {
-            while self.focus_distance(film_distance_lower) > focus_distance {
-                film_distance_lower *= 1.005;
-            }
-        }
-        {
-            while self.focus_distance(film_distance_upper) < focus_distance {
-                film_distance_upper /= 1.005;
-            }
-        }
-
-        // Do binary search on film distances to focus
-        for _ in 0..20 {
-            let fmid = 0.5 * (film_distance_lower + film_distance_upper);
-            let mid_focus = self.focus_distance(fmid);
-            if mid_focus < focus_distance {
-                film_distance_lower = fmid;
-            } else {
-                film_distance_upper = fmid;
-            }
-        }
-        return 0.5 * (film_distance_lower + film_distance_upper);
-    }
-
-    pub fn focus_distance(&self, film_distance: Float) -> Float {
-        // Find offset ray from film center through lens
-        let film = self.base.film.as_ref().read().unwrap();
-        let bounds = self.bound_exit_pupil(0.0, 0.001 * film.diagonal());
-
-        // Try some different and decreasing scaling factor to find focus ray
-        // more quickly when `aperturediameter` is too small.
-        // (e.g. 2 [mm] for `aperturediameter` with wide.22mm.dat),
-        let mut found_ray: Option<Ray> = None;
-        for scale in [0.1, 0.01, 0.001] {
-            let lu = scale * bounds.max[0];
-            let ro = Point3f::new(0.0, 0.0, self.lens_rear_z() - film_distance);
-            let rd = Vector3f::new(lu, 0.0, film_distance);
-            let r_camera = Ray::new(&ro, &rd, Float::INFINITY, 0.0);
-            if let Some(ray) = self.trace_lenses_from_film(&r_camera) {
-                found_ray = Some(ray);
-                break;
-            }
-        }
-        if let Some(ray) = found_ray.as_ref() {
-            // Compute distance _zFocus_ where ray intersects the principal axis
-            let t_focus = -ray.o.x / ray.d.x;
-            let mut z_focus = (ray.o + t_focus * ray.d).z;
-            if z_focus < 0.0 {
-                z_focus = Float::INFINITY;
-            }
-            return z_focus;
-        } else {
-            return Float::INFINITY;
-        }
     }
 
     pub fn focus_thick_lens(&self, focus_distance: Float) -> Float {
@@ -144,7 +88,7 @@ impl BaseRealisticCamera {
         let rd = Vector3f::new(0.0, 0.0, -1.0);
         let r_scene = Ray::new(&ro, &rd, Float::INFINITY, 0.0);
         let r_film = self.trace_lenses_from_scene(&r_scene);
-        let r_film = r_film.expect("Unable to trace ray from scene to film for thick lens approximation. Is aperture stop extremely small?");
+        let (r_film, _) = r_film.expect("Unable to trace ray from scene to film for thick lens approximation. Is aperture stop extremely small?");
         let (pz0, fz0) = self.compute_cardinal_points(&r_scene, &r_film);
 
         // Compute cardinal points for scene side of lens system
@@ -152,7 +96,7 @@ impl BaseRealisticCamera {
         let rd = Vector3f::new(0.0, 0.0, 1.0);
         let r_film = Ray::new(&ro, &rd, Float::INFINITY, 0.0);
         let r_scene = self.trace_lenses_from_film(&r_film);
-        let r_scene = r_scene.expect("Unable to trace ray from film to scene for thick lens. Is aperture stop extremely small?");
+        let (r_scene, _) = r_scene.expect("Unable to trace ray from film to scene for thick lens. Is aperture stop extremely small?");
         let (pz1, fz1) = self.compute_cardinal_points(&r_film, &r_scene);
         return ([pz0, pz1], [fz0, fz1]);
     }
@@ -228,6 +172,31 @@ impl BaseRealisticCamera {
         }
     }
 
+    /// Largest distance from the axis at which rays from `p_film_x` through the
+    /// exit pupil `bounds` cross the plane at the front of the lens.
+    fn entrance_radius(&self, p_film_x: Float, bounds: &Bounds2f) -> Float {
+        const N: usize = 64;
+        let p_film = Point3f::new(p_film_x, 0.0, 0.0);
+        let mut radius: Float = 0.0;
+        for i in 0..N * N {
+            let u = Point2f::new(
+                (i % N) as Float / (N - 1) as Float,
+                (i / N) as Float / (N - 1) as Float,
+            );
+            let p = bounds.lerp(&u);
+            let p_rear = Point3f::new(p.x, p.y, self.lens_rear_z());
+            let ray = Ray::new(&p_film, &(p_rear - p_film), Float::INFINITY, 0.0);
+            if let Some((ray, _)) = self.trace_lenses_from_film(&ray) {
+                if ray.d.z > 0.0 {
+                    let p = ray.position((self.lens_front_z() - ray.o.z) / ray.d.z);
+                    radius = radius.max(Float::sqrt(p.x * p.x + p.y * p.y));
+                }
+            }
+        }
+        // The grid misses the very edge of the pupil.
+        radius * (1.0 + 2.0 / N as Float)
+    }
+
     fn intersect_spherical_element(
         &self,
         radius: Float,
@@ -256,7 +225,23 @@ impl BaseRealisticCamera {
         return Some((t, n));
     }
 
-    pub fn trace_lenses_from_film(&self, r_camera: &Ray) -> Option<Ray> {
+    /// Fraction of the light that passes `element` at `p`.
+    fn aperture_weight(&self, element: &LensElementInterface, p: &Point3f) -> Option<Float> {
+        let radius = element.aperture_radius;
+        let weight = match self.aperture_image.as_ref() {
+            Some(image) if element.curvature_radius == 0.0 => {
+                let uv = Point2f::new((p.x / radius + 1.0) / 2.0, (p.y / radius + 1.0) / 2.0);
+                image.bilerp_channel_with_wrap(&uv, 0, ImageWrapMode::Black, ImageWrapMode::Black)
+            }
+            _ if p.x * p.x + p.y * p.y > radius * radius => 0.0,
+            _ => 1.0,
+        };
+        (weight > 0.0).then_some(weight)
+    }
+
+    /// Returns the ray that leaves the lens system and its weight.
+    pub fn trace_lenses_from_film(&self, r_camera: &Ray) -> Option<(Ray, Float)> {
+        let mut weight = 1.0;
         let mut element_z = 0.0;
 
         let camera_to_lens = get_camera_to_lens_transform();
@@ -292,10 +277,7 @@ impl BaseRealisticCamera {
                 }
             }
             let p_hit = r_lens.o + t * r_lens.d;
-            let r2 = p_hit.x * p_hit.x + p_hit.y * p_hit.y;
-            if r2 > (element.aperture_radius * element.aperture_radius) {
-                return None;
-            }
+            weight *= self.aperture_weight(element, &p_hit)?;
             r_lens.o = p_hit;
             // Update ray path for element interface interaction
             if !is_stop {
@@ -312,10 +294,12 @@ impl BaseRealisticCamera {
         // Transform _rLens_ from lens system space back to camera space
         let lens_to_camera = get_lens_to_camera_transform();
         let (r_out, _, _) = lens_to_camera.transform_ray(&r_lens);
-        return Some(r_out);
+        return Some((r_out, weight));
     }
 
-    pub fn trace_lenses_from_scene(&self, r_camera: &Ray) -> Option<Ray> {
+    /// Returns the ray that reaches the film side and its weight.
+    pub fn trace_lenses_from_scene(&self, r_camera: &Ray) -> Option<(Ray, Float)> {
+        let mut weight = 1.0;
         let mut element_z = -self.lens_front_z();
 
         let camera_to_lens = get_camera_to_lens_transform();
@@ -341,14 +325,13 @@ impl BaseRealisticCamera {
                     return None;
                 }
             }
-            assert!(t > 0.0);
+            if t < 0.0 {
+                return None;
+            }
 
             // Test intersection point against element aperture
             let p_hit = r_lens.o + t * r_lens.d;
-            let r2 = p_hit.x * p_hit.x + p_hit.y * p_hit.y;
-            if r2 > (element.aperture_radius * element.aperture_radius) {
-                return None;
-            }
+            weight *= self.aperture_weight(element, &p_hit)?;
             r_lens.o = p_hit;
             // Update ray path for element interface interaction
             if !is_stop {
@@ -370,7 +353,7 @@ impl BaseRealisticCamera {
         // Transform _rLens_ from lens system space back to camera space
         let lens_to_camera = get_lens_to_camera_transform();
         let (r_out, _, _) = lens_to_camera.transform_ray(&r_lens);
-        return Some(r_out);
+        return Some((r_out, weight));
     }
 }
 
@@ -378,6 +361,8 @@ impl BaseRealisticCamera {
 pub struct RealisticCamera {
     base: BaseRealisticCamera,
     exit_pupil_bounds: Vec<Bounds2f>,
+    /// Radius of the disk at the front of the lens that all rays to the film cross.
+    entrance_radius: Float,
 }
 
 static C2L_TRANSFORM: OnceLock<Transform> = OnceLock::new();
@@ -431,6 +416,11 @@ impl RealisticCamera {
             warn!("\"simpleweighting\" of RealisticCamera is ignored; pbrt-v4 has no such option.");
         }
 
+        let aperture = params.get_one_filename("aperture", "");
+        let aperture = (!aperture.is_empty())
+            .then(|| aperture_image(&aperture))
+            .transpose()?;
+
         let base_params =
             CameraBaseParameters::new(cam2world, shutteropen, shutterclose, film, medium);
         Ok(Self::new(
@@ -438,6 +428,7 @@ impl RealisticCamera {
             aperture_diameter,
             focus_distance,
             &lens_data,
+            aperture,
         ))
     }
 
@@ -446,6 +437,7 @@ impl RealisticCamera {
         aperture_diameter: Float,
         focus_distance: Float,
         lens_data: &[Float],
+        aperture_image: Option<Image>,
     ) -> Self {
         let base = BaseCamera::new(base_params);
         let mut element_interfaces = Vec::new();
@@ -473,28 +465,44 @@ impl RealisticCamera {
         let mut base = BaseRealisticCamera {
             base,
             element_interfaces,
+            aperture_image: None,
         };
-        let fb1 = base.focus_binary_search(focus_distance);
-        info!("Binary search focus: {} -> ", fb1);
-
         let old_fd = base.element_interfaces.last().unwrap().thickness;
         let new_fd = base.focus_thick_lens(focus_distance);
         info!("Thick lens focus: {} -> {}", old_fd, new_fd);
         base.element_interfaces.last_mut().unwrap().thickness = new_fd;
 
+        // `sample_exit_pupil` rotates the bounds, so compute them for the circle around the
+        // aperture shape. pbrt-v4 uses the shape itself and loses light where it is not round.
+        let mut round = base.clone();
+        if let Some(image) = aperture_image.as_ref() {
+            let reach = aperture_reach(image);
+            for element in &mut round.element_interfaces {
+                if element.curvature_radius == 0.0 {
+                    element.aperture_radius *= reach;
+                }
+            }
+        }
+        base.aperture_image = aperture_image.map(Arc::new);
+
         // Compute exit pupil bounds at sampled points on the film
         const N_SAMPLES: usize = 64;
         let diagonal = base.base.film.as_ref().read().unwrap().diagonal();
-        let mut exit_pupil_bounds = Vec::with_capacity(N_SAMPLES);
-        for i in 0..N_SAMPLES {
-            let r0 = (i + 0) as Float / N_SAMPLES as Float * diagonal / 2.0;
-            let r1 = (i + 1) as Float / N_SAMPLES as Float * diagonal / 2.0;
-            exit_pupil_bounds.push(base.bound_exit_pupil(r0, r1));
-        }
+        let film_radius = |i: usize| i as Float / N_SAMPLES as Float * diagonal / 2.0;
+        let exit_pupil_bounds: Vec<Bounds2f> = (0..N_SAMPLES)
+            .into_par_iter()
+            .map(|i| round.bound_exit_pupil(film_radius(i), film_radius(i + 1)))
+            .collect();
+        let entrance_radius = exit_pupil_bounds
+            .iter()
+            .enumerate()
+            .map(|(i, bounds)| round.entrance_radius(film_radius(i + 1), bounds))
+            .fold(0.0, Float::max);
 
         RealisticCamera {
             base,
             exit_pupil_bounds,
+            entrance_radius,
         }
     }
 
@@ -502,14 +510,18 @@ impl RealisticCamera {
     fn lens_rear_z(&self) -> Float {
         return self.base.lens_rear_z();
     }
+    fn exit_pupil_bounds(&self, p_film: &Point2f) -> &Bounds2f {
+        let diagonal = self.base.base.film.as_ref().read().unwrap().diagonal();
+        let bounds = &self.exit_pupil_bounds;
+        let r_film = Float::sqrt(p_film.x * p_film.x + p_film.y * p_film.y);
+        let r_index = (r_film / (diagonal / 2.0) * bounds.len() as Float) as usize;
+        &bounds[usize::min(bounds.len() - 1, r_index)]
+    }
+
     fn sample_exit_pupil(&self, p_film: &Point2f, lens_sample: &Point2f) -> (Point3f, Float) {
         // Find exit pupil bound for sample distance from film center
-        let diagonal = self.base.base.film.as_ref().read().unwrap().diagonal();
-        let exit_pupil_bounds = &self.exit_pupil_bounds;
         let r_film = Float::sqrt(p_film.x * p_film.x + p_film.y * p_film.y);
-        let r_index = (r_film / (diagonal / 2.0) * exit_pupil_bounds.len() as Float) as usize;
-        let r_index = usize::min(exit_pupil_bounds.len() - 1, r_index);
-        let pupil_bounds = &exit_pupil_bounds[r_index];
+        let pupil_bounds = self.exit_pupil_bounds(p_film);
         let sample_bounds_area = pupil_bounds.area();
 
         // Generate sample point inside exit pupil bound
@@ -551,6 +563,17 @@ impl RealisticCamera {
 
 unsafe impl Sync for RealisticCamera {}
 
+/// Where a ray from the scene reaches the film.
+struct FilmHit {
+    p_raster: Point2f,
+    p_film: Point2f,
+    /// Fraction of the light that the aperture lets through.
+    weight: Float,
+    /// Cosines between the lens axis and the ray in the scene and at the film.
+    cos_scene: Float,
+    cos_film: Float,
+}
+
 impl RealisticCamera {
     fn film_point_to_raster(&self, p_film: &Point2f) -> Option<Point2f> {
         let film = self.base.base.film.as_ref().read().unwrap();
@@ -572,54 +595,47 @@ impl RealisticCamera {
         Some(p_raster)
     }
 
-    fn evaluate_importance_geometry(&self, ray: &Ray) -> Option<(Point2f, Float, Float)> {
-        let c2w = self.base.base.camera_to_world.interpolate(ray.time);
-        let w2c = c2w.inverse();
+    /// Traces `ray`, which leaves the lens towards the scene, back to the film.
+    fn trace_to_film(&self, ray: &Ray) -> Option<FilmHit> {
+        let w2c = self
+            .base
+            .base
+            .camera_to_world
+            .interpolate(ray.time)
+            .inverse();
+        let d = w2c.transform_vector(&ray.d);
+        if d.z <= 0.0 {
+            return None;
+        }
+        let d = d.normalize();
+        let o = w2c.transform_point(&ray.o);
 
-        let d_camera = w2c.transform_vector(&ray.d);
-        if d_camera.length_squared() == 0.0 {
+        // Start in front of all points of the first element.
+        let front_z = self.base.lens_front_z() + self.base.element_interfaces[0].aperture_radius;
+        let o = o + d * ((front_z - o.z) / d.z);
+        let r_scene = Ray::new(&o, &-d, Float::INFINITY, ray.time);
+        let (r_film, weight) = self.base.trace_lenses_from_scene(&r_scene)?;
+        if r_film.d.z >= 0.0 {
             return None;
         }
-        let d_camera = d_camera.normalize();
-        if d_camera.z <= 0.0 {
-            return None;
-        }
+        let p_film = r_film.position(-r_film.o.z / r_film.d.z);
+        let p_film = Point2f::new(p_film.x, p_film.y);
+        Some(FilmHit {
+            p_raster: self.film_point_to_raster(&p_film)?,
+            p_film,
+            weight,
+            cos_scene: d.z,
+            cos_film: -r_film.d.normalize().z,
+        })
+    }
 
-        let o_camera = w2c.transform_point(&ray.o);
-        let r_scene = Ray::new(
-            &(o_camera + 1e-3 * d_camera),
-            &(-d_camera),
-            Float::INFINITY,
-            ray.time,
-        );
-        let r_film = self.base.trace_lenses_from_scene(&r_scene)?;
-        if Float::abs(r_film.d.z) < 1e-6 {
-            return None;
-        }
-        let t = -r_film.o.z / r_film.d.z;
-        if t <= 0.0 {
-            return None;
-        }
-        let p_film3 = r_film.position(t);
-        let p_film = Point2f::new(p_film3.x, p_film3.y);
-        let p_raster = self.film_point_to_raster(&p_film)?;
+    fn film_area(&self) -> Float {
+        let film = self.base.base.film.as_ref().read().unwrap();
+        film.get_physical_extent().area()
+    }
 
-        let cos_theta = Float::abs(d_camera.z);
-        if cos_theta <= 0.0 {
-            return None;
-        }
-
-        let diagonal = self.base.base.film.as_ref().read().unwrap().diagonal();
-        let r_film = Float::sqrt(p_film.x * p_film.x + p_film.y * p_film.y);
-        let mut r_index =
-            (r_film / (diagonal / 2.0) * self.exit_pupil_bounds.len() as Float) as usize;
-        r_index = usize::min(self.exit_pupil_bounds.len() - 1, r_index);
-        let exit_pupil_area = self.exit_pupil_bounds[r_index].area();
-        if exit_pupil_area <= 0.0 {
-            return None;
-        }
-
-        Some((p_raster, cos_theta, exit_pupil_area))
+    fn entrance_area(&self) -> Float {
+        PI * self.entrance_radius * self.entrance_radius
     }
 
     pub fn generate_ray(
@@ -641,11 +657,7 @@ impl RealisticCamera {
 
         let r_film = Ray::new(&p_film, &(p_rear - p_film), Float::INFINITY, time);
         assert!(r_film.d.length_squared() > 0.0);
-        let ray = if let Some(ray) = self.base.trace_lenses_from_film(&r_film) {
-            ray
-        } else {
-            return None;
-        };
+        let (ray, aperture_weight) = self.base.trace_lenses_from_film(&r_film)?;
 
         // Finish initialization of _RealisticCamera_ ray
         let (mut ray, _, _) = self.base.base.camera_to_world.transform_ray(&ray);
@@ -655,8 +667,8 @@ impl RealisticCamera {
         // Return weighting for _RealisticCamera_ ray
         let cos_theta = r_film.d.normalize().z;
         let cos_4_theta = (cos_theta * cos_theta) * (cos_theta * cos_theta);
-        let weight =
-            cos_4_theta * exit_pupil_bounds_area / (self.lens_rear_z() * self.lens_rear_z());
+        let weight = aperture_weight * cos_4_theta * exit_pupil_bounds_area
+            / (self.lens_rear_z() * self.lens_rear_z());
 
         return Some(CameraRay { ray, weight });
     }
@@ -669,33 +681,24 @@ impl RealisticCamera {
         BaseCamera::generate_ray_differential(&Camera::Realistic(self.clone()), sample, lambda)
     }
 
+    /// The lens keeps dA cos(theta) dw along a ray, so the weight of
+    /// `generate_ray` corresponds to a constant importance on the scene side.
     pub fn we(&self, ray: &Ray) -> Option<(Spectrum, Point2f)> {
-        let (p_raster, cos_theta, exit_pupil_area) = self.evaluate_importance_geometry(ray)?;
-        let cos4_theta = (cos_theta * cos_theta) * (cos_theta * cos_theta);
-        if cos4_theta <= 0.0 {
-            return None;
-        }
-
-        let weight = (self.lens_rear_z() * self.lens_rear_z()) / (exit_pupil_area * cos4_theta);
-
-        if !weight.is_finite() || weight <= 0.0 {
-            return None;
-        }
-        Some((Spectrum::from(weight), p_raster))
+        let hit = self.trace_to_film(ray)?;
+        Some((Spectrum::from(hit.weight / self.film_area()), hit.p_raster))
     }
 
+    /// The position density is that of `sample_wi`. The direction density makes
+    /// the product equal to the density of `generate_ray`.
     pub fn pdf_we(&self, ray: &Ray) -> Option<(Float, Float)> {
-        let (_p_raster, cos_theta, exit_pupil_area) = self.evaluate_importance_geometry(ray)?;
-        let cos3_theta = cos_theta * cos_theta * cos_theta;
-        if cos3_theta <= 0.0 {
-            return None;
-        }
-        let pdf_pos = 1.0 / exit_pupil_area;
-        let pdf_dir = (self.lens_rear_z() * self.lens_rear_z()) / (exit_pupil_area * cos3_theta);
-        if !pdf_pos.is_finite() || !pdf_dir.is_finite() || pdf_pos <= 0.0 || pdf_dir <= 0.0 {
-            return None;
-        }
-        Some((pdf_pos, pdf_dir))
+        let hit = self.trace_to_film(ray)?;
+        let pupil_area = self.exit_pupil_bounds(&hit.p_film).area();
+        let rear_z = self.lens_rear_z();
+        let cos4_film = (hit.cos_film * hit.cos_film) * (hit.cos_film * hit.cos_film);
+        let pdf = hit.cos_scene * rear_z * rear_z / (cos4_film * pupil_area * self.film_area());
+        let entrance_area = self.entrance_area();
+        let pdf_dir = pdf * entrance_area;
+        (pdf_dir.is_finite() && pdf_dir > 0.0).then_some((1.0 / entrance_area, pdf_dir))
     }
 
     pub fn sample_wi(
@@ -705,13 +708,8 @@ impl RealisticCamera {
         _lambda: &SampledWavelengths,
     ) -> Option<CameraWiSample> {
         let c2w = self.base.base.camera_to_world.interpolate(inter.get_time());
-        let rear_radius = self.base.rear_element_radius();
-        if rear_radius <= 0.0 {
-            return None;
-        }
-
-        let p_lens = rear_radius * concentric_sample_disk(u);
-        let p_lens_camera = Point3f::new(p_lens.x, p_lens.y, self.lens_rear_z());
+        let p_lens = self.entrance_radius * concentric_sample_disk(u);
+        let p_lens_camera = Point3f::new(p_lens.x, p_lens.y, self.base.lens_front_z());
         let p_lens_world = c2w.transform_point(&p_lens_camera);
 
         let wi = p_lens_world - inter.get_p();
@@ -723,9 +721,6 @@ impl RealisticCamera {
 
         let n = Normal3f::from(c2w.transform_vector(&Vector3f::new(0.0, 0.0, 1.0)));
         let cos = n.abs_dot(&wi);
-        if cos <= 0.0 {
-            return None;
-        }
 
         let medium = self.base.base.medium.clone();
         let lens_intr = Interaction::Base(BaseInteraction {
@@ -739,11 +734,7 @@ impl RealisticCamera {
         let ray = lens_intr.spawn_ray(&-wi);
         let (spec, p_raster) = self.we(&ray)?;
 
-        let lens_area = PI * rear_radius * rear_radius;
-        if lens_area <= 0.0 {
-            return None;
-        }
-        let pdf = dist2 / (cos * lens_area);
+        let pdf = dist2 / (cos * self.entrance_area());
         if !pdf.is_finite() || pdf <= 0.0 {
             return None;
         }

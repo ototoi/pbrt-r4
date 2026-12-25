@@ -10,12 +10,13 @@ use crate::util::spectrum::source::spectrum_from_file;
 
 use std::path::Path;
 
-const STRING_FILE_PATH_KEYS: [&str; 6] = [
+const STRING_FILE_PATH_KEYS: [&str; 7] = [
     "filename",
     "emissionfilename",
     "mapname",
     "bsdffile",
     "lensfile",
+    "aperture",
     "normalmap",
 ];
 

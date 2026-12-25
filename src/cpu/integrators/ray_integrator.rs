@@ -54,6 +54,17 @@ pub trait RayIntegrator: ImageTileIntegrator {
         visible_surface: Option<&mut VisibleSurface>,
     ) -> SampledSpectrum;
 
+    /// Called instead of `li` when the lens blocks the camera ray, for
+    /// integrators that also trace paths from the lights.
+    fn trace_light_paths(
+        &self,
+        _time: Float,
+        _lambda: &mut SampledWavelengths,
+        _sampler: &mut Sampler,
+        _scratch_buffer: &mut MemoryArena,
+    ) {
+    }
+
     fn get_sampler(&self) -> Arc<RwLock<Sampler>>;
     fn get_pixel_bounds(&self) -> Bounds2i;
 }
@@ -158,6 +169,9 @@ pub fn evaluate_pixel_sample_ray_default<I: RayIntegrator + ?Sized>(
             l = SampledSpectrum::zero();
         }
     } else {
+        let (shutter_open, shutter_close) = camera.get_shutter();
+        let time = lerp(camera_sample.time, shutter_open, shutter_close);
+        integrator.trace_light_paths(time, &mut lambda, sampler, scratch_buffer);
         ray_weight = 0.0;
     }
 

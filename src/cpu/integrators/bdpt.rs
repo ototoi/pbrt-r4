@@ -856,6 +856,16 @@ pub fn generate_camera_subpath(
     ) + 1
 }
 
+/// Ray for a camera vertex that is not connected along a camera ray.
+pub fn unused_camera_ray(time: Float) -> Ray {
+    Ray::new(
+        &Point3f::zero(),
+        &Vector3f::new(0.0, 0.0, 1.0),
+        Float::INFINITY,
+        time,
+    )
+}
+
 pub fn generate_light_subpath(
     base: &IntegratorBase,
     camera: &Arc<Camera>,
@@ -1408,47 +1418,31 @@ impl BDPTIntegrator {
             light_tracing_splat_scale,
         }
     }
-}
 
-impl Integrator for BDPTIntegrator {
-    fn render(&mut self) -> Result<(), PbrtError> {
-        RayIntegratorBase::render(self)
-    }
-    fn get_camera(&self) -> Arc<Camera> {
-        self.base.camera.clone()
-    }
-}
-
-impl RayIntegrator for BDPTIntegrator {
-    fn preprocess(&mut self, _sampler: &mut Sampler) {
-        match LightSampler::create(&self.light_sample_strategy, &self.base.base) {
-            Ok(ls) => self.light_sampler = Some(ls),
-            Err(e) => log::warn!("BDPTIntegrator: {:?}", e),
-        }
-    }
-
-    fn li(
+    /// Connects a camera path of up to `max_camera_vertices` that starts with
+    /// `ray` to a light path.
+    fn connect_paths(
         &self,
-        r: &RayDifferential,
+        ray: &RayDifferential,
+        max_camera_vertices: usize,
         lambda: &mut SampledWavelengths,
         sampler: &mut Sampler,
         scratch_buffer: &mut MemoryArena,
-        _visible_surface: Option<&mut VisibleSurface>,
     ) -> SampledSpectrum {
         let light_sampler = match self.light_sampler.as_ref() {
             Some(ls) => ls,
             None => return SampledSpectrum::zero(),
         };
 
-        let mut camera_vertices: Vec<Vertex> = Vec::with_capacity(self.max_depth as usize + 2);
+        let mut camera_vertices: Vec<Vertex> = Vec::with_capacity(max_camera_vertices);
         let n_camera = generate_camera_subpath(
             &self.base.base,
             &self.base.camera,
-            r,
+            ray,
             lambda,
             sampler,
             scratch_buffer,
-            self.max_depth as usize + 2,
+            max_camera_vertices,
             &mut camera_vertices,
             self.regularize,
         );
@@ -1509,6 +1503,48 @@ impl RayIntegrator for BDPTIntegrator {
             }
         }
         l
+    }
+}
+
+impl Integrator for BDPTIntegrator {
+    fn render(&mut self) -> Result<(), PbrtError> {
+        RayIntegratorBase::render(self)
+    }
+    fn get_camera(&self) -> Arc<Camera> {
+        self.base.camera.clone()
+    }
+}
+
+impl RayIntegrator for BDPTIntegrator {
+    fn preprocess(&mut self, _sampler: &mut Sampler) {
+        match LightSampler::create(&self.light_sample_strategy, &self.base.base) {
+            Ok(ls) => self.light_sampler = Some(ls),
+            Err(e) => log::warn!("BDPTIntegrator: {:?}", e),
+        }
+    }
+
+    fn li(
+        &self,
+        r: &RayDifferential,
+        lambda: &mut SampledWavelengths,
+        sampler: &mut Sampler,
+        scratch_buffer: &mut MemoryArena,
+        _visible_surface: Option<&mut VisibleSurface>,
+    ) -> SampledSpectrum {
+        let max_camera_vertices = self.max_depth as usize + 2;
+        self.connect_paths(r, max_camera_vertices, lambda, sampler, scratch_buffer)
+    }
+
+    fn trace_light_paths(
+        &self,
+        time: Float,
+        lambda: &mut SampledWavelengths,
+        sampler: &mut Sampler,
+        scratch_buffer: &mut MemoryArena,
+    ) {
+        // Paths with the camera as their only vertex do not use the ray.
+        let ray = RayDifferential::from(&unused_camera_ray(time));
+        self.connect_paths(&ray, 1, lambda, sampler, scratch_buffer);
     }
 
     fn get_sampler(&self) -> Arc<RwLock<Sampler>> {
