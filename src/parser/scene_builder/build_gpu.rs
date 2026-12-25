@@ -99,7 +99,6 @@ impl SceneBuilder {
     }
 
     pub fn build_gpu_ir_node(&self) -> Result<Arc<RwLock<Node>>, PbrtError> {
-        self.check_gpu_medium_support()?;
         self.warn_gpu_animated_transforms();
         let camera_transform = self.build_camera_transform()?;
         let render_from_world = camera_transform.render_from_world();
@@ -195,6 +194,8 @@ impl SceneBuilder {
                     name: light.base.base.name.clone(),
                     params,
                     transform: node_transform(&light.base.render_from_object.primary()),
+                    // Flat IR drops this: only paths that start at a light need it,
+                    // and the GPU integrators start all paths at the camera.
                     medium: resolve_node_medium(&light.medium, &named_media)?,
                 },
             }));
@@ -234,32 +235,6 @@ impl SceneBuilder {
                 );
             }
         }
-    }
-
-    /// Rejects medium references whose data is not represented in the GPU IR.
-    /// Homogeneous shape and camera media are preserved in Node IR and
-    /// validated during flattening; lights still lack an initial-medium field
-    /// in Flat IR.
-    fn check_gpu_medium_support(&self) -> Result<(), PbrtError> {
-        let mut light_media: Vec<String> = self
-            .lights
-            .iter()
-            .filter(|light| !light.medium.is_empty())
-            .map(|light| {
-                format!(
-                    "light \"{}\" (medium=\"{}\")",
-                    light.base.base.name, light.medium
-                )
-            })
-            .collect();
-        light_media.sort();
-        if light_media.is_empty() {
-            return Ok(());
-        }
-        Err(PbrtError::error(&format!(
-            "GPU backend does not support light Medium references yet: {}.",
-            light_media.join(", "),
-        )))
     }
 
     /// Like the CPU, a material may only reference materials declared before it.
