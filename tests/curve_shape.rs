@@ -292,3 +292,34 @@ fn curves_shape_matches_direct_hits_and_finite_shadow_rays() {
         }
     }
 }
+
+#[test]
+fn ribbons_are_as_wide_as_a_flat_strip_from_every_direction() {
+    let mut params = ParameterDictionary::new();
+    params.add_string("type", "ribbon");
+    params.add_point(
+        "P",
+        &[-3.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 3.0, 0.0, 0.0],
+    );
+    params.add_float("width", 0.5);
+    params.add_point("normal N", &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+    let identity = Transform::identity();
+    let shapes = create_curve_shape(&identity, &identity, false, &params).unwrap();
+    for d in [
+        Vector3f::new(0.0, 0.0, -1.0),
+        Vector3f::new(1.0, 0.0, -0.3),
+        Vector3f::new(0.0, 1.0, -0.5),
+        Vector3f::new(1.0, 0.7, -0.4),
+    ] {
+        let d = d.normalize();
+        // The ribbon lies in z = 0 and reaches from y = -0.25 to 0.25.
+        for (y, expected) in [(0.0, true), (0.23, true), (-0.23, true), (0.27, false)] {
+            let origin = Point3f::new(0.1, y, 0.0) - 4.0 * d;
+            let ray = Ray::new(&origin, &d, Float::INFINITY, 0.0);
+            let hit = shapes
+                .iter()
+                .any(|shape| shape.intersect_p(&ray, Float::INFINITY));
+            assert_eq!(hit, expected, "{d:?} at y = {y}");
+        }
+    }
+}
