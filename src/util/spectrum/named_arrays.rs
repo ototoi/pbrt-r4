@@ -5,7 +5,7 @@
 
 use crate::util::base::Float;
 
-pub(super) const ACES_Illum_D60: [Float; 214] = [
+pub const ACES_Illum_D60: [Float; 214] = [
     300.0, 0.02928, 305.0, 1.28964, 310.0, 2.55, 315.0, 9.0338, 320.0, 15.5176, 325.0, 21.94705,
     330.0, 28.3765, 335.0, 29.93335, 340.0, 31.4902, 345.0, 33.75765, 350.0, 36.0251, 355.0,
     37.2032, 360.0, 38.3813, 365.0, 40.6445, 370.0, 42.9077, 375.0, 42.05735, 380.0, 41.207, 385.0,
@@ -28,7 +28,7 @@ pub(super) const ACES_Illum_D60: [Float; 214] = [
     62.2491, 830.0, 63.7793,
 ];
 
-pub(super) const Ag_eta: [Float; 112] = [
+pub const Ag_eta: [Float; 112] = [
     298.75705, 1.519, 302.400421, 1.496, 306.133759, 1.4325, 309.960449, 1.323, 313.884003,
     1.142062, 317.908142, 0.932, 322.036835, 0.719062, 326.274139, 0.526, 330.624481, 0.388125,
     335.092377, 0.294, 339.682678, 0.253313, 344.400482, 0.238, 349.251221, 0.221438, 354.240509,
@@ -44,7 +44,7 @@ pub(super) const Ag_eta: [Float; 112] = [
     855.063293, 0.151938, 885.601257, 0.163,
 ];
 
-pub(super) const Ag_k: [Float; 112] = [
+pub const Ag_k: [Float; 112] = [
     298.75705, 1.08, 302.400421, 0.882, 306.133759, 0.761063, 309.960449, 0.647, 313.884003,
     0.550875, 317.908142, 0.504, 322.036835, 0.554375, 326.274139, 0.663, 330.624481, 0.818563,
     335.092377, 0.986, 339.682678, 1.120687, 344.400482, 1.24, 349.251221, 1.34525, 354.240509,
@@ -60,7 +60,7 @@ pub(super) const Ag_k: [Float; 112] = [
     885.601257, 5.95,
 ];
 
-pub(super) const Al_eta: [Float; 112] = [
+pub const Al_eta: [Float; 112] = [
     298.75705, 0.273375, 302.400421, 0.28, 306.133759, 0.286813, 309.960449, 0.294, 313.884003,
     0.301875, 317.908142, 0.31, 322.036835, 0.317875, 326.274139, 0.326, 330.624481, 0.33475,
     335.092377, 0.344, 339.682678, 0.353813, 344.400482, 0.364, 349.251221, 0.374375, 354.240509,
@@ -75,7 +75,7 @@ pub(super) const Al_eta: [Float; 112] = [
     774.901123, 2.63, 799.897949, 2.8, 826.561157, 2.74, 855.063293, 2.58, 885.601257, 2.24,
 ];
 
-pub(super) const Al_k: [Float; 112] = [
+pub const Al_k: [Float; 112] = [
     298.75705, 3.59375, 302.400421, 3.64, 306.133759, 3.689375, 309.960449, 3.74, 313.884003,
     3.789375, 317.908142, 3.84, 322.036835, 3.894375, 326.274139, 3.95, 330.624481, 4.005,
     335.092377, 4.06, 339.682678, 4.11375, 344.400482, 4.17, 349.251221, 4.23375, 354.240509, 4.3,
@@ -90,7 +90,7 @@ pub(super) const Al_k: [Float; 112] = [
     855.063293, 8.21, 885.601257, 8.21,
 ];
 
-pub(super) const Au_eta: [Float; 112] = [
+pub const Au_eta: [Float; 112] = [
     298.75705, 1.795, 302.400421, 1.812, 306.133759, 1.822625, 309.960449, 1.83, 313.884003,
     1.837125, 317.908142, 1.84, 322.036835, 1.83425, 326.274139, 1.824, 330.624481, 1.812,
     335.092377, 1.798, 339.682678, 1.782, 344.400482, 1.766, 349.251221, 1.7525, 354.240509, 1.74,
@@ -106,7 +106,7 @@ pub(super) const Au_eta: [Float; 112] = [
     885.601257, 0.21,
 ];
 
-pub(super) const Au_k: [Float; 112] = [
+pub const Au_k: [Float; 112] = [
     298.75705, 1.920375, 302.400421, 1.92, 306.133759, 1.918875, 309.960449, 1.916, 313.884003,
     1.911375, 317.908142, 1.904, 322.036835, 1.891375, 326.274139, 1.878, 330.624481, 1.86825,
     335.092377, 1.86, 339.682678, 1.85175, 344.400482, 1.846, 349.251221, 1.84525, 354.240509,
@@ -122,7 +122,7 @@ pub(super) const Au_k: [Float; 112] = [
     885.601257, 5.88,
 ];
 
-pub(super) const CIE_Illum_A: [Float; 214] = [
+pub const CIE_Illum_A: [Float; 214] = [
     300.0, 0.930483, 305.0, 1.12821, 310.0, 1.35769, 315.0, 1.62219, 320.0, 1.92508, 325.0, 2.2698,
     330.0, 2.65981, 335.0, 3.09861, 340.0, 3.58968, 345.0, 4.13648, 350.0, 4.74238, 355.0, 5.4107,
     360.0, 6.14462, 365.0, 6.9472, 370.0, 7.82135, 375.0, 8.7698, 380.0, 9.7951, 385.0, 10.8996,
@@ -146,7 +146,7 @@ pub(super) const CIE_Illum_A: [Float; 214] = [
     258.071014, 825.0, 259.86499, 830.0, 261.60199,
 ];
 
-pub(super) const CIE_Illum_D5000: [Float; 214] = [
+pub const CIE_Illum_D5000: [Float; 214] = [
     300.0, 0.0192, 305.0, 1.0366, 310.0, 2.054, 315.0, 4.913, 320.0, 7.772, 325.0, 11.2557, 330.0,
     14.7395, 335.0, 16.339001, 340.0, 17.938601, 345.0, 19.4667, 350.0, 20.9949, 355.0, 22.459999,
     360.0, 23.9251, 365.0, 25.433901, 370.0, 26.942699, 375.0, 25.701799, 380.0, 24.461, 385.0,
@@ -170,7 +170,7 @@ pub(super) const CIE_Illum_D5000: [Float; 214] = [
     820.0, 61.138699, 825.0, 62.712101, 830.0, 64.2855,
 ];
 
-pub(super) const CIE_Illum_D6500: [Float; 214] = [
+pub const CIE_Illum_D6500: [Float; 214] = [
     300.0, 0.0341, 305.0, 1.6643, 310.0, 3.2945, 315.0, 11.7652, 320.0, 20.236, 325.0, 28.644699,
     330.0, 37.053501, 335.0, 38.501099, 340.0, 39.948799, 345.0, 42.430199, 350.0, 44.911701,
     355.0, 45.775002, 360.0, 46.638302, 365.0, 49.363701, 370.0, 52.0891, 375.0, 51.032299, 380.0,
@@ -194,7 +194,7 @@ pub(super) const CIE_Illum_D6500: [Float; 214] = [
     815.0, 54.699799, 820.0, 57.440601, 825.0, 58.876499, 830.0, 60.3125,
 ];
 
-pub(super) const CIE_Illum_F1: [Float; 162] = [
+pub const CIE_Illum_F1: [Float; 162] = [
     380.0, 1.87, 385.0, 2.36, 390.0, 2.94, 395.0, 3.47, 400.0, 5.17, 405.0, 19.49, 410.0, 6.13,
     415.0, 6.24, 420.0, 7.01, 425.0, 7.79, 430.0, 8.56, 435.0, 43.669998, 440.0, 16.940001, 445.0,
     10.72, 450.0, 11.35, 455.0, 11.89, 460.0, 12.37, 465.0, 12.75, 470.0, 13.0, 475.0, 13.15,
@@ -209,7 +209,7 @@ pub(super) const CIE_Illum_F1: [Float; 162] = [
     750.0, 0.69, 755.0, 0.64, 760.0, 0.68, 765.0, 0.69, 770.0, 0.61, 775.0, 0.52, 780.0, 0.43,
 ];
 
-pub(super) const CIE_Illum_F10: [Float; 162] = [
+pub const CIE_Illum_F10: [Float; 162] = [
     380.0, 1.11, 385.0, 0.63, 390.0, 0.62, 395.0, 0.57, 400.0, 1.48, 405.0, 12.16, 410.0, 2.12,
     415.0, 2.7, 420.0, 3.74, 425.0, 5.14, 430.0, 6.75, 435.0, 34.389999, 440.0, 14.86, 445.0, 10.4,
     450.0, 10.76, 455.0, 10.67, 460.0, 10.11, 465.0, 9.27, 470.0, 8.29, 475.0, 7.29, 480.0, 7.91,
@@ -224,7 +224,7 @@ pub(super) const CIE_Illum_F10: [Float; 162] = [
     755.0, 0.17, 760.0, 0.21, 765.0, 0.22, 770.0, 0.17, 775.0, 0.12, 780.0, 0.09,
 ];
 
-pub(super) const CIE_Illum_F11: [Float; 162] = [
+pub const CIE_Illum_F11: [Float; 162] = [
     380.0, 0.91, 385.0, 0.63, 390.0, 0.46, 395.0, 0.37, 400.0, 1.29, 405.0, 12.68, 410.0, 1.59,
     415.0, 1.79, 420.0, 2.46, 425.0, 3.33, 430.0, 4.49, 435.0, 33.939999, 440.0, 12.13, 445.0,
     6.95, 450.0, 7.19, 455.0, 7.12, 460.0, 6.72, 465.0, 6.13, 470.0, 5.46, 475.0, 4.79, 480.0,
@@ -239,7 +239,7 @@ pub(super) const CIE_Illum_F11: [Float; 162] = [
     760.0, 0.32, 765.0, 0.26, 770.0, 0.16, 775.0, 0.12, 780.0, 0.09,
 ];
 
-pub(super) const CIE_Illum_F12: [Float; 162] = [
+pub const CIE_Illum_F12: [Float; 162] = [
     380.0, 0.96, 385.0, 0.64, 390.0, 0.45, 395.0, 0.33, 400.0, 1.19, 405.0, 12.48, 410.0, 1.12,
     415.0, 0.94, 420.0, 1.08, 425.0, 1.37, 430.0, 1.78, 435.0, 29.049999, 440.0, 7.9, 445.0, 2.65,
     450.0, 2.71, 455.0, 2.65, 460.0, 2.49, 465.0, 2.33, 470.0, 2.1, 475.0, 1.91, 480.0, 3.01,
@@ -254,7 +254,7 @@ pub(super) const CIE_Illum_F12: [Float; 162] = [
     760.0, 0.21, 765.0, 0.19, 770.0, 0.15, 775.0, 0.1, 780.0, 0.05,
 ];
 
-pub(super) const CIE_Illum_F2: [Float; 162] = [
+pub const CIE_Illum_F2: [Float; 162] = [
     380.0, 1.18, 385.0, 1.48, 390.0, 1.84, 395.0, 2.15, 400.0, 3.44, 405.0, 15.69, 410.0, 3.85,
     415.0, 3.74, 420.0, 4.19, 425.0, 4.62, 430.0, 5.06, 435.0, 34.98, 440.0, 11.81, 445.0, 6.27,
     450.0, 6.63, 455.0, 6.93, 460.0, 7.19, 465.0, 7.4, 470.0, 7.54, 475.0, 7.62, 480.0, 7.65,
@@ -269,7 +269,7 @@ pub(super) const CIE_Illum_F2: [Float; 162] = [
     750.0, 0.47, 755.0, 0.43, 760.0, 0.46, 765.0, 0.47, 770.0, 0.4, 775.0, 0.33, 780.0, 0.27,
 ];
 
-pub(super) const CIE_Illum_F3: [Float; 162] = [
+pub const CIE_Illum_F3: [Float; 162] = [
     380.0, 0.82, 385.0, 1.02, 390.0, 1.26, 395.0, 1.44, 400.0, 2.57, 405.0, 14.36, 410.0, 2.7,
     415.0, 2.45, 420.0, 2.73, 425.0, 3.0, 430.0, 3.28, 435.0, 31.85, 440.0, 9.47, 445.0, 4.02,
     450.0, 4.25, 455.0, 4.44, 460.0, 4.59, 465.0, 4.72, 470.0, 4.8, 475.0, 4.86, 480.0, 4.87,
@@ -284,7 +284,7 @@ pub(super) const CIE_Illum_F3: [Float; 162] = [
     750.0, 0.39, 755.0, 0.35, 760.0, 0.38, 765.0, 0.39, 770.0, 0.33, 775.0, 0.28, 780.0, 0.21,
 ];
 
-pub(super) const CIE_Illum_F4: [Float; 162] = [
+pub const CIE_Illum_F4: [Float; 162] = [
     380.0, 0.57, 385.0, 0.7, 390.0, 0.87, 395.0, 0.98, 400.0, 2.01, 405.0, 13.75, 410.0, 1.95,
     415.0, 1.59, 420.0, 1.76, 425.0, 1.93, 430.0, 2.1, 435.0, 30.280001, 440.0, 8.03, 445.0, 2.55,
     450.0, 2.7, 455.0, 2.82, 460.0, 2.91, 465.0, 2.99, 470.0, 3.04, 475.0, 3.08, 480.0, 3.09,
@@ -299,7 +299,7 @@ pub(super) const CIE_Illum_F4: [Float; 162] = [
     755.0, 0.33, 760.0, 0.35, 765.0, 0.36, 770.0, 0.31, 775.0, 0.26, 780.0, 0.19,
 ];
 
-pub(super) const CIE_Illum_F5: [Float; 162] = [
+pub const CIE_Illum_F5: [Float; 162] = [
     380.0, 1.87, 385.0, 2.35, 390.0, 2.92, 395.0, 3.45, 400.0, 5.1, 405.0, 18.91, 410.0, 6.0,
     415.0, 6.11, 420.0, 6.85, 425.0, 7.58, 430.0, 8.31, 435.0, 40.759998, 440.0, 16.059999, 445.0,
     10.32, 450.0, 10.91, 455.0, 11.4, 460.0, 11.83, 465.0, 12.17, 470.0, 12.4, 475.0, 12.54, 480.0,
@@ -314,7 +314,7 @@ pub(super) const CIE_Illum_F5: [Float; 162] = [
     750.0, 0.62, 755.0, 0.59, 760.0, 0.62, 765.0, 0.64, 770.0, 0.55, 775.0, 0.47, 780.0, 0.4,
 ];
 
-pub(super) const CIE_Illum_F6: [Float; 162] = [
+pub const CIE_Illum_F6: [Float; 162] = [
     380.0, 1.05, 385.0, 1.31, 390.0, 1.63, 395.0, 1.9, 400.0, 3.11, 405.0, 14.8, 410.0, 3.43,
     415.0, 3.3, 420.0, 3.68, 425.0, 4.07, 430.0, 4.45, 435.0, 32.610001, 440.0, 10.74, 445.0, 5.48,
     450.0, 5.78, 455.0, 6.03, 460.0, 6.25, 465.0, 6.41, 470.0, 6.52, 475.0, 6.58, 480.0, 6.59,
@@ -329,7 +329,7 @@ pub(super) const CIE_Illum_F6: [Float; 162] = [
     760.0, 0.39, 765.0, 0.41, 770.0, 0.33, 775.0, 0.26, 780.0, 0.21,
 ];
 
-pub(super) const CIE_Illum_F7: [Float; 162] = [
+pub const CIE_Illum_F7: [Float; 162] = [
     380.0, 2.56, 385.0, 3.18, 390.0, 3.84, 395.0, 4.53, 400.0, 6.15, 405.0, 19.370001, 410.0, 7.37,
     415.0, 7.05, 420.0, 7.71, 425.0, 8.41, 430.0, 9.15, 435.0, 44.139999, 440.0, 17.52, 445.0,
     11.35, 450.0, 12.0, 455.0, 12.58, 460.0, 13.08, 465.0, 13.45, 470.0, 13.71, 475.0, 13.88,
@@ -344,7 +344,7 @@ pub(super) const CIE_Illum_F7: [Float; 162] = [
     750.0, 1.62, 755.0, 1.54, 760.0, 1.45, 765.0, 1.32, 770.0, 1.17, 775.0, 0.99, 780.0, 0.81,
 ];
 
-pub(super) const CIE_Illum_F8: [Float; 162] = [
+pub const CIE_Illum_F8: [Float; 162] = [
     380.0, 1.21, 385.0, 1.5, 390.0, 1.81, 395.0, 2.13, 400.0, 3.17, 405.0, 13.08, 410.0, 3.83,
     415.0, 3.45, 420.0, 3.86, 425.0, 4.42, 430.0, 5.09, 435.0, 34.099998, 440.0, 12.42, 445.0,
     7.68, 450.0, 8.6, 455.0, 9.46, 460.0, 10.24, 465.0, 10.84, 470.0, 11.33, 475.0, 11.71, 480.0,
@@ -359,7 +359,7 @@ pub(super) const CIE_Illum_F8: [Float; 162] = [
     750.0, 2.65, 755.0, 2.51, 760.0, 2.37, 765.0, 2.15, 770.0, 1.89, 775.0, 1.61, 780.0, 1.32,
 ];
 
-pub(super) const CIE_Illum_F9: [Float; 162] = [
+pub const CIE_Illum_F9: [Float; 162] = [
     380.0, 0.9, 385.0, 1.12, 390.0, 1.36, 395.0, 1.6, 400.0, 2.59, 405.0, 12.8, 410.0, 3.05, 415.0,
     2.56, 420.0, 2.86, 425.0, 3.3, 430.0, 3.82, 435.0, 32.619999, 440.0, 10.77, 445.0, 5.84, 450.0,
     6.57, 455.0, 7.25, 460.0, 7.86, 465.0, 8.35, 470.0, 8.75, 475.0, 9.06, 480.0, 9.31, 485.0,
@@ -374,7 +374,7 @@ pub(super) const CIE_Illum_F9: [Float; 162] = [
     755.0, 2.14, 760.0, 2.02, 765.0, 1.83, 770.0, 1.61, 775.0, 1.38, 780.0, 1.12,
 ];
 
-pub(super) const CuZn_eta: [Float; 122] = [
+pub const CuZn_eta: [Float; 122] = [
     290.0, 1.358, 300.0, 1.388, 310.0, 1.419, 320.0, 1.446, 330.0, 1.473, 340.0, 1.494, 350.0,
     1.504, 360.0, 1.503, 370.0, 1.497, 380.0, 1.487, 390.0, 1.471, 400.0, 1.445, 410.0, 1.405,
     420.0, 1.35, 430.0, 1.278, 440.0, 1.191, 450.0, 1.094, 460.0, 0.994, 470.0, 0.9, 480.0, 0.816,
@@ -387,7 +387,7 @@ pub(super) const CuZn_eta: [Float; 122] = [
     890.0, 0.515,
 ];
 
-pub(super) const CuZn_k: [Float; 122] = [
+pub const CuZn_k: [Float; 122] = [
     290.0, 1.688, 300.0, 1.731, 310.0, 1.764, 320.0, 1.789, 330.0, 1.807, 340.0, 1.815, 350.0,
     1.815, 360.0, 1.815, 370.0, 1.818, 380.0, 1.818, 390.0, 1.813, 400.0, 1.805, 410.0, 1.794,
     420.0, 1.786, 430.0, 1.784, 440.0, 1.797, 450.0, 1.829, 460.0, 1.883, 470.0, 1.957, 480.0,
@@ -400,7 +400,7 @@ pub(super) const CuZn_k: [Float; 122] = [
     5.423, 880.0, 5.5, 890.0, 5.575,
 ];
 
-pub(super) const Cu_eta: [Float; 112] = [
+pub const Cu_eta: [Float; 112] = [
     298.75705, 1.400313, 302.400421, 1.38, 306.133759, 1.358438, 309.960449, 1.34, 313.884003,
     1.329063, 317.908142, 1.325, 322.036835, 1.3325, 326.274139, 1.34, 330.624481, 1.334375,
     335.092377, 1.325, 339.682678, 1.317812, 344.400482, 1.31, 349.251221, 1.300313, 354.240509,
@@ -416,7 +416,7 @@ pub(super) const Cu_eta: [Float; 112] = [
     885.601257, 0.3,
 ];
 
-pub(super) const Cu_k: [Float; 112] = [
+pub const Cu_k: [Float; 112] = [
     298.75705, 1.662125, 302.400421, 1.687, 306.133759, 1.703313, 309.960449, 1.72, 313.884003,
     1.744563, 317.908142, 1.77, 322.036835, 1.791625, 326.274139, 1.81, 330.624481, 1.822125,
     335.092377, 1.834, 339.682678, 1.85175, 344.400482, 1.872, 349.251221, 1.89425, 354.240509,
@@ -432,7 +432,7 @@ pub(super) const Cu_k: [Float; 112] = [
     855.063293, 5.485625, 885.601257, 5.717,
 ];
 
-pub(super) const GlassBAF10_eta: [Float; 54] = [
+pub const GlassBAF10_eta: [Float; 54] = [
     350.0,
     1.712688085,
     371.0,
@@ -489,7 +489,7 @@ pub(super) const GlassBAF10_eta: [Float; 54] = [
     1.657077375,
 ];
 
-pub(super) const GlassBK7_eta: [Float; 58] = [
+pub const GlassBK7_eta: [Float; 58] = [
     300.0,
     1.552770264,
     322.0,
@@ -550,7 +550,7 @@ pub(super) const GlassBK7_eta: [Float; 58] = [
     1.508742673,
 ];
 
-pub(super) const GlassFK51A_eta: [Float; 58] = [
+pub const GlassFK51A_eta: [Float; 58] = [
     290.0,
     1.51457772,
     312.0,
@@ -611,7 +611,7 @@ pub(super) const GlassFK51A_eta: [Float; 58] = [
     1.481011011,
 ];
 
-pub(super) const GlassLASF9_eta: [Float; 52] = [
+pub const GlassLASF9_eta: [Float; 52] = [
     370.0,
     1.919972555,
     391.0,
@@ -666,7 +666,7 @@ pub(super) const GlassLASF9_eta: [Float; 52] = [
     1.827898974,
 ];
 
-pub(super) const GlassSF10_eta: [Float; 52] = [
+pub const GlassSF10_eta: [Float; 52] = [
     380.0,
     1.790578895,
     401.0,
@@ -721,7 +721,7 @@ pub(super) const GlassSF10_eta: [Float; 52] = [
     1.706664046,
 ];
 
-pub(super) const GlassSF11_eta: [Float; 52] = [
+pub const GlassSF11_eta: [Float; 52] = [
     370.0,
     1.870021617,
     391.0,
@@ -776,7 +776,7 @@ pub(super) const GlassSF11_eta: [Float; 52] = [
     1.759521632,
 ];
 
-pub(super) const GlassSF5_eta: [Float; 52] = [
+pub const GlassSF5_eta: [Float; 52] = [
     370.0,
     1.728654985,
     391.0,
@@ -831,7 +831,7 @@ pub(super) const GlassSF5_eta: [Float; 52] = [
     1.654930079,
 ];
 
-pub(super) const MgO_eta: [Float; 60] = [
+pub const MgO_eta: [Float; 60] = [
     309.950012, 1.798, 330.613007, 1.785, 351.118988, 1.7768, 355.549011, 1.7755, 360.932007,
     1.7732, 361.141998, 1.77318, 364.968994, 1.77186, 382.065002, 1.7668, 386.712006, 1.7655,
     393.337982, 1.7638, 404.634003, 1.76104, 430.935028, 1.7557, 435.781982, 1.75471, 457.82901,
@@ -841,7 +841,7 @@ pub(super) const MgO_eta: [Float; 60] = [
     690.695984, 1.73191, 706.439026, 1.73101, 767.677979, 1.72872,
 ];
 
-pub(super) const MgO_k: [Float; 60] = [
+pub const MgO_k: [Float; 60] = [
     309.950012, 0.0, 330.613007, 0.0, 351.118988, 0.0, 355.549011, 1e-06, 360.932007, 1e-06,
     361.141998, 1e-06, 364.968994, 0.0, 382.065002, 0.0, 386.712006, 0.0, 393.337982, 0.0,
     404.634003, 0.0, 430.935028, 0.0, 435.781982, 0.0, 457.82901, 0.0, 477.949036, 0.0, 486.004974,
@@ -850,7 +850,7 @@ pub(super) const MgO_k: [Float; 60] = [
     667.635986, 0.0, 690.695984, 0.0, 706.439026, 0.0, 767.677979, 0.0,
 ];
 
-pub(super) const TiO2_eta: [Float; 68] = [
+pub const TiO2_eta: [Float; 68] = [
     305.972015, 3.84, 317.979004, 5.38, 334.990997, 4.22, 344.007019, 4.36, 359.988007, 3.87,
     388.044006, 3.49, 399.935028, 3.4, 412.031006, 3.24, 419.985992, 3.29, 439.957001, 3.2,
     460.037018, 3.13, 479.985016, 3.08, 499.919006, 3.03, 520.049988, 3.0, 539.044006, 2.95,
@@ -860,7 +860,7 @@ pub(super) const TiO2_eta: [Float; 68] = [
     839.973083, 2.78, 859.778015, 2.78, 879.915039, 2.77, 899.709961, 2.77,
 ];
 
-pub(super) const TiO2_k: [Float; 68] = [
+pub const TiO2_k: [Float; 68] = [
     305.972015, 1.95, 317.979004, 2.18, 334.990997, 0.788, 344.007019, 0.0, 359.988007, 0.251,
     388.044006, 0.0, 399.935028, 0.0, 412.031006, 0.022, 419.985992, 0.0, 439.957001, 0.0,
     460.037018, 0.0, 479.985016, 0.0, 499.919006, 0.0, 520.049988, 0.0, 539.044006, 0.0,
@@ -870,7 +870,7 @@ pub(super) const TiO2_k: [Float; 68] = [
     0.0, 879.915039, 0.0, 899.709961, 0.0,
 ];
 
-pub(super) const canon_eos_100d_b: [Float; 70] = [
+pub const canon_eos_100d_b: [Float; 70] = [
     380.0,
     0.0011342563,
     390.0,
@@ -943,7 +943,7 @@ pub(super) const canon_eos_100d_b: [Float; 70] = [
     0.0014271278,
 ];
 
-pub(super) const canon_eos_100d_g: [Float; 70] = [
+pub const canon_eos_100d_g: [Float; 70] = [
     380.0,
     0.0013633471,
     390.0,
@@ -1016,7 +1016,7 @@ pub(super) const canon_eos_100d_g: [Float; 70] = [
     0.0014271278,
 ];
 
-pub(super) const canon_eos_100d_r: [Float; 70] = [
+pub const canon_eos_100d_r: [Float; 70] = [
     380.0,
     0.0010345341,
     390.0,
@@ -1089,7 +1089,7 @@ pub(super) const canon_eos_100d_r: [Float; 70] = [
     0.0014271278,
 ];
 
-pub(super) const canon_eos_1dx_mkii_b: [Float; 70] = [
+pub const canon_eos_1dx_mkii_b: [Float; 70] = [
     380.0,
     0.0010143081,
     390.0,
@@ -1162,7 +1162,7 @@ pub(super) const canon_eos_1dx_mkii_b: [Float; 70] = [
     0.0006460381,
 ];
 
-pub(super) const canon_eos_1dx_mkii_g: [Float; 70] = [
+pub const canon_eos_1dx_mkii_g: [Float; 70] = [
     380.0,
     0.0016423543,
     390.0,
@@ -1235,7 +1235,7 @@ pub(super) const canon_eos_1dx_mkii_g: [Float; 70] = [
     0.0006460381,
 ];
 
-pub(super) const canon_eos_1dx_mkii_r: [Float; 70] = [
+pub const canon_eos_1dx_mkii_r: [Float; 70] = [
     380.0,
     0.0018162675,
     390.0,
@@ -1308,7 +1308,7 @@ pub(super) const canon_eos_1dx_mkii_r: [Float; 70] = [
     0.0006460381,
 ];
 
-pub(super) const canon_eos_200d_b: [Float; 70] = [
+pub const canon_eos_200d_b: [Float; 70] = [
     380.0,
     0.0051046667,
     390.0,
@@ -1381,7 +1381,7 @@ pub(super) const canon_eos_200d_b: [Float; 70] = [
     0.00096263,
 ];
 
-pub(super) const canon_eos_200d_g: [Float; 70] = [
+pub const canon_eos_200d_g: [Float; 70] = [
     380.0,
     0.0026624174,
     390.0,
@@ -1454,7 +1454,7 @@ pub(super) const canon_eos_200d_g: [Float; 70] = [
     0.00096263,
 ];
 
-pub(super) const canon_eos_200d_mkii_b: [Float; 70] = [
+pub const canon_eos_200d_mkii_b: [Float; 70] = [
     380.0,
     0.0013501344,
     390.0,
@@ -1527,7 +1527,7 @@ pub(super) const canon_eos_200d_mkii_b: [Float; 70] = [
     0.0006469792,
 ];
 
-pub(super) const canon_eos_200d_mkii_g: [Float; 70] = [
+pub const canon_eos_200d_mkii_g: [Float; 70] = [
     380.0,
     0.0014539172,
     390.0,
@@ -1600,7 +1600,7 @@ pub(super) const canon_eos_200d_mkii_g: [Float; 70] = [
     0.0006469792,
 ];
 
-pub(super) const canon_eos_200d_mkii_r: [Float; 70] = [
+pub const canon_eos_200d_mkii_r: [Float; 70] = [
     380.0,
     0.0010695663,
     390.0,
@@ -1673,7 +1673,7 @@ pub(super) const canon_eos_200d_mkii_r: [Float; 70] = [
     0.0006469792,
 ];
 
-pub(super) const canon_eos_200d_r: [Float; 70] = [
+pub const canon_eos_200d_r: [Float; 70] = [
     380.0,
     0.0029144141,
     390.0,
@@ -1746,7 +1746,7 @@ pub(super) const canon_eos_200d_r: [Float; 70] = [
     0.00096263,
 ];
 
-pub(super) const canon_eos_5d_b: [Float; 70] = [
+pub const canon_eos_5d_b: [Float; 70] = [
     380.0,
     0.000758327,
     390.0,
@@ -1819,7 +1819,7 @@ pub(super) const canon_eos_5d_b: [Float; 70] = [
     0.0039319256,
 ];
 
-pub(super) const canon_eos_5d_g: [Float; 70] = [
+pub const canon_eos_5d_g: [Float; 70] = [
     380.0,
     0.0013068288,
     390.0,
@@ -1892,7 +1892,7 @@ pub(super) const canon_eos_5d_g: [Float; 70] = [
     0.0039319256,
 ];
 
-pub(super) const canon_eos_5d_mkii_b: [Float; 70] = [
+pub const canon_eos_5d_mkii_b: [Float; 70] = [
     380.0,
     0.0010193366,
     390.0,
@@ -1965,7 +1965,7 @@ pub(super) const canon_eos_5d_mkii_b: [Float; 70] = [
     0.0008906563,
 ];
 
-pub(super) const canon_eos_5d_mkii_g: [Float; 70] = [
+pub const canon_eos_5d_mkii_g: [Float; 70] = [
     380.0,
     0.001320931,
     390.0,
@@ -2038,7 +2038,7 @@ pub(super) const canon_eos_5d_mkii_g: [Float; 70] = [
     0.0008906563,
 ];
 
-pub(super) const canon_eos_5d_mkii_r: [Float; 70] = [
+pub const canon_eos_5d_mkii_r: [Float; 70] = [
     380.0,
     0.0008013842,
     390.0,
@@ -2111,7 +2111,7 @@ pub(super) const canon_eos_5d_mkii_r: [Float; 70] = [
     0.0008906563,
 ];
 
-pub(super) const canon_eos_5d_mkiii_b: [Float; 70] = [
+pub const canon_eos_5d_mkiii_b: [Float; 70] = [
     380.0,
     0.0008019818,
     390.0,
@@ -2184,7 +2184,7 @@ pub(super) const canon_eos_5d_mkiii_b: [Float; 70] = [
     0.00068781,
 ];
 
-pub(super) const canon_eos_5d_mkiii_g: [Float; 70] = [
+pub const canon_eos_5d_mkiii_g: [Float; 70] = [
     380.0,
     0.0013908413,
     390.0,
@@ -2257,7 +2257,7 @@ pub(super) const canon_eos_5d_mkiii_g: [Float; 70] = [
     0.00068781,
 ];
 
-pub(super) const canon_eos_5d_mkiii_r: [Float; 70] = [
+pub const canon_eos_5d_mkiii_r: [Float; 70] = [
     380.0,
     0.0011192165,
     390.0,
@@ -2330,7 +2330,7 @@ pub(super) const canon_eos_5d_mkiii_r: [Float; 70] = [
     0.00068781,
 ];
 
-pub(super) const canon_eos_5d_mkiv_b: [Float; 70] = [
+pub const canon_eos_5d_mkiv_b: [Float; 70] = [
     380.0,
     0.0008804458,
     390.0,
@@ -2403,7 +2403,7 @@ pub(super) const canon_eos_5d_mkiv_b: [Float; 70] = [
     0.0008387341,
 ];
 
-pub(super) const canon_eos_5d_mkiv_g: [Float; 70] = [
+pub const canon_eos_5d_mkiv_g: [Float; 70] = [
     380.0,
     0.0015237515,
     390.0,
@@ -2476,7 +2476,7 @@ pub(super) const canon_eos_5d_mkiv_g: [Float; 70] = [
     0.0008387341,
 ];
 
-pub(super) const canon_eos_5d_mkiv_r: [Float; 70] = [
+pub const canon_eos_5d_mkiv_r: [Float; 70] = [
     380.0,
     0.0014688574,
     390.0,
@@ -2549,7 +2549,7 @@ pub(super) const canon_eos_5d_mkiv_r: [Float; 70] = [
     0.0008387341,
 ];
 
-pub(super) const canon_eos_5d_r: [Float; 70] = [
+pub const canon_eos_5d_r: [Float; 70] = [
     380.0,
     0.000785812,
     390.0,
@@ -2622,7 +2622,7 @@ pub(super) const canon_eos_5d_r: [Float; 70] = [
     0.0039319256,
 ];
 
-pub(super) const canon_eos_5ds_b: [Float; 70] = [
+pub const canon_eos_5ds_b: [Float; 70] = [
     380.0,
     0.0016633146,
     390.0,
@@ -2695,7 +2695,7 @@ pub(super) const canon_eos_5ds_b: [Float; 70] = [
     0.0014527802,
 ];
 
-pub(super) const canon_eos_5ds_g: [Float; 70] = [
+pub const canon_eos_5ds_g: [Float; 70] = [
     380.0,
     0.0024321118,
     390.0,
@@ -2768,7 +2768,7 @@ pub(super) const canon_eos_5ds_g: [Float; 70] = [
     0.0014527802,
 ];
 
-pub(super) const canon_eos_5ds_r: [Float; 70] = [
+pub const canon_eos_5ds_r: [Float; 70] = [
     380.0,
     0.0034636622,
     390.0,
@@ -2841,7 +2841,7 @@ pub(super) const canon_eos_5ds_r: [Float; 70] = [
     0.0014527802,
 ];
 
-pub(super) const canon_eos_m_b: [Float; 70] = [
+pub const canon_eos_m_b: [Float; 70] = [
     380.0,
     0.0031026783,
     390.0,
@@ -2914,7 +2914,7 @@ pub(super) const canon_eos_m_b: [Float; 70] = [
     0.0012172207,
 ];
 
-pub(super) const canon_eos_m_g: [Float; 70] = [
+pub const canon_eos_m_g: [Float; 70] = [
     380.0,
     0.0017905517,
     390.0,
@@ -2987,7 +2987,7 @@ pub(super) const canon_eos_m_g: [Float; 70] = [
     0.0012172207,
 ];
 
-pub(super) const canon_eos_m_r: [Float; 70] = [
+pub const canon_eos_m_r: [Float; 70] = [
     380.0,
     0.0017825097,
     390.0,
@@ -3060,7 +3060,7 @@ pub(super) const canon_eos_m_r: [Float; 70] = [
     0.0012172207,
 ];
 
-pub(super) const hasselblad_l1d_20c_b: [Float; 70] = [
+pub const hasselblad_l1d_20c_b: [Float; 70] = [
     380.0,
     0.0006132656,
     390.0,
@@ -3133,7 +3133,7 @@ pub(super) const hasselblad_l1d_20c_b: [Float; 70] = [
     0.0014381368,
 ];
 
-pub(super) const hasselblad_l1d_20c_g: [Float; 70] = [
+pub const hasselblad_l1d_20c_g: [Float; 70] = [
     380.0,
     0.0012616548,
     390.0,
@@ -3206,7 +3206,7 @@ pub(super) const hasselblad_l1d_20c_g: [Float; 70] = [
     0.0014381368,
 ];
 
-pub(super) const hasselblad_l1d_20c_r: [Float; 70] = [
+pub const hasselblad_l1d_20c_r: [Float; 70] = [
     380.0,
     0.000516085,
     390.0,
@@ -3279,7 +3279,7 @@ pub(super) const hasselblad_l1d_20c_r: [Float; 70] = [
     0.0014381368,
 ];
 
-pub(super) const nikon_d810_b: [Float; 70] = [
+pub const nikon_d810_b: [Float; 70] = [
     380.0,
     0.0004069572,
     390.0,
@@ -3352,7 +3352,7 @@ pub(super) const nikon_d810_b: [Float; 70] = [
     0.0007327226,
 ];
 
-pub(super) const nikon_d810_g: [Float; 70] = [
+pub const nikon_d810_g: [Float; 70] = [
     380.0,
     0.0011608845,
     390.0,
@@ -3425,7 +3425,7 @@ pub(super) const nikon_d810_g: [Float; 70] = [
     0.0007327226,
 ];
 
-pub(super) const nikon_d810_r: [Float; 70] = [
+pub const nikon_d810_r: [Float; 70] = [
     380.0,
     0.0005731852,
     390.0,
@@ -3498,7 +3498,7 @@ pub(super) const nikon_d810_r: [Float; 70] = [
     0.0007327226,
 ];
 
-pub(super) const nikon_d850_b: [Float; 70] = [
+pub const nikon_d850_b: [Float; 70] = [
     380.0,
     0.0023063903,
     390.0,
@@ -3571,7 +3571,7 @@ pub(super) const nikon_d850_b: [Float; 70] = [
     0.0015179675,
 ];
 
-pub(super) const nikon_d850_g: [Float; 70] = [
+pub const nikon_d850_g: [Float; 70] = [
     380.0,
     0.0012335691,
     390.0,
@@ -3644,7 +3644,7 @@ pub(super) const nikon_d850_g: [Float; 70] = [
     0.0015179675,
 ];
 
-pub(super) const nikon_d850_r: [Float; 70] = [
+pub const nikon_d850_r: [Float; 70] = [
     380.0,
     0.0013240464,
     390.0,
@@ -3717,7 +3717,7 @@ pub(super) const nikon_d850_r: [Float; 70] = [
     0.0015179675,
 ];
 
-pub(super) const sony_ilce_6400_b: [Float; 70] = [
+pub const sony_ilce_6400_b: [Float; 70] = [
     380.0,
     0.0011045913,
     390.0,
@@ -3790,7 +3790,7 @@ pub(super) const sony_ilce_6400_b: [Float; 70] = [
     0.0003404242,
 ];
 
-pub(super) const sony_ilce_6400_g: [Float; 70] = [
+pub const sony_ilce_6400_g: [Float; 70] = [
     380.0,
     0.0015642973,
     390.0,
@@ -3863,7 +3863,7 @@ pub(super) const sony_ilce_6400_g: [Float; 70] = [
     0.0003404242,
 ];
 
-pub(super) const sony_ilce_6400_r: [Float; 70] = [
+pub const sony_ilce_6400_r: [Float; 70] = [
     380.0,
     0.0008597859,
     390.0,
@@ -3936,7 +3936,7 @@ pub(super) const sony_ilce_6400_r: [Float; 70] = [
     0.0003404242,
 ];
 
-pub(super) const sony_ilce_7m3_b: [Float; 70] = [
+pub const sony_ilce_7m3_b: [Float; 70] = [
     380.0,
     0.0005175078,
     390.0,
@@ -4009,7 +4009,7 @@ pub(super) const sony_ilce_7m3_b: [Float; 70] = [
     0.0006031915,
 ];
 
-pub(super) const sony_ilce_7m3_g: [Float; 70] = [
+pub const sony_ilce_7m3_g: [Float; 70] = [
     380.0,
     0.0012680628,
     390.0,
@@ -4082,7 +4082,7 @@ pub(super) const sony_ilce_7m3_g: [Float; 70] = [
     0.0006031915,
 ];
 
-pub(super) const sony_ilce_7m3_r: [Float; 70] = [
+pub const sony_ilce_7m3_r: [Float; 70] = [
     380.0,
     0.0006375881,
     390.0,
@@ -4155,7 +4155,7 @@ pub(super) const sony_ilce_7m3_r: [Float; 70] = [
     0.0006031915,
 ];
 
-pub(super) const sony_ilce_7rm3_b: [Float; 70] = [
+pub const sony_ilce_7rm3_b: [Float; 70] = [
     380.0,
     0.0004888507,
     390.0,
@@ -4228,7 +4228,7 @@ pub(super) const sony_ilce_7rm3_b: [Float; 70] = [
     0.0008196538,
 ];
 
-pub(super) const sony_ilce_7rm3_g: [Float; 70] = [
+pub const sony_ilce_7rm3_g: [Float; 70] = [
     380.0,
     0.0013278869,
     390.0,
@@ -4301,7 +4301,7 @@ pub(super) const sony_ilce_7rm3_g: [Float; 70] = [
     0.0008196538,
 ];
 
-pub(super) const sony_ilce_7rm3_r: [Float; 70] = [
+pub const sony_ilce_7rm3_r: [Float; 70] = [
     380.0,
     0.0007139237,
     390.0,
@@ -4374,7 +4374,7 @@ pub(super) const sony_ilce_7rm3_r: [Float; 70] = [
     0.0008196538,
 ];
 
-pub(super) const sony_ilce_9_b: [Float; 70] = [
+pub const sony_ilce_9_b: [Float; 70] = [
     380.0,
     0.0006061621,
     390.0,
@@ -4447,7 +4447,7 @@ pub(super) const sony_ilce_9_b: [Float; 70] = [
     0.0005996684,
 ];
 
-pub(super) const sony_ilce_9_g: [Float; 70] = [
+pub const sony_ilce_9_g: [Float; 70] = [
     380.0,
     0.0013884016,
     390.0,
@@ -4520,7 +4520,7 @@ pub(super) const sony_ilce_9_g: [Float; 70] = [
     0.0005996684,
 ];
 
-pub(super) const sony_ilce_9_r: [Float; 70] = [
+pub const sony_ilce_9_r: [Float; 70] = [
     380.0,
     0.0006438935,
     390.0,
@@ -4596,7 +4596,7 @@ pub(super) const sony_ilce_9_r: [Float; 70] = [
 /// Lookup an interleaved (lambda, value) table plus the v4
 /// `normalize` flag (true for illuminants; false for metal /
 /// glass eta-k and camera response curves).
-pub(super) fn named_piecewise_data(name: &str) -> Option<(&'static [Float], bool)> {
+pub fn named_piecewise_data(name: &str) -> Option<(&'static [Float], bool)> {
     match name {
         "canon_eos_100d_b" => Some((&canon_eos_100d_b, false)),
         "canon_eos_100d_g" => Some((&canon_eos_100d_g, false)),

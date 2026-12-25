@@ -430,10 +430,7 @@ fn equivalent_instruction(first: &Instruction, second: &Instruction) -> bool {
     }
 }
 
-pub(super) fn equivalent_program(
-    first: &TypedTextureProgram,
-    second: &TypedTextureProgram,
-) -> bool {
+pub fn equivalent_program(first: &TypedTextureProgram, second: &TypedTextureProgram) -> bool {
     first.slot_types == second.slot_types
         && first.slot_last_use == second.slot_last_use
         && first.result == second.result

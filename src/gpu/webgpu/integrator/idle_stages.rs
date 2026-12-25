@@ -59,7 +59,7 @@ fn light_sample_stage(kind: LightKind) -> ComputeStageId {
 }
 
 /// Stages whose queues can never receive work for this scene.
-pub(super) fn idle_stages(
+pub fn idle_stages(
     material_kinds: impl IntoIterator<Item = MaterialKind>,
     light_kinds: impl IntoIterator<Item = LightKind>,
     have_media: bool,

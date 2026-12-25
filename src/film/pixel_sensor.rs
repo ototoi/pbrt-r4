@@ -5,7 +5,7 @@ use crate::util::spectrum::*;
 use super::swatch_reflectances::{swatch_reflectances, N_SWATCH_REFLECTANCES};
 use log::*;
 
-pub(super) mod precomputed {
+pub mod precomputed {
     include!(concat!(env!("OUT_DIR"), "/pixel_sensor_data.rs"));
 }
 
