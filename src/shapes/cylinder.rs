@@ -360,12 +360,13 @@ impl Cylinder {
             .transform_point_with_abs_error(&p_obj, &p_obj_error);
         let uv = Point2f::new(phi / phi_max, (p_obj.z - z_min) / (z_max - z_min));
         let it = Interaction::from_surface_sample_with_uv(&p, &p_error, &n, &uv);
-        let pdf = 1.0 / self.area();
+        let pdf = self.base.world_area_pdf(Float::recip(self.area()), &n);
         return Some((it, pdf));
     }
 
-    pub fn pdf(&self, _inter: &Interaction) -> Float {
-        Float::recip(self.area())
+    pub fn pdf(&self, inter: &Interaction) -> Float {
+        self.base
+            .world_area_pdf(Float::recip(self.area()), &inter.get_n())
     }
 
     pub fn sample_from(&self, inter: &Interaction, u: &Point2f) -> Option<(Interaction, Float)> {
@@ -392,8 +393,11 @@ impl Cylinder {
             let isect_light = si.intr;
             assert!(isect_light.n.length() > 0.0);
 
-            let pdf = Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
-                / (Vector3f::abs_dot(&isect_light.n, &(-*wi)) * self.area());
+            let area_pdf = self
+                .base
+                .world_area_pdf(Float::recip(self.area()), &isect_light.n);
+            let pdf = area_pdf * Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
+                / Vector3f::abs_dot(&isect_light.n, &(-*wi));
             if pdf.is_infinite() {
                 return 0.0;
             }
