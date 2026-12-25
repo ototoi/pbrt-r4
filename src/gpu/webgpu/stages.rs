@@ -88,6 +88,7 @@ pub enum ResourceId {
     BSSRDFWork,
     BSSRDFResults,
     LightSampleWork,
+    LensData,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -357,6 +358,7 @@ pub fn canonical_wavefront_bindings() -> Vec<BindingSpec> {
     }
     for (binding, resource) in [
         (79, ResourceId::Filter),
+        (84, ResourceId::LensData),
         (66, ResourceId::BSSRDFMaterial),
         (67, ResourceId::BSSRDFTable),
         (68, ResourceId::BSSRDFValues),

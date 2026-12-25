@@ -283,6 +283,7 @@ fn perspective_camera_upload_includes_finite_minimum_ray_differentials() {
         screen_window: [-1.0, 1.0, -1.0, 1.0],
         medium: u32::MAX,
         motion: None,
+        lens: None,
     };
     let viewport = flat::Viewport {
         resolution: [64, 32],
@@ -401,6 +402,7 @@ fn perspective_camera_upload_decomposes_camera_motion() {
             transform_times: [0.0, 2.0],
             shutter: [0.5, 1.5],
         }),
+        lens: None,
     };
     let viewport = flat::Viewport {
         resolution: [64, 32],

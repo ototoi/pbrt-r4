@@ -28,10 +28,10 @@ use std::sync::RwLock;
 
 #[derive(Debug, Clone, Copy)]
 pub struct LensElementInterface {
-    curvature_radius: Float,
-    thickness: Float,
-    eta: Float,
-    aperture_radius: Float,
+    pub curvature_radius: Float,
+    pub thickness: Float,
+    pub eta: Float,
+    pub aperture_radius: Float,
 }
 
 #[derive(Clone)]
@@ -504,6 +504,19 @@ impl RealisticCamera {
             exit_pupil_bounds,
             entrance_radius,
         }
+    }
+
+    /// The lens elements from the scene to the film, focused.
+    pub fn element_interfaces(&self) -> &[LensElementInterface] {
+        &self.base.element_interfaces
+    }
+
+    pub fn all_exit_pupil_bounds(&self) -> &[Bounds2f] {
+        &self.exit_pupil_bounds
+    }
+
+    pub fn aperture_image(&self) -> Option<&Image> {
+        self.base.aperture_image.as_deref()
     }
 
     // private methods

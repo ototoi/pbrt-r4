@@ -403,7 +403,7 @@ impl super::WavefrontPathIntegrator {
             workgroups_x,
             workgroups_y,
         );
-        // Every pixel emits a primary ray, so the current-ray queue's
+        // Every pixel emits at most one primary ray, so the current-ray queue's
         // count is final as soon as generate_camera_rays completes.
         dispatch(
             encoder,

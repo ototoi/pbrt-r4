@@ -15,6 +15,7 @@ const CAMERA_KIND_PERSPECTIVE: u32 = 0;
 const CAMERA_KIND_ORTHOGRAPHIC: u32 = 1;
 const CAMERA_KIND_SPHERICAL_EQUAL_AREA: u32 = 2;
 const CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR: u32 = 3;
+const CAMERA_KIND_REALISTIC: u32 = 4;
 
 pub fn camera_uniform(
     camera: &flat::Camera,
@@ -73,7 +74,7 @@ pub fn camera_uniform(
         camera.kind,
         CameraKind::SphericalEqualArea | CameraKind::SphericalEquirectangular
     );
-    let lens_radius = if is_spherical {
+    let lens_radius = if is_spherical || camera.lens.is_some() {
         0.0
     } else {
         camera.lens_radius
@@ -81,7 +82,11 @@ pub fn camera_uniform(
     // `screen_window` already incorporates the frame aspect ratio. Do not
     // apply the viewport aspect ratio a second time here.
     // Spherical cameras map the raster to the unit square instead.
-    let [xmin, xmax, ymin, ymax] = if is_spherical {
+    // A realistic camera maps it to the film, where the image is upside down.
+    let [xmin, xmax, ymin, ymax] = if let Some(lens) = &camera.lens {
+        let [x, y] = lens.film_extent;
+        [x, -x, y, -y]
+    } else if is_spherical {
         [0.0, 1.0, 1.0, 0.0]
     } else {
         camera.screen_window
@@ -119,6 +124,12 @@ pub fn camera_uniform(
         CameraKind::Orthographic if lens_radius > 0.0 => None,
         // The rays of neighboring pixels are parallel.
         CameraKind::Orthographic => Some([[0.0; 3]; 2]),
+        // Not finite if no ray through the center of the pupil leaves the lens.
+        CameraKind::Realistic => camera
+            .lens
+            .as_ref()
+            .map(|lens| lens.min_dir_differentials)
+            .filter(|differentials| differentials.iter().flatten().all(|v| v.is_finite())),
         CameraKind::SphericalEqualArea | CameraKind::SphericalEquirectangular => Some(
             minimum_spherical_camera_direction_differentials(camera.kind, [width, height]),
         ),
@@ -127,6 +138,8 @@ pub fn camera_uniform(
     let [min_pos_differential_x, min_pos_differential_y] =
         if camera.kind == CameraKind::Orthographic {
             [[dx, 0.0, 0.0, 0.0], [0.0, -dy, 0.0, 0.0]]
+        } else if let (Some(lens), Some(_)) = (&camera.lens, differentials) {
+            lens.min_pos_differentials.map(|[x, y, z]| [x, y, z, 0.0])
         } else {
             [[0.0; 4]; 2]
         };
@@ -157,6 +170,7 @@ pub fn camera_uniform(
         kind: match camera.kind {
             CameraKind::Perspective => CAMERA_KIND_PERSPECTIVE,
             CameraKind::Orthographic => CAMERA_KIND_ORTHOGRAPHIC,
+            CameraKind::Realistic => CAMERA_KIND_REALISTIC,
             CameraKind::SphericalEqualArea => CAMERA_KIND_SPHERICAL_EQUAL_AREA,
             CameraKind::SphericalEquirectangular => CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR,
         },
@@ -171,6 +185,33 @@ pub fn camera_uniform(
         motion_animated: u32::from(motion.animated),
         motion_padding: [0; 3],
     })
+}
+
+/// Contents of `lens_data` in the shaders: counts, sizes, the elements, the exit
+/// pupil bounds and the aperture image.
+pub fn lens_data(camera: &flat::Camera) -> Vec<[f32; 4]> {
+    let Some(lens) = &camera.lens else {
+        return vec![[0.0; 4]];
+    };
+    let [width, height] = lens.aperture_resolution;
+    let counts = [
+        lens.elements.len() as f32,
+        lens.exit_pupil_bounds.len() as f32,
+        width as f32,
+        height as f32,
+    ];
+    let rear_z = lens.elements.last().map_or(0.0, |element| element[1]);
+    let aperture = lens.aperture.chunks(4).map(|values| {
+        let mut packed = [0.0; 4];
+        packed[..values.len()].copy_from_slice(values);
+        packed
+    });
+    [counts, [0.5 * lens.film_diagonal, rear_z, 0.0, 0.0]]
+        .into_iter()
+        .chain(lens.elements.iter().copied())
+        .chain(lens.exit_pupil_bounds.iter().copied())
+        .chain(aperture)
+        .collect()
 }
 
 struct CameraMotionUniform {
