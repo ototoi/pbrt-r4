@@ -157,6 +157,21 @@ pub fn eval_bezier(cp: &[Point3f], u: Float) -> (Point3f, Vector3f) {
     return (cp3, deriv);
 }
 
+/// The part of a ribbon's width that a ray along `d` sees.
+///
+/// pbrt-v4 uses the cosine between the normal and the ray instead, which makes
+/// ribbons too narrow for rays that run along the curve.
+fn ribbon_narrowing(n: &Normal3f, dpdu: &Vector3f, d: &Vector3f) -> Float {
+    let across = Vector3f::cross(n, dpdu);
+    let facing = Vector3f::cross(d, dpdu);
+    let lengths = across.length() * facing.length();
+    if lengths > 0.0 {
+        Vector3f::abs_dot(&across, &facing) / lengths
+    } else {
+        0.0
+    }
+}
+
 #[inline]
 fn transform_lookat(e: &Point3f, l: &Point3f, u: &Vector3f) -> Transform {
     return Transform::look_at(e.x, e.y, e.z, l.x, l.y, l.z, u.x, u.y, u.z);
@@ -386,7 +401,8 @@ fn recursive_intersect(
             if let Some(n) = normals {
                 // Scale _hitWidth_ based on ribbon orientation
                 n_hit = n.interpolate(u);
-                hit_width *= Vector3f::abs_dot(&n_hit, &ray.d) / ray_length;
+                let (_, dpdu) = eval_bezier(&common.cp_obj, u);
+                hit_width *= ribbon_narrowing(&n_hit, &dpdu, &ray.d);
             }
         }
 
@@ -737,6 +753,8 @@ impl Curve {
         let (n_obj, p_obj) = match &common.normals {
             Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
                 let n = normals.interpolate(u_curve);
+                // The given normal may lean along the curve; the ribbon cannot.
+                let n = (n - n.dot(&tangent) * tangent).normalize();
                 let n = if u.y < 0.5 { n } else { -n };
                 // The strip that a ray sees turns around the center line. Start
                 // just in front of that line, where no ray can hit the strip.
@@ -768,14 +786,7 @@ impl Curve {
         let u = inter.get_uv().x;
         let width = lerp(u, common.width[0], common.width[1]);
         let is_ribbon = common.curves.curve_type == CurveType::Ribbon && common.normals.is_some();
-        // Rays see a ribbon narrower by the sine of their angle to the curve.
-        // This is its average over the light leaving a side.
-        const RIBBON_NARROWING: Float = 8.0 / (3.0 * PI);
-        let around = if is_ribbon {
-            2.0 * width * RIBBON_NARROWING
-        } else {
-            PI * width
-        };
+        let around = if is_ribbon { 2.0 * width } else { PI * width };
         let pdf = self.strip_pdf(u, around);
         common.curves.base.world_area_pdf(pdf, &inter.get_n())
     }
@@ -794,7 +805,8 @@ impl Curve {
         let width = lerp(u, common.width[0], common.width[1]);
         match &common.normals {
             Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
-                width * Vector3f::abs_dot(&normals.interpolate(u), d)
+                let (_, dpdu) = eval_bezier(&common.cp_obj, u);
+                width * ribbon_narrowing(&normals.interpolate(u), &dpdu, d)
             }
             _ => width,
         }
