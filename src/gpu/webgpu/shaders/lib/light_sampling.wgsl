@@ -55,6 +55,38 @@ fn append_light_sample_work(ray_index: u32, source_kind: u32, selection: LightSe
     );
 }
 
+// Sphere::Sample() of pbrt-v4 for a point outside the sphere.
+fn sample_sphere_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32>, cone: f32, lambda: vec4<f32>, samples: RaySamples) -> DirectLightSample {
+    let light_payload = load_light_payload(work.light_index);
+    let sphere = light_sampling_models[light_payload].world_to_light0;
+    let to_center = sphere.xyz - light_sample_origin;
+    let sin_max = sphere.w / length(to_center);
+    let one_minus_cos = cone * samples.direct.y;
+    let sin2 = one_minus_cos * (2.0 - one_minus_cos);
+    // Angle at the center of the sphere to the sampled point.
+    let cos_alpha = sin2 / sin_max
+        + (1.0 - one_minus_cos) * sqrt(max(0.0, 1.0 - sin2 / (sin_max * sin_max)));
+    let sin_alpha = sqrt(max(0.0, 1.0 - cos_alpha * cos_alpha));
+    let phi = 2.0 * PI * samples.direct.z;
+    let axis = normalize(to_center);
+    let normal = -(sin_alpha * cos(phi) * coordinate_system_x(axis)
+        + sin_alpha * sin(phi) * coordinate_system_y(axis) + cos_alpha * axis);
+    let position = sphere.xyz + sphere.w * normal;
+    // All triangles of the sphere emit the same.
+    let radiance = load_area_light_spectrum(work.light_index, vec2<f32>(0.0), lambda)
+        * load_light_scale(work.light_index) * load_area_distribution(light_payload, 0u).emission_scale;
+    return DirectLightSample(
+        vec4<f32>(normalize(position - light_sample_origin), work.selection_pmf / (2.0 * PI * cone)),
+        radiance,
+        position,
+        LIGHT_KIND_AREA,
+        gamma(5.0) * abs(position),
+        1u,
+        normal,
+        1u,
+    );
+}
+
 fn sample_area_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32>, lambda: vec4<f32>, samples: RaySamples) -> DirectLightSample {
     let light_index = work.light_index;
     let light_kind = load_light_kind(light_index);
@@ -67,6 +99,10 @@ fn sample_area_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32
     var wi = vec3<f32>(0.0);
     var distance_squared = 1.0;
 
+        let cone = area_light_sphere_cone(light_payload, light_sample_origin);
+        if (cone > 0.0) {
+            return sample_sphere_light_at(work, light_sample_origin, cone, lambda, samples);
+        }
         let total_area = load_area_total(light_payload);
         let distribution_count = load_area_distribution_count(light_payload);
         if (total_area <= 0.0 || distribution_count == 0u) {

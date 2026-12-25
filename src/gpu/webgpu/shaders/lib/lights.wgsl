@@ -93,6 +93,18 @@ fn area_light_is_two_sided(index: u32) -> bool {
     return (load_area_word(index, 7u) & AREA_LIGHT_FLAG_TWO_SIDED) != 0u;
 }
 
+/// 1 - cos of the half angle of the cone that a sphere light fills as seen
+/// from `p`, or 0 if the light is sampled by its triangles.
+fn area_light_sphere_cone(index: u32, p: vec3<f32>) -> f32 {
+    if ((load_area_word(index, 7u) & AREA_LIGHT_FLAG_SPHERE) == 0u) { return 0.0; }
+    let sphere = light_sampling_models[index].world_to_light0;
+    let to_center = sphere.xyz - p;
+    let sin2_max = sphere.w * sphere.w / dot(to_center, to_center);
+    // Inside the sphere. Also catches NaN.
+    if (!(sin2_max < 1.0)) { return 0.0; }
+    return sin2_max / (1.0 + sqrt(1.0 - sin2_max));
+}
+
 fn load_point_position(index: u32) -> vec3<f32> {
     if (index >= arrayLength(&light_records)) { set_render_error(); return vec3<f32>(0.0); }
     let model_index = light_records[index].sampling_model;

@@ -65,7 +65,9 @@ impl BaseShape {
     }
 }
 
-fn uniform_scale(axes: &[Vector3f; 3]) -> Option<Float> {
+/// The scale of a transform with these axes, or `None` if it is not the same in
+/// every direction.
+pub fn uniform_scale(axes: &[Vector3f; 3]) -> Option<Float> {
     const TOLERANCE: Float = 1e-4;
     let scale2 = axes[0].length_squared();
     let close = |value: Float, expected: Float| Float::abs(value - expected) <= TOLERANCE * scale2;

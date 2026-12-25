@@ -8,6 +8,9 @@ pub const INVALID_INDEX: u32 = u32::MAX;
 
 pub const AREA_LIGHT_FLAG_TWO_SIDED: u32 = 1 << 0;
 pub const AREA_LIGHT_FLAG_ZERO_ALPHA_SAMPLE_ONLY: u32 = 1 << 1;
+/// The light is a whole sphere, sampled by the cone that it fills as seen from
+/// a point. The first row of `world_to_light` is its center and radius.
+pub const AREA_LIGHT_FLAG_SPHERE: u32 = 1 << 2;
 
 pub fn area_light_flags(two_sided: bool, zero_alpha_sample_only: bool) -> u32 {
     (if two_sided {

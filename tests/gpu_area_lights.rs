@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use pbrt_r4::gpu::flat::{flatten_node, Scene, INVALID_INDEX};
-use pbrt_r4::gpu::node::tessellate_shapes;
+use pbrt_r4::gpu::flat::{flatten_node, Scene, AREA_LIGHT_FLAG_SPHERE, INVALID_INDEX};
+use pbrt_r4::gpu::node::{prepare_triangle_meshes, tessellate_shapes};
 use pbrt_r4::parser::{parse_string, scene_builder::SceneBuilder};
 use pbrt_r4::util::imageio::read_image::read_image;
 
@@ -50,6 +50,7 @@ fn flatten(source: &str) -> Result<Scene, String> {
     parse_string(source, &mut builder).unwrap();
     let root = builder.build_gpu_ir_node().map_err(|e| e.to_string())?;
     tessellate_shapes(&mut root.write().unwrap()).map_err(|e| e.to_string())?;
+    prepare_triangle_meshes(&mut root.write().unwrap()).map_err(|e| e.to_string())?;
     flatten_node(root).map_err(|e| e.to_string())
 }
 
@@ -145,5 +146,79 @@ fn renders_match_the_cpu() {
                 );
             }
         }
+    }
+}
+
+/// Center and radius of the light if it is sampled by the cone that it fills.
+fn sampled_sphere(light: &str, shape: &str) -> Option<[f32; 4]> {
+    let flat = flatten(&scene(light, shape)).unwrap();
+    let model = &flat.lights.sampling_models[0];
+    (model.flags & AREA_LIGHT_FLAG_SPHERE != 0).then_some(model.world_to_light[0])
+}
+
+#[test]
+fn only_whole_spheres_are_sampled_by_their_cone() {
+    let sphere = r#"Shape "sphere" "float radius" .5"#;
+    let moved = format!("Translate 1 2 3 Rotate 40 1 2 3 Scale 2 2 -2 {sphere}");
+    let [x, y, z, radius] = sampled_sphere("", &moved).unwrap();
+    // Relative to the camera at (0, -6, 3).
+    for (actual, expected) in [(x, 1.0), (y, 8.0), (z, 0.0), (radius, 1.0)] {
+        assert!(
+            (actual - expected).abs() < 1e-5,
+            "{actual} is not {expected}"
+        );
+    }
+    let reversed = format!("ReverseOrientation {sphere}");
+    assert!(sampled_sphere(r#""bool twosided" true"#, &reversed).is_some());
+
+    for shape in [
+        reversed,
+        format!(r#"{sphere} "float phimax" 200"#),
+        format!(r#"{sphere} "float zmin" -.2"#),
+        format!(r#"{sphere} "float zmax" .2"#),
+        format!(r#"{sphere} "float alpha" .5"#),
+        format!("Scale 1 2 1 {sphere}"),
+        r#"Shape "disk""#.to_string(),
+    ] {
+        assert_eq!(sampled_sphere("", &shape), None, "{shape}");
+    }
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn sphere_lights_match_the_cpu() {
+    let color = r#""rgb L" [9 6 3]"#;
+    let both_sides = format!(r#"{color} "bool twosided" true"#);
+    let small = r#"Translate 0 0 2.5 Shape "sphere" "float radius" .3"#;
+    let room = r#"Translate 0 -3 0 Shape "sphere" "float radius" 9"#;
+    // Every sample is clamped, so choosing points on the far side would halve
+    // the brightness of the floor.
+    let clamp = |source: String| {
+        source.replace(
+            r#"Film "rgb""#,
+            r#"Film "rgb" "float maxcomponentvalue" .01"#,
+        )
+    };
+    let fog = |source: String| {
+        let medium = r#"MakeNamedMedium "fog" "string type" "homogeneous"
+    "rgb sigma_a" [.02 .02 .02] "rgb sigma_s" [.1 .12 .15]
+MediumInterface "" "fog"
+"#;
+        format!("{medium}{source}")
+    };
+    for (name, source) in [
+        ("plain", scene(color, small)),
+        ("clamped", clamp(scene(color, small))),
+        ("power", scene(r#""float power" 60"#, small)),
+        ("scaled", scene(color, &format!("Scale .5 .5 .5 {small}"))),
+        ("fog", fog(scene(color, small))),
+        ("inside", scene(&both_sides, room)),
+    ] {
+        let cpu = render(&source, false);
+        let gpu = render(&source, true);
+        // The lower half, without the light itself.
+        let sum = |image: &[[f32; 3]]| -> f32 { image[image.len() / 2..].iter().flatten().sum() };
+        let ratio = sum(&gpu) / sum(&cpu);
+        assert!((ratio - 1.0).abs() < 0.02, "{name}: {ratio}");
     }
 }
