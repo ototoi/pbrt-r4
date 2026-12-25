@@ -722,6 +722,8 @@ impl RayIntegrator for VolPathIntegrator {
                     r_u *= bsample.pdf / bsample.pdf[0];
                     let mut pi = ssi.to_surface();
                     pi.wo = bsample.wo;
+                    // pbrt-v4 drops the medium here on the CPU, but not on the GPU.
+                    pi.medium_interface = isect.medium_interface.clone();
                     prev_intr_ctx = LightSampleContext::from(&Interaction::Surface(pi.clone()));
 
                     any_non_specular_bounces = true;
