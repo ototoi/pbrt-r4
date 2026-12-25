@@ -60,7 +60,7 @@ fn normalize_pixel_applies_splat_scale_only_to_splats() {
 fn add_splat_packet_filters_footprint_and_clamps_sensor_rgb() {
     let bounds = Bounds2i::new(&Point2i::new(0, 0), &Point2i::new(4, 4));
     let splat_pixels = new_atomic_rgb_buffer(bounds.area() as usize);
-    let sensor = PixelSensor::create("cie1931", 100.0, 0.0).unwrap();
+    let sensor = PixelSensor::create("cie1931", 1.0, 100.0, 0.0).unwrap();
     let filter = Filter::Triangle(TriangleFilter::new(&Vector2f::new(1.0, 1.0)));
     let lambda = SampledWavelengths::sample_visible(0.37);
     let spectrum = SampledSpectrum::new(4.0);
@@ -88,7 +88,7 @@ fn add_splat_packet_filters_footprint_and_clamps_sensor_rgb() {
 #[test]
 fn box_splat_does_not_deposit_into_conservative_bounds_neighbors() {
     let bounds = Bounds2i::new(&Point2i::new(0, 0), &Point2i::new(4, 4));
-    let sensor = PixelSensor::create("cie1931", 100.0, 0.0).unwrap();
+    let sensor = PixelSensor::create("cie1931", 1.0, 100.0, 0.0).unwrap();
     let filter = Filter::Box(BoxFilter::new(&Vector2f::new(0.5, 0.5)));
     let lambda = SampledWavelengths::sample_visible(0.37);
     let spectrum = SampledSpectrum::new(1.0);

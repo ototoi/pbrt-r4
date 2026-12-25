@@ -14,7 +14,7 @@ fn make_tile() -> FilmTile {
     let pixel_bounds = Bounds2i::from(((0, 0), (3, 3)));
     let filter_radius = Vector2f::new(1.5, 1.5);
     let filter_table = Arc::new([1.0; FT_SZ]);
-    let sensor = PixelSensor::create("cie1931", 100.0, 0.0).unwrap();
+    let sensor = PixelSensor::create("cie1931", 1.0, 100.0, 0.0).unwrap();
     FilmTile::new(
         &pixel_bounds,
         &filter_radius,

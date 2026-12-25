@@ -8,9 +8,9 @@ fn create_film_accepts_rgb_gbuffer_and_spectral() {
     let params = ParameterDictionary::new();
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    assert!(Film::create("rgb", &params, &filter).is_ok());
-    assert!(Film::create("gbuffer", &params, &filter).is_ok());
-    assert!(Film::create("spectral", &params, &filter).is_ok());
+    assert!(Film::create("rgb", &params, 1.0, &filter).is_ok());
+    assert!(Film::create("gbuffer", &params, 1.0, &filter).is_ok());
+    assert!(Film::create("spectral", &params, 1.0, &filter).is_ok());
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn create_film_rejects_unknown_type() {
     let params = ParameterDictionary::new();
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    assert!(Film::create("unknown_film_type", &params, &filter).is_err());
+    assert!(Film::create("unknown_film_type", &params, 1.0, &filter).is_err());
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn create_film_prefers_cropwindow_over_pixelbounds() {
     params.add_int("yresolution", 200);
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let film = Film::create("rgb", &params, &filter).expect("film should create");
+    let film = Film::create("rgb", &params, 1.0, &filter).expect("film should create");
     let film = film.read().unwrap();
     assert_eq!(
         film.get_pixel_bounds(),
@@ -51,7 +51,7 @@ fn create_film_supports_pixelbounds() {
     params.add_int("yresolution", 64);
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let film = Film::create("rgb", &params, &filter).expect("film should create");
+    let film = Film::create("rgb", &params, 1.0, &filter).expect("film should create");
     let film = film.read().unwrap();
     assert_eq!(
         film.get_pixel_bounds(),
@@ -66,7 +66,7 @@ fn create_film_respects_sensor_and_iso_parameters() {
     params.add_float("iso", 150.0);
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let film = Film::create("rgb", &params, &filter).expect("film should create");
+    let film = Film::create("rgb", &params, 1.0, &filter).expect("film should create");
     let film = film.read().unwrap();
     let sensor = film.base().pixel_sensor();
     assert_eq!(sensor.sensor_name(), "canon_eos_5d_mkiv");
@@ -78,7 +78,7 @@ fn create_rgb_film_defaults_to_cie1931_sensor_and_pbrt_exr_filename() {
     let params = ParameterDictionary::new();
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let film = Film::create("rgb", &params, &filter).expect("film should create");
+    let film = Film::create("rgb", &params, 1.0, &filter).expect("film should create");
     let film = film.read().unwrap();
     assert_eq!(film.base().pixel_sensor().sensor_name(), "cie1931");
     assert!(film.base().filename().ends_with("pbrt.exr"));
@@ -89,7 +89,7 @@ fn create_spectral_film_defaults_to_v4_lambda_range_and_bucket_count() {
     let params = ParameterDictionary::new();
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let film = Film::create("spectral", &params, &filter).expect("film should create");
+    let film = Film::create("spectral", &params, 1.0, &filter).expect("film should create");
     let film = film.read().unwrap();
     match &*film {
         Film::Spectral(s) => {
@@ -107,7 +107,7 @@ fn create_film_threads_maxcomponentvalue_into_film_tiles() {
     params.add_float("maxcomponentvalue", 12.5);
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    let film = Film::create("rgb", &params, &filter).expect("film should create");
+    let film = Film::create("rgb", &params, 1.0, &filter).expect("film should create");
     let film = film.read().unwrap();
     let tile = film.get_film_tile(&Bounds2i::from(((0, 0), (1, 1))));
     assert!((tile.max_sample_luminance - 12.5).abs() < 1e-6);
@@ -119,5 +119,5 @@ fn create_film_rejects_unknown_sensor() {
     params.add_string("sensor", "not-a-sensor");
     let filter =
         Filter::create("box", &ParameterDictionary::new()).expect("box filter should create");
-    assert!(Film::create("rgb", &params, &filter).is_err());
+    assert!(Film::create("rgb", &params, 1.0, &filter).is_err());
 }

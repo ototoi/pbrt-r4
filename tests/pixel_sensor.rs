@@ -3,13 +3,13 @@ use pbrt_r4::util::spectrum::{Spectrum, SpectrumType};
 
 #[test]
 fn unknown_sensor_is_rejected() {
-    assert!(PixelSensor::create("not-a-real-sensor", 100.0, 0.0).is_err());
+    assert!(PixelSensor::create("not-a-real-sensor", 1.0, 100.0, 0.0).is_err());
 }
 
 #[test]
 fn cie1931_sensor_iso_scales_output_linearly() {
-    let s100 = PixelSensor::create("cie1931", 100.0, 0.0).unwrap();
-    let s150 = PixelSensor::create("cie1931", 150.0, 0.0).unwrap();
+    let s100 = PixelSensor::create("cie1931", 1.0, 100.0, 0.0).unwrap();
+    let s150 = PixelSensor::create("cie1931", 1.0, 150.0, 0.0).unwrap();
     let spectrum = Spectrum::from_rgb(&[0.2, 0.4, 0.6], SpectrumType::Albedo);
     let rgb100 = s100.to_output_rgb(&spectrum);
     let rgb150 = s150.to_output_rgb(&spectrum);
@@ -21,7 +21,7 @@ fn cie1931_sensor_iso_scales_output_linearly() {
 
 #[test]
 fn canon_sensor_white_swatch_round_trip() {
-    let sensor = PixelSensor::create("canon_eos_5d_mkiv", 100.0, 0.0).unwrap();
+    let sensor = PixelSensor::create("canon_eos_5d_mkiv", 1.0, 100.0, 0.0).unwrap();
     let spectrum = Spectrum::from(1.0);
     let rgb = sensor.to_output_rgb(&spectrum);
     for c in rgb.iter() {
