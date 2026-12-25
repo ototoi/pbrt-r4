@@ -178,6 +178,8 @@ impl DiffuseAreaLight {
         } else {
             LightType::Area
         };
+        // Curves already emit in all directions, so there is no other side.
+        let two_sided = two_sided && !matches!(shape.as_ref(), Shape::Curve(_));
         Ok(DiffuseAreaLight::new(
             light2world,
             &mi,
