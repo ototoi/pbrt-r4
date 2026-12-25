@@ -118,6 +118,9 @@ pub struct LightResources {
     pub infinite_lights: Vec<Light>,
     pub bounds: Vec<LightBounds>,
     pub bvh: LightBVH,
+    /// A tree for each area light, from which its triangles are sampled. Empty
+    /// if the light sampler does not sample by importance.
+    pub triangle_bvhs: Vec<LightBVH>,
     pub primitive_distribution_map: PrimitiveDistributionMap,
     pub infinite_sampling: InfiniteLightResources,
 }

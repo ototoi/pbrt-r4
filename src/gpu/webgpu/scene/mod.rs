@@ -605,10 +605,16 @@ impl Scene {
             0,
         )?;
         material_table.debug_material_kind = INVALID_INDEX;
-        let light_bvh_data = LightBvhUploadData::from_packed(
+        let mut light_bvh_data = LightBvhUploadData::from_packed(
             packed_light_bvh.as_ref(),
             light_sampler_kind,
             light_table,
+        )?;
+        light_bvh_data.append_triangle_bvhs(&flat.lights)?;
+        validate_storage_array_size::<u32>(
+            &limits,
+            light_bvh_data.node_words.len(),
+            "light BVH nodes",
         )?;
         let mut light_table = light_bvh_data.table;
         let light_sampler_data = match light_sampler_kind {

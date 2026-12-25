@@ -1,4 +1,4 @@
-use super::{Bounds3, Light, LightBounds, INVALID_INDEX};
+use super::{area_triangle_bounds, Bounds3, Light, LightBoundInput, LightBounds, INVALID_INDEX};
 use crate::util::error::PbrtError;
 
 const N_BUCKETS: usize = 12;
@@ -67,7 +67,31 @@ pub fn build_light_bvh(
             "Light records and light bounds must have equal lengths.",
         ));
     }
-    if lights.len() > u32::MAX as usize {
+    build_bvh(light_bounds)
+}
+
+/// A tree over the triangles of each area light, in the order of the lights.
+/// The handles are indices into the triangle distribution of the light.
+pub fn build_triangle_bvhs(inputs: &[LightBoundInput]) -> Result<Vec<LightBVH>, PbrtError> {
+    let mut bvhs = Vec::new();
+    for input in inputs {
+        if let LightBoundInput::AreaGroup {
+            triangles,
+            emission_max,
+            scale,
+            two_sided,
+            ..
+        } = input
+        {
+            let bounds = area_triangle_bounds(triangles, *emission_max, *scale, *two_sided)?;
+            bvhs.push(build_bvh(&bounds)?);
+        }
+    }
+    Ok(bvhs)
+}
+
+fn build_bvh(light_bounds: &[LightBounds]) -> Result<LightBVH, PbrtError> {
+    if light_bounds.len() > u32::MAX as usize {
         return Err(PbrtError::error("Light count exceeds the u32 range."));
     }
 
@@ -92,12 +116,12 @@ pub fn build_light_bvh(
     let mut bvh = LightBVH {
         all_bounds,
         nodes: Vec::new(),
-        handle_to_leaf: vec![INVALID_INDEX; lights.len()],
+        handle_to_leaf: vec![INVALID_INDEX; light_bounds.len()],
         bounded_handles,
     };
     if !bvh.bounded_handles.is_empty() {
         let handles = bvh.bounded_handles.clone();
-        build_subtree(&mut bvh, lights, light_bounds, handles, INVALID_INDEX)?;
+        build_subtree(&mut bvh, light_bounds, handles, INVALID_INDEX)?;
     }
     Ok(bvh)
 }
@@ -207,7 +231,6 @@ pub fn bvh_light_sampler_pmf(
 
 fn build_subtree(
     bvh: &mut LightBVH,
-    _lights: &[Light],
     light_bounds: &[LightBounds],
     handles: Vec<u32>,
     parent: u32,
@@ -241,8 +264,8 @@ fn build_subtree(
         bounds: light_bounds[left_handles[0] as usize],
         parent,
     });
-    let left_child = build_subtree(bvh, _lights, light_bounds, left_handles, node_index)?;
-    let right_child = build_subtree(bvh, _lights, light_bounds, right_handles, node_index)?;
+    let left_child = build_subtree(bvh, light_bounds, left_handles, node_index)?;
+    let right_child = build_subtree(bvh, light_bounds, right_handles, node_index)?;
     let bounds = bvh.nodes[left_child as usize]
         .bounds()
         .union(bvh.nodes[right_child as usize].bounds())?;

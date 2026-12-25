@@ -1,14 +1,14 @@
 use super::image_infinite::ImageInfiniteDistributionTexel;
 use super::portal::{PortalDistributionTexel, PortalImageInfiniteLight};
 use super::{
-    build_light_bounds, build_light_bvh, identity_transform, inverse_linear_transform,
-    multiply_transform, transform_swaps_handedness, AreaTriangleInput, AttributeKind, AttributeRef,
-    AttributeResources, Camera, CameraKind, CameraMotion, DenseSpectrumBuilder, Film, Geometry,
-    GeometryResources, ImageInfiniteSamplingRecord, InfiniteLightResources, Instance,
-    InstanceMotion, Light, LightBoundInput, LightGeometryKind, LightKind, LightResources,
-    LightSamplingModel, MaterialKind, MaterialResources, Medium, Output, PrimitiveDistributionMap,
-    Scene, TabulatedBSSRDFTable, Transform, TriangleDistributionEntry, UnsupportedTexturePolicy,
-    Vertex, Viewport, BSSRDF, INVALID_INDEX,
+    build_light_bounds, build_light_bvh, build_triangle_bvhs, identity_transform,
+    inverse_linear_transform, multiply_transform, transform_swaps_handedness, AreaTriangleInput,
+    AttributeKind, AttributeRef, AttributeResources, Camera, CameraKind, CameraMotion,
+    DenseSpectrumBuilder, Film, Geometry, GeometryResources, ImageInfiniteSamplingRecord,
+    InfiniteLightResources, Instance, InstanceMotion, Light, LightBoundInput, LightGeometryKind,
+    LightKind, LightResources, LightSamplingModel, MaterialKind, MaterialResources, Medium, Output,
+    PrimitiveDistributionMap, Scene, TabulatedBSSRDFTable, Transform, TriangleDistributionEntry,
+    UnsupportedTexturePolicy, Vertex, Viewport, BSSRDF, INVALID_INDEX,
 };
 use crate::gpu::node::{
     Component, Integrator as NodeIntegrator, Material as NodeMaterial, Medium as NodeMedium,
@@ -106,6 +106,11 @@ pub fn flatten_node_with_material_override(
     let render_settings = render_settings(&builder.sampler, &builder.integrator)?;
     let light_bounds = build_light_bounds(&builder.lights.bound_inputs)?;
     let light_bvh = build_light_bvh(&builder.lights.records, &light_bounds)?;
+    // On the CPU every triangle is a light, chosen by the light sampler.
+    let triangle_bvhs = match render_settings.light_sampler.as_str() {
+        "bvh" | "exhaustive" => build_triangle_bvhs(&builder.lights.bound_inputs)?,
+        _ => Vec::new(),
+    };
     let mut texture_library = compile_texture_library(&builder.textures.root_specs)?;
     let image_offset = u32::try_from(texture_library.mipmaps.len())
         .map_err(|_| PbrtError::error("Texture mipmap table exceeds u32."))?;
@@ -191,6 +196,7 @@ pub fn flatten_node_with_material_override(
             infinite_lights: builder.lights.infinite_records,
             bounds: light_bounds,
             bvh: light_bvh,
+            triangle_bvhs,
             primitive_distribution_map,
             infinite_sampling: InfiniteLightResources {
                 portal_records: builder.lights.infinite_resources.portal_records,
