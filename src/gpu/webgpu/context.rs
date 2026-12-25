@@ -149,7 +149,6 @@ impl Context {
         texture_image_count: u32,
         texture_sampler_count: u32,
         geometry_page_count: u32,
-        subsurface_enabled: bool,
         report: Option<&BindingReport>,
     ) -> Result<Self, PbrtError> {
         let mut required_features = BASE_REQUIRED_FEATURES;
@@ -193,7 +192,6 @@ impl Context {
                     geometry_page_count,
                     texture_image_count,
                     texture_sampler_count,
-                    subsurface_enabled,
                 )
             })
             .transpose()?
@@ -299,7 +297,6 @@ impl Context {
             texture_image_count,
             texture_sampler_count,
             geometry_page_count,
-            false,
             report,
         )
     }

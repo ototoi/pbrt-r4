@@ -2,7 +2,6 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::bssrdf::BSSRDFProbePipeline;
 use super::context::Context;
 use super::film::Film;
 use super::noise::NoiseRuntimeResources;
@@ -41,5 +40,4 @@ pub struct WavefrontPathIntegrator {
     idle_stages: HashSet<ComputeStageId>,
     bssrdf_work: wgpu::Buffer,
     _bssrdf_results: wgpu::Buffer,
-    bssrdf_probe: Option<(BSSRDFProbePipeline, wgpu::BindGroup)>,
 }

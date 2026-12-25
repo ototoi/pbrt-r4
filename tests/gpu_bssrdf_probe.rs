@@ -9,7 +9,7 @@ use pbrt_r4::gpu::node::*;
 use pbrt_r4::gpu::webgpu::abi::{
     BSSRDFProbeResult, BSSRDFProbeWorkItem, BSSRDFTableRecord, QueueState,
 };
-use pbrt_r4::gpu::webgpu::bssrdf::{probe_shader_source, BSSRDFProbePipeline, BSSRDFTableData};
+use pbrt_r4::gpu::webgpu::bssrdf::BSSRDFTableData;
 use pbrt_r4::gpu::webgpu::context::Context;
 use pbrt_r4::gpu::webgpu::scene::Scene;
 use pbrt_r4::gpu::webgpu::shader::specialize_geometry_page_bindings;
@@ -124,13 +124,47 @@ fn plane_scene(context: &Context) -> Scene {
     .unwrap()
 }
 
+/// The probe stage alone, with only the resources that it needs here.
+fn probe_shader_source() -> String {
+    let source = [
+        "enable wgpu_ray_query;\nenable wgpu_binding_array;\n",
+        include_str!("../src/gpu/webgpu/shaders/types.wgsl"),
+        include_str!("shaders/bssrdf_probe_bindings.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/float.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/hash_u32.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/vecmath.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/animated_transform.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/interaction.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/bssrdf.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/sample_subsurface_probe.wgsl"),
+    ]
+    .join("\n");
+    specialize_geometry_page_bindings(source, 1)
+}
+
+fn probe_pipeline(context: &Context) -> wgpu::ComputePipeline {
+    let device = &context.device;
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(probe_shader_source().into()),
+    });
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None,
+        layout: None,
+        module: &module,
+        entry_point: Some("sample_subsurface_probe"),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
+
 fn run_probe(
     context: &Context,
     scene: &Scene,
     tables: &[TabulatedBSSRDFTable],
     items: &[BSSRDFProbeWorkItem],
 ) -> Vec<BSSRDFProbeResult> {
-    let pipeline = BSSRDFProbePipeline::new(&context.device).unwrap();
+    let pipeline = probe_pipeline(context);
     run_probe_pipeline(context, scene, tables, items, &pipeline)
 }
 
@@ -139,7 +173,7 @@ fn run_probe_pipeline(
     scene: &Scene,
     tables: &[TabulatedBSSRDFTable],
     items: &[BSSRDFProbeWorkItem],
-    pipeline: &BSSRDFProbePipeline,
+    pipeline: &wgpu::ComputePipeline,
 ) -> Vec<BSSRDFProbeResult> {
     let device = &context.device;
     let resources = BSSRDFTableData::from_flat(tables)
@@ -177,11 +211,42 @@ fn run_probe_pipeline(
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let group = pipeline
-        .bind_group(device, scene, &resources, &work, &output, &error)
-        .unwrap();
+    let mut entries = vec![wgpu::BindGroupEntry {
+        binding: 0,
+        resource: wgpu::BindingResource::AccelerationStructure(&scene.acceleration.tlas),
+    }];
+    let buffers = [
+        &scene.vertex_buffers[0],
+        &scene.index_buffers[0],
+        &scene.geometry_buffer,
+        &scene.instance_buffer,
+        &resources.records,
+        &resources.values,
+        &work,
+        &output,
+        &error,
+        &scene.instance_motion_buffer,
+    ];
+    entries.extend(
+        (1..)
+            .zip(buffers)
+            .map(|(binding, buffer)| wgpu::BindGroupEntry {
+                binding,
+                resource: buffer.as_entire_binding(),
+            }),
+    );
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &entries,
+    });
     let mut encoder = device.create_command_encoder(&Default::default());
-    pipeline.encode(&mut encoder, &group, items.len() as u32);
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups((items.len() as u32).div_ceil(64), 1, 1);
+    }
     encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, size);
     encoder.copy_buffer_to_buffer(&error, 0, &readback, size, 4);
     context.queue.submit(Some(encoder.finish()));
@@ -431,7 +496,7 @@ fn gpu_bssrdf_sp_pdf_and_normalized_fresnel_match_cpu() {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-    let probe_source = specialize_geometry_page_bindings(probe_shader_source(), 1);
+    let probe_source = probe_shader_source();
     let source = probe_source.split("fn bssrdf_segment_seed").next().unwrap();
     let scattering = include_str!("../src/gpu/webgpu/shaders/lib/scattering.wgsl");
     let fresnel = scattering
@@ -466,19 +531,16 @@ fn gpu_bssrdf_sp_pdf_and_normalized_fresnel_match_cpu() {
             label: None,
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-    let pipeline = BSSRDFProbePipeline {
-        pipeline: context
-            .device
-            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: None,
-                layout: Some(&pipeline_layout),
-                module: &module,
-                entry_point: Some("evaluate_bssrdf"),
-                compilation_options: Default::default(),
-                cache: None,
-            }),
-        profiler: None,
-    };
+    let pipeline = context
+        .device
+        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: None,
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some("evaluate_bssrdf"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
     let tables = [tabulate_bssrdf(0.0, 1.33), tabulate_bssrdf(0.4, 1.5)];
     let mut items = Vec::new();
     for table_index in 0..2 {
