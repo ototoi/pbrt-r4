@@ -26,6 +26,7 @@ use super::geometry::{
 
 mod alpha;
 mod filter;
+mod image_light;
 mod infinite_light;
 mod lights;
 mod material;

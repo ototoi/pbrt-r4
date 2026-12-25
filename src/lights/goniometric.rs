@@ -21,10 +21,10 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct GoniometricLight {
-    base: LightBase,
-    intensity: Spectrum,
-    scale: Float,
-    image: Image,
+    pub base: LightBase,
+    pub intensity: Spectrum,
+    pub scale: Float,
+    pub image: Image,
     distribution: PiecewiseConstant2D,
 }
 

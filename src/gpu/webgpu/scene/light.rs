@@ -6,9 +6,9 @@ use crate::util::error::PbrtError;
 use super::super::abi::{
     AttributeRef, ImageInfiniteDistributionTexel, ImageInfiniteSamplingRecord, LightRecord,
     LightSamplingModel, PortalDistributionTexel, PortalImageInfiniteRecord,
-    TriangleDistributionEntry, LIGHT_KIND_AREA, LIGHT_KIND_DISTANT, LIGHT_KIND_IMAGE_INFINITE,
-    LIGHT_KIND_POINT, LIGHT_KIND_PORTAL_IMAGE_INFINITE, LIGHT_KIND_SPOT,
-    LIGHT_KIND_UNIFORM_INFINITE,
+    TriangleDistributionEntry, LIGHT_KIND_AREA, LIGHT_KIND_DISTANT, LIGHT_KIND_GONIOMETRIC,
+    LIGHT_KIND_IMAGE_INFINITE, LIGHT_KIND_POINT, LIGHT_KIND_PORTAL_IMAGE_INFINITE,
+    LIGHT_KIND_PROJECTION, LIGHT_KIND_SPOT, LIGHT_KIND_UNIFORM_INFINITE,
 };
 
 pub struct LightData {
@@ -293,6 +293,8 @@ fn light_kind(kind: flat::LightKind) -> u32 {
     match kind {
         flat::LightKind::Point => LIGHT_KIND_POINT,
         flat::LightKind::Spot => LIGHT_KIND_SPOT,
+        flat::LightKind::Goniometric => LIGHT_KIND_GONIOMETRIC,
+        flat::LightKind::Projection => LIGHT_KIND_PROJECTION,
         flat::LightKind::Area => LIGHT_KIND_AREA,
         flat::LightKind::Distant => LIGHT_KIND_DISTANT,
         flat::LightKind::UniformInfinite => LIGHT_KIND_UNIFORM_INFINITE,

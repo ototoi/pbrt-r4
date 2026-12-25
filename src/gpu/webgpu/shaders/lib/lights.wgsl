@@ -231,6 +231,35 @@ fn load_area_light_spectrum(index: u32, uv: vec2<f32>, lambda: vec4<f32>) -> vec
     return rgb_to_unbounded_spectrum4(max(rgb, vec3<f32>(0.0)), lambda, payload >> 28u) * spectrum;
 }
 
+/// Intensity of a goniometric or projection light in `direction`, without the
+/// light's scale.
+fn load_image_light_intensity(index: u32, direction: vec3<f32>, lambda: vec4<f32>) -> vec4<f32> {
+    let model = light_sampling_models[light_records[index].sampling_model];
+    let w = vec3<f32>(
+        dot(model.world_to_light0.xyz, direction),
+        dot(model.world_to_light1.xyz, direction),
+        dot(model.world_to_light2.xyz, direction),
+    );
+    let projection = model.kind == LIGHT_KIND_PROJECTION;
+    var uv = vec2<f32>(0.0);
+    if (projection) {
+        // The near plane of the CPU light.
+        if (w.z < 1e-3) { return vec4<f32>(0.0); }
+        uv = 0.5 * (w.xy / w.z + 1.0);
+        if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) { return vec4<f32>(0.0); }
+    } else {
+        uv = equal_area_sphere_to_square(w);
+    }
+    let image = model.flags & 0x0fffffffu;
+    let size = vec2<i32>(textureDimensions(texture_images[image], 0));
+    let texel = clamp(vec2<i32>(uv * vec2<f32>(size)), vec2<i32>(0), size - 1);
+    let rgb = textureLoad(texture_images[image], texel, 0).rgb;
+    let spectrum = load_light_spectrum(index, 0u, lambda);
+    // All channels of a goniometric image are the same.
+    if (!projection) { return rgb.x * spectrum; }
+    return rgb_to_unbounded_spectrum4(rgb, lambda, model.flags >> 28u) * spectrum;
+}
+
 fn load_light_scale(index: u32) -> f32 {
     let attr = load_light_attribute(index, 1u);
     if (attr.kind != 0u || attr.index >= arrayLength(&scalar_attributes)) { set_render_error(); return 0.0; }

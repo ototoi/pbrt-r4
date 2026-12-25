@@ -93,6 +93,8 @@ pub enum LightBoundInput {
         scale: f32,
         two_sided: bool,
     },
+    /// A goniometric or projection light.
+    Image { handle: u32, bounds: LightBounds },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -205,7 +207,8 @@ pub fn build_light_bounds(inputs: &[LightBoundInput]) -> Result<Vec<LightBounds>
         let handle = match input {
             LightBoundInput::Point { handle, .. }
             | LightBoundInput::Spot { handle, .. }
-            | LightBoundInput::AreaGroup { handle, .. } => *handle,
+            | LightBoundInput::AreaGroup { handle, .. }
+            | LightBoundInput::Image { handle, .. } => *handle,
         };
         let expected_handle = u32::try_from(index)
             .map_err(|_| PbrtError::error("Light handle exceeds the u32 range."))?;
@@ -223,6 +226,7 @@ pub fn build_light_bounds(inputs: &[LightBoundInput]) -> Result<Vec<LightBounds>
 
 fn light_bounds_for_input(input: &LightBoundInput) -> Result<LightBounds, PbrtError> {
     match input {
+        LightBoundInput::Image { bounds, .. } => bounds.validate(),
         LightBoundInput::Point {
             handle: _,
             world_position,
