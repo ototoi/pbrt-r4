@@ -51,8 +51,9 @@ fn handle_emissive_intersection(@builtin(global_invocation_id) global_id: vec3<u
             surface.position.xyz,
             triangle_selection.area,
         );
+        let cone = area_light_sphere_cone(area_light, ray.prev_position.xyz);
         let light_pdf = light_sampler_pmf(light_handle, ray.prev_position.xyz, ray.prev_shading_normal.xyz)
-            * triangle_selection.pmf * triangle_pdf;
+            * select(triangle_selection.pmf * triangle_pdf, 1.0 / (2.0 * PI * cone), cone > 0.0);
         let r_l = ray.r_l * light_pdf;
         denom = sampled_spectrum_average(ray.r_u + r_l);
     }

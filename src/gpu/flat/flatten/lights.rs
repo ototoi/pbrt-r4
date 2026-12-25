@@ -1,3 +1,4 @@
+use super::super::light::AREA_LIGHT_FLAG_SPHERE;
 use super::super::{area_light_flags, AlphaMask, SourceShape};
 use super::{
     dot, inverse_linear_transform, multiply_transform, push_scalar_attribute,
@@ -11,6 +12,7 @@ use crate::gpu::node::{
     TriangleMeshShape,
 };
 use crate::paramdict::ParameterDictionary;
+use crate::shapes::base_shape::uniform_scale;
 use crate::util::base::{Point2f, Vector3f};
 use crate::util::error::PbrtError;
 use crate::util::geometry::equal_area_square_to_sphere;
@@ -901,6 +903,29 @@ fn power_emission_scales(
         .collect())
 }
 
+/// World-space center and radius of a mesh made of a whole sphere, or `None`
+/// for other meshes, partial spheres and ellipsoids.
+fn whole_sphere(shape: &TriangleMeshShape, world_transform: &Transform) -> Option<[f32; 4]> {
+    if shape.source_shape != "sphere" {
+        return None;
+    }
+    let [low, high] = shape.object_bounds?;
+    let radius = high[0];
+    // Vertices with u = 1 are at "phimax", where the tangent is (-sin, cos, 0).
+    let end = shape.uvs.as_ref()?.iter().position(|uv| uv.0[0] == 1.0)?;
+    let tangent = shape.tangents.as_ref()?[end].0;
+    if low[2] != -radius || high[2] != radius || (tangent[1] - 1.0).abs() > 1e-6 {
+        return None;
+    }
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|axis| {
+        let [x, y, z] = transform_vector(world_transform, axis);
+        Vector3f::new(x as _, y as _, z as _)
+    });
+    let radius = radius * uniform_scale(&axes)? as f32;
+    let [x, y, z] = transform_point(world_transform, [0.0; 3]);
+    Some([x, y, z, radius])
+}
+
 pub fn append_area_light(
     area_light: NodeAreaLight,
     shape: &TriangleMeshShape,
@@ -931,9 +956,28 @@ pub fn append_area_light(
         .curve
         .as_ref()
         .map(|curve| &curve.piece_areas[..]);
+    // An inward-facing sphere only lights its inside, which has no cone.
+    let sphere = if (reverse_orientation && !two_sided)
+        || image.is_some()
+        || !matches!(alpha, AlphaMask::Opaque)
+    {
+        None
+    } else {
+        whole_sphere(shape, world_transform)
+    };
     let emission_scales = power
-        .map(|power| {
-            power_emission_scales(shape, world_transform, power, two_sided, curve_piece_areas)
+        .map(|power| match sphere {
+            // Its triangles have a little less area than the sphere.
+            Some(_) => {
+                let radius = shape.object_bounds.map_or(0.0, |[_, high]| high[0]);
+                let sides = if two_sided { 2.0 } else { 1.0 };
+                let area = 4.0 * std::f32::consts::PI * radius * radius;
+                let scale = power / (sides * std::f32::consts::PI * area);
+                Ok(vec![scale; triangle_count])
+            }
+            None => {
+                power_emission_scales(shape, world_transform, power, two_sided, curve_piece_areas)
+            }
         })
         .transpose()?;
     // Curves turn towards every ray that hits them, so no side of a ribbon is
@@ -1052,8 +1096,11 @@ pub fn append_area_light(
             PbrtError::error("The flattened GPU area-light distribution exceeds u32.")
         })?,
         total_area,
-        flags: area_light_flags(two_sided, alpha_zero_light),
-        world_to_light: IDENTITY_LINEAR_TRANSFORM,
+        flags: area_light_flags(two_sided, alpha_zero_light)
+            | sphere.map_or(0, |_| AREA_LIGHT_FLAG_SPHERE),
+        world_to_light: sphere.map_or(IDENTITY_LINEAR_TRANSFORM, |sphere| {
+            [sphere, [0.0; 4], [0.0; 4]]
+        }),
     });
     let emission_attr = push_spectrum_attribute(builder, "L", &emission)?;
     let scale_attr = push_scalar_attribute(builder, "scale", scale)?;
