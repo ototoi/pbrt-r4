@@ -110,3 +110,57 @@ fn light_sampling_covers_the_true_solid_angle() {
         }
     }
 }
+
+/// Power per unit radiance that leaves one segment: its projected area,
+/// integrated over all directions.
+fn visible_flux(shape: &Shape) -> f64 {
+    let bounds = shape.world_bound();
+    let center = bounds.min + (bounds.max - bounds.min) * 0.5;
+    let radius = 0.5 * (bounds.max - bounds.min).length();
+    let count = 100_000;
+    let hits = (1..=count)
+        .filter(|&i| {
+            let z = 1.0 - 2.0 * radical_inverse(0, i);
+            let r = (1.0 - z * z).max(0.0).sqrt();
+            let phi = 2.0 * PI * radical_inverse(1, i);
+            let d = Vector3f::new(r * phi.cos(), r * phi.sin(), z);
+            let (x, y) = coordinate_system(&d);
+            let r = radius * radical_inverse(2, i).sqrt();
+            let phi = 2.0 * PI * radical_inverse(3, i);
+            let o = center + r * phi.cos() * x + r * phi.sin() * y - 2.0 * radius * d;
+            shape.intersect_p(&Ray::new(&o, &d, Float::INFINITY, 0.0), Float::INFINITY)
+        })
+        .count();
+    let pi = std::f64::consts::PI;
+    4.0 * pi * pi * (radius * radius) as f64 * hits as f64 / count as f64
+}
+
+#[test]
+fn emitted_light_leaves_the_curve_with_the_visible_flux() {
+    let (_, transform) = transforms()[1];
+    for kind in KINDS {
+        let (mut expected, mut actual) = (0.0, 0.0);
+        for segment in create(kind, &transform) {
+            expected += visible_flux(&segment);
+            let count = 20_000;
+            for i in 1..=count {
+                let u = Point2f::new(radical_inverse(0, i), radical_inverse(1, i));
+                let (light, pdf) = segment.sample(&u).unwrap();
+                // Cosine-weighted direction around the normal.
+                let n = light.get_n();
+                let (x, y) = coordinate_system(&n);
+                let z = radical_inverse(2, i).sqrt();
+                let r = (1.0 - z * z).max(0.0).sqrt();
+                let phi = 2.0 * PI * radical_inverse(3, i);
+                let w = r * phi.cos() * x + r * phi.sin() * y + z * n;
+                if !segment.intersect_p(&light.spawn_ray(&w), Float::INFINITY) {
+                    actual += std::f64::consts::PI / pdf as f64 / count as f64;
+                }
+            }
+        }
+        assert!(
+            (actual / expected - 1.0).abs() < 0.04,
+            "{kind}: {actual} instead of {expected}"
+        );
+    }
+}
