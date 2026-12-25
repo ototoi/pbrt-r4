@@ -170,20 +170,24 @@ fn scale_texture_errors_when_named_tex_cannot_be_resolved() {
 #[test]
 fn mix_texture_defaults_match_v4_tex1_tex2_parameters() {
     let _geom_params = ParameterDictionary::new();
-    let mat_params = ParameterDictionary::new();
+    let mut mat_params = ParameterDictionary::new();
+    // Not 0.5, which would hide swapped defaults.
+    mat_params.add_float("float amount", 0.25);
     let f_tex: HashMap<String, Arc<FloatTexture>> = HashMap::new();
     let s_tex: HashMap<String, Arc<SpectrumTexture>> = HashMap::new();
     let tp = TextureParameterDictionary::new(&mat_params, &f_tex, &s_tex);
 
     let tex = FloatTexture::create("mix", &Transform::identity(), &tp).unwrap();
     let value = tex.evaluate(&TextureEvalContext::default());
-    assert!((value - 0.5).abs() < 1e-6);
+    assert!((value - 0.25).abs() < 1e-6);
 }
 
 #[test]
 fn spectrum_mix_texture_defaults_match_v4_tex1_tex2_parameters() {
     let _geom_params = ParameterDictionary::new();
-    let mat_params = ParameterDictionary::new();
+    let mut mat_params = ParameterDictionary::new();
+    // Not 0.5, which would hide swapped defaults.
+    mat_params.add_float("float amount", 0.25);
     let f_tex: HashMap<String, Arc<FloatTexture>> = HashMap::new();
     let s_tex: HashMap<String, Arc<SpectrumTexture>> = HashMap::new();
     let tp = TextureParameterDictionary::new(&mat_params, &f_tex, &s_tex);
@@ -193,7 +197,7 @@ fn spectrum_mix_texture_defaults_match_v4_tex1_tex2_parameters() {
     let ctx = TextureEvalContext::default();
     let lambda = SampledWavelengths::sample_visible(0.5);
     let value = tex.evaluate(&ctx, &lambda);
-    assert!((value.max_component_value() - 0.5).abs() < 1e-6);
+    assert!((value.max_component_value() - 0.25).abs() < 1e-6);
 }
 
 #[test]

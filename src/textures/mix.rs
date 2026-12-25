@@ -160,9 +160,9 @@ impl MixSpectrumTexture {
         spectrum_type: SpectrumType,
     ) -> Result<Self, PbrtError> {
         let tex1 =
-            parameters.get_spectrum_texture_typed("tex1", &Spectrum::one(), spectrum_type)?;
+            parameters.get_spectrum_texture_typed("tex1", &Spectrum::zero(), spectrum_type)?;
         let tex2 =
-            parameters.get_spectrum_texture_typed("tex2", &Spectrum::zero(), spectrum_type)?;
+            parameters.get_spectrum_texture_typed("tex2", &Spectrum::one(), spectrum_type)?;
         let amount = parameters.get_float_texture("amount", 0.5)?;
         Ok(MixSpectrumTexture::new(&tex1, &tex2, &amount))
     }
