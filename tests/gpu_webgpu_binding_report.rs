@@ -116,9 +116,17 @@ fn reports_match_pipeline_declarations_for_all_feature_combinations() {
                             );
                         }
                     }
-                    ComputeStageId::SampleAreaLight
-                    | ComputeStageId::SampleImageInfiniteLight
-                    | ComputeStageId::SampleOtherLight => {
+                    // Reads the trees over triangles, which it samples from.
+                    ComputeStageId::SampleAreaLight => {
+                        for excluded in [ResourceId::LightLeaf, ResourceId::LightSamplerData] {
+                            assert!(
+                                !resources.contains(&excluded),
+                                "{} unexpectedly binds {excluded:?}",
+                                stage.entry_point
+                            );
+                        }
+                    }
+                    ComputeStageId::SampleImageInfiniteLight | ComputeStageId::SampleOtherLight => {
                         for excluded in [
                             ResourceId::LightBvhHeader,
                             ResourceId::LightBvhNode,
@@ -217,7 +225,7 @@ fn over_budget_stages_are_explained_without_a_gpu() {
     assert_eq!(
         area.required
             .buffers_and_acceleration_structures_per_shader_stage,
-        19
+        22
     );
     assert_eq!(
         image

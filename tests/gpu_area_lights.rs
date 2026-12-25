@@ -5,11 +5,21 @@ use std::process::Command;
 
 use pbrt_r4::gpu::flat::{flatten_node, Scene, AREA_LIGHT_FLAG_SPHERE, INVALID_INDEX};
 use pbrt_r4::gpu::node::{prepare_triangle_meshes, tessellate_shapes};
+#[cfg(feature = "webgpu")]
+use pbrt_r4::gpu::webgpu::{
+    abi::light_table_uniform,
+    light_bvh::{pack_light_bvh, LightBvhUploadData},
+    light_sampler::LightSamplerKind,
+};
 use pbrt_r4::parser::{parse_string, scene_builder::SceneBuilder};
 use pbrt_r4::util::imageio::read_image::read_image;
 
 const CURVE: &str = r#"Shape "curve" "float width" .2
     "point3 P" [-1.5 0 .5  -.5 0 2.5  .5 0 -.5  1.5 0 1.5]"#;
+/// Faces outwards.
+const BOX: &str = r#"Shape "trianglemesh" "point3 P" [
+    -.3 -.3 1.7  .3 -.3 1.7  -.3 .3 1.7  .3 .3 1.7  -.3 -.3 2.3  .3 -.3 2.3  -.3 .3 2.3  .3 .3 2.3]
+    "integer indices" [0 2 1 1 2 3 4 5 6 5 7 6 0 1 4 1 5 4 2 6 3 3 6 7 0 4 2 2 4 6 1 3 5 3 7 5]"#;
 const QUAD: &str = r#"Shape "bilinearmesh"
     "point3 P" [-1 1 .3  1 1 .3  -1 1 2.3  1 1 2.3] "point2 uv" [0 0 1 0 0 1 1 1]"#;
 
@@ -149,6 +159,112 @@ fn renders_match_the_cpu() {
     }
 }
 
+fn with_light_sampler(source: &str, name: &str) -> String {
+    let integrator = r#"Integrator "volpath""#;
+    source.replace(
+        integrator,
+        &format!(r#"{integrator} "string lightsampler" "{name}""#),
+    )
+}
+
+#[test]
+fn triangles_have_trees_only_for_samplers_by_importance() {
+    let two_lights = scene("", &format!("{BOX} Translate 1 0 0 {BOX}"));
+    for (name, leaf_counts) in [
+        ("bvh", vec![12, 12]),
+        ("exhaustive", vec![12, 12]),
+        ("power", vec![]),
+        ("uniform", vec![]),
+    ] {
+        let flat = flatten(&with_light_sampler(&two_lights, name)).unwrap();
+        let counts = flat.lights.triangle_bvhs.iter();
+        let counts = counts.map(|bvh| bvh.bounded_handles.len());
+        assert_eq!(counts.collect::<Vec<_>>(), leaf_counts, "{name}");
+    }
+}
+
+#[cfg(feature = "webgpu")]
+#[test]
+fn triangle_trees_follow_the_tree_of_the_lights() {
+    let two_lights = scene("", &format!("{BOX} Translate 1 0 0 {BOX}"));
+    let lights = flatten(&two_lights).unwrap().lights;
+    let table = light_table_uniform(2, 0, 0).unwrap();
+    let packed = pack_light_bvh(&lights.bvh).unwrap();
+    for (kind, packed) in [
+        (LightSamplerKind::Bvh, packed),
+        (LightSamplerKind::Uniform, None),
+    ] {
+        let mut data = LightBvhUploadData::from_packed(packed.as_ref(), kind, table).unwrap();
+        let before = data.node_words.clone();
+        data.append_triangle_bvhs(&lights).unwrap();
+        assert!(data.node_words.starts_with(&before));
+        assert_eq!(data.header_words.len(), 8);
+
+        let first_node = data.table.light_bvh_node_count as usize;
+        let first_leaf = data.table.light_leaf_count as usize;
+        let node = |index: usize| &data.node_words[index * 8..][..8];
+        for offset in [0, 12] {
+            let root = first_node + 2 * offset;
+            for triangle in 0..12 {
+                let mut index = data.handle_to_leaf[first_leaf + offset + triangle] as usize;
+                assert_eq!(node(index)[6], 1 << 31 | triangle as u32);
+                // Every leaf leads to the root of its own light.
+                while node(index)[7] != u32::MAX {
+                    let parent = node(index)[7] as usize;
+                    assert!(index == parent + 1 || index == node(parent)[6] as usize);
+                    index = parent;
+                }
+                assert_eq!(index, root);
+            }
+        }
+    }
+}
+
+/// Every sample is clamped, so choosing points on the far side would halve the
+/// brightness of the floor.
+fn clamp(source: String) -> String {
+    source.replace(
+        r#"Film "rgb""#,
+        r#"Film "rgb" "float maxcomponentvalue" .01"#,
+    )
+}
+
+fn fog(source: String) -> String {
+    let medium = r#"MakeNamedMedium "fog" "string type" "homogeneous"
+    "rgb sigma_a" [.02 .02 .02] "rgb sigma_s" [.1 .12 .15]
+MediumInterface "" "fog"
+"#;
+    format!("{medium}{source}")
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn mesh_lights_match_the_cpu() {
+    let color = r#""rgb L" [9 6 3]"#;
+    let power = r#""float power" 60"#;
+    let both_sides = format!(r#"{color} "bool twosided" true"#);
+    let small = clamp(scene(color, BOX));
+    let several = format!(r#"{BOX} Translate 2 1 0 {BOX} Shape "sphere" "float radius" .3"#);
+    let room = format!("Translate 0 0 -58 Scale 30 30 30 {BOX}");
+    for (name, source) in [
+        ("plain", scene(color, BOX)),
+        ("clamped", small.clone()),
+        ("by power", with_light_sampler(&small, "power")),
+        ("uniform", with_light_sampler(&small, "uniform")),
+        ("power", scene(power, BOX)),
+        ("several", clamp(scene(color, &several))),
+        ("fog", fog(scene(color, BOX))),
+        ("inside", scene(&both_sides, &room)),
+    ] {
+        let cpu = render(&source, false);
+        let gpu = render(&source, true);
+        // The lower half, without the light itself.
+        let sum = |image: &[[f32; 3]]| -> f32 { image[image.len() / 2..].iter().flatten().sum() };
+        let ratio = sum(&gpu) / sum(&cpu);
+        assert!((ratio - 1.0).abs() < 0.02, "{name}: {ratio}");
+    }
+}
+
 /// Center and radius of the light if it is sampled by the cone that it fills.
 fn sampled_sphere(light: &str, shape: &str) -> Option<[f32; 4]> {
     let flat = flatten(&scene(light, shape)).unwrap();
@@ -191,21 +307,6 @@ fn sphere_lights_match_the_cpu() {
     let both_sides = format!(r#"{color} "bool twosided" true"#);
     let small = r#"Translate 0 0 2.5 Shape "sphere" "float radius" .3"#;
     let room = r#"Translate 0 -3 0 Shape "sphere" "float radius" 9"#;
-    // Every sample is clamped, so choosing points on the far side would halve
-    // the brightness of the floor.
-    let clamp = |source: String| {
-        source.replace(
-            r#"Film "rgb""#,
-            r#"Film "rgb" "float maxcomponentvalue" .01"#,
-        )
-    };
-    let fog = |source: String| {
-        let medium = r#"MakeNamedMedium "fog" "string type" "homogeneous"
-    "rgb sigma_a" [.02 .02 .02] "rgb sigma_s" [.1 .12 .15]
-MediumInterface "" "fog"
-"#;
-        format!("{medium}{source}")
-    };
     for (name, source) in [
         ("plain", scene(color, small)),
         ("clamped", clamp(scene(color, small))),

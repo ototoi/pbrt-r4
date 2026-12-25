@@ -87,7 +87,8 @@ fn sample_sphere_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f
     );
 }
 
-fn sample_area_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32>, lambda: vec4<f32>, samples: RaySamples) -> DirectLightSample {
+/// `position` and `normal` are those of the point that selected the light.
+fn sample_area_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32>, position: vec3<f32>, normal: vec3<f32>, lambda: vec4<f32>, samples: RaySamples) -> DirectLightSample {
     let light_index = work.light_index;
     let light_kind = load_light_kind(light_index);
     let light_payload = load_light_payload(light_index);
@@ -108,7 +109,10 @@ fn sample_area_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f32
         if (total_area <= 0.0 || distribution_count == 0u) {
             return invalid_direct_light_sample();
         }
-        let triangle_selection = select_area_triangle(light_payload, samples.direct.y);
+        let triangle_selection = select_area_triangle_at(light_payload, samples.direct.y, position, normal);
+        if (triangle_selection.pmf <= 0.0) {
+            return invalid_direct_light_sample();
+        }
         let triangle = load_area_triangle(light_payload, triangle_selection.primitive);
         let triangle_sample = sample_uniform_triangle_for_context(
             triangle,

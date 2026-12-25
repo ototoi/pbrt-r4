@@ -64,6 +64,50 @@ impl LightBvhUploadData {
             handle_to_leaf: light_leaf,
         })
     }
+
+    /// Adds the trees over the triangles of the area lights after the tree of
+    /// the lights. The nodes of a light start at twice the offset of its
+    /// triangle distribution, since a tree has less than two nodes for a leaf.
+    pub fn append_triangle_bvhs(&mut self, lights: &flat::LightResources) -> Result<(), PbrtError> {
+        let Some(all_bounds) = lights.bvh.all_bounds else {
+            return Ok(());
+        };
+        if lights.triangle_bvhs.is_empty() {
+            return Ok(());
+        }
+        let first_node = self.table.light_bvh_node_count as usize;
+        let first_leaf = self.table.light_leaf_count as usize;
+        let triangle_count = lights.triangle_distributions.len();
+        let node_count = first_node + 2 * triangle_count;
+        if node_count > LIGHT_BVH_INDEX_MAX as usize / LIGHT_BVH_NODE_WORDS {
+            return Err(PbrtError::error(
+                "The area lights have too many triangles for the Light BVH.",
+            ));
+        }
+        self.header_words = header_words(all_bounds)?.to_vec();
+        self.node_words.resize(node_count * LIGHT_BVH_NODE_WORDS, 0);
+        self.handle_to_leaf
+            .resize(first_leaf + triangle_count, flat::INVALID_INDEX);
+        let area_lights = lights
+            .lights
+            .iter()
+            .filter(|light| light.kind == flat::LightKind::Area);
+        for (light, bvh) in area_lights.zip(&lights.triangle_bvhs) {
+            let model = &lights.sampling_models[light.sampling_model as usize];
+            let offset = model.distribution_offset as usize;
+            let root = first_node + 2 * offset;
+            let nodes = pack_nodes(bvh, all_bounds, root as u32)?;
+            let start = root * LIGHT_BVH_NODE_WORDS;
+            self.node_words[start..start + nodes.len() * LIGHT_BVH_NODE_WORDS]
+                .copy_from_slice(nodes.as_flattened());
+            for (triangle, &leaf) in bvh.handle_to_leaf.iter().enumerate() {
+                if leaf != flat::INVALID_INDEX {
+                    self.handle_to_leaf[first_leaf + offset + triangle] = root as u32 + leaf;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 pub fn pack_light_bvh(bvh: &flat::LightBVH) -> Result<Option<PackedLightBVH>, PbrtError> {
@@ -85,8 +129,16 @@ pub fn pack_light_bvh(bvh: &flat::LightBVH) -> Result<Option<PackedLightBVH>, Pb
             "Light BVH node count exceeds the 31-bit packed index limit.",
         ));
     }
+    Ok(Some(PackedLightBVH {
+        header_words: header_words(all_bounds)?,
+        node_words: pack_nodes(bvh, all_bounds, 0)?,
+        handle_to_leaf: bvh.handle_to_leaf.clone(),
+    }))
+}
+
+fn header_words(all_bounds: flat::Bounds3) -> Result<[u32; LIGHT_BVH_HEADER_WORDS], PbrtError> {
     all_bounds_check(all_bounds)?;
-    let header_words = [
+    Ok([
         all_bounds.min[0].to_bits(),
         all_bounds.min[1].to_bits(),
         all_bounds.min[2].to_bits(),
@@ -95,14 +147,22 @@ pub fn pack_light_bvh(bvh: &flat::LightBVH) -> Result<Option<PackedLightBVH>, Pb
         all_bounds.max[1].to_bits(),
         all_bounds.max[2].to_bits(),
         0,
-    ];
+    ])
+}
+
+/// Packs the nodes for a buffer in which the first of them is at `root`.
+fn pack_nodes(
+    bvh: &flat::LightBVH,
+    all_bounds: flat::Bounds3,
+    root: u32,
+) -> Result<Vec<[u32; LIGHT_BVH_NODE_WORDS]>, PbrtError> {
     let mut node_words = Vec::with_capacity(bvh.nodes.len());
     for (index, node) in bvh.nodes.iter().enumerate() {
         let bounds = node.bounds();
         let compact = CompactLightBounds::pack(bounds, all_bounds)?;
         let (payload, is_leaf) = match node {
             flat::LightBVHNode::Leaf { light_handle, .. } => (*light_handle, true),
-            flat::LightBVHNode::Interior { right_child, .. } => (*right_child, false),
+            flat::LightBVHNode::Interior { right_child, .. } => (root + *right_child, false),
         };
         if payload > LIGHT_BVH_INDEX_MAX {
             return Err(PbrtError::error(
@@ -122,13 +182,14 @@ pub fn pack_light_bvh(bvh: &flat::LightBVH) -> Result<Option<PackedLightBVH>, Pb
                 ));
             }
         }
+        let parent = if parent == flat::INVALID_INDEX {
+            parent
+        } else {
+            root + parent
+        };
         node_words.push(compact.to_words(payload, is_leaf, parent));
     }
-    Ok(Some(PackedLightBVH {
-        header_words,
-        node_words,
-        handle_to_leaf: bvh.handle_to_leaf.clone(),
-    }))
+    Ok(node_words)
 }
 
 #[derive(Clone, Copy)]

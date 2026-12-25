@@ -527,7 +527,8 @@ fn wavefront_stages_use_persisted_sample_dimensions() {
     assert!(selection.contains("cos_sub_clamped("));
     let emissive = compose_source(HANDLE_EMISSIVE_INTERSECTION_SHADER);
     assert!(emissive.contains("light_sampler_pmf("));
-    assert!(sample.contains("select_area_triangle(light_payload, samples.direct.y)"));
+    assert!(sample
+        .contains("select_area_triangle_at(light_payload, samples.direct.y, position, normal)"));
     assert!(sample.contains("vec2<f32>(triangle_selection.u_remapped, samples.direct.z)"));
     assert!(sample.contains("sample_uniform_triangle_for_context("));
     assert!(!sample.contains("sample_spherical_triangle("));
@@ -549,7 +550,7 @@ fn wavefront_stages_use_persisted_sample_dimensions() {
 #[test]
 fn emissive_hit_resolves_the_triangle_light_handle() {
     assert!(HANDLE_EMISSIVE_INTERSECTION_SHADER.contains("let light_handle = instance.area_light;"));
-    assert!(HANDLE_EMISSIVE_INTERSECTION_SHADER.contains("triangle_selection.pmf * triangle_pdf"));
+    assert!(HANDLE_EMISSIVE_INTERSECTION_SHADER.contains("triangle_pdf * area_triangle_pmf_at("));
     assert!(HANDLE_EMISSIVE_INTERSECTION_SHADER.contains("load_light_payload(light_handle)"));
     assert!(HANDLE_EMISSIVE_INTERSECTION_SHADER.contains("light_sampler_pmf(light_handle"));
     assert!(!common_shader().contains("fn light_pmf_for_area"));
@@ -559,7 +560,7 @@ fn emissive_hit_resolves_the_triangle_light_handle() {
 fn area_light_sampling_uses_the_group_cdf_and_area_pmf() {
     let source = compose_source(SAMPLE_AREA_LIGHT_SHADER);
     assert!(source.contains(
-        "let triangle_selection = select_area_triangle(light_payload, samples.direct.y)"
+        "let triangle_selection = select_area_triangle_at(light_payload, samples.direct.y, position, normal)"
     ));
     assert!(source.contains("sample_uniform_triangle_for_context"));
     assert!(

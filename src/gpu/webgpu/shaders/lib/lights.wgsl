@@ -89,6 +89,37 @@ fn select_area_triangle(index: u32, u: f32) -> AreaTriangleSelection {
     return load_area_distribution_remapped(index, selected, u_remapped);
 }
 
+/// First node of the tree over the triangles of the light, or 0xffffffff if
+/// they are sampled by area.
+fn area_light_tree(index: u32) -> u32 {
+    let root = light_table.light_bvh_node_count + 2u * load_area_word(index, 1u);
+    return select(0xffffffffu, root, (root + 1u) * 8u <= arrayLength(&light_bvh_nodes));
+}
+
+/// Samples a triangle for a point `p` with normal `n`, or a zero normal in a
+/// medium. The `pmf` is 0 if no triangle can light the point.
+fn select_area_triangle_at(index: u32, u: f32, p: vec3<f32>, n: vec3<f32>) -> AreaTriangleSelection {
+    let root = area_light_tree(index);
+    if (root == 0xffffffffu) { return select_area_triangle(index, u); }
+    var u_remapped = 0.0;
+    let end = root + 2u * load_area_distribution_count(index);
+    let leaf = light_bvh_sample(root, end, u, p, n, &u_remapped);
+    if (leaf.pmf <= 0.0) { return AreaTriangleSelection(0u, 0.0, 0.0, 0.0, 0.0); }
+    var selection = load_area_distribution_remapped(index, leaf.index, u_remapped);
+    selection.pmf = leaf.pmf;
+    return selection;
+}
+
+/// Probability that `select_area_triangle_at` returns this entry.
+fn area_triangle_pmf_at(index: u32, distribution_index: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
+    let root = area_light_tree(index);
+    if (root == 0xffffffffu) { return load_area_distribution(index, distribution_index).pmf; }
+    let end = root + 2u * load_area_distribution_count(index);
+    let leaf = light_bvh_leaves[light_table.light_leaf_count + load_area_word(index, 1u) + distribution_index];
+    if (leaf >= end) { return 0.0; }
+    return light_bvh_leaf_pmf(leaf, end, p, n);
+}
+
 fn area_light_is_two_sided(index: u32) -> bool {
     return (load_area_word(index, 7u) & AREA_LIGHT_FLAG_TWO_SIDED) != 0u;
 }

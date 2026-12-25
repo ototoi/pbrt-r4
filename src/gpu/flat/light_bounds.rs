@@ -279,33 +279,8 @@ fn light_bounds_for_input(input: &LightBoundInput) -> Result<LightBounds, PbrtEr
             scale,
             two_sided,
         } => {
-            validate_emission(*emission_max, *scale)?;
             let mut result: Option<LightBounds> = None;
-            for triangle in triangles {
-                let bounds = triangle_bounds(triangle.world_positions)?;
-                let area = triangle.area;
-                if !area.is_finite() || area <= 0.0 {
-                    return Err(PbrtError::error("Area light triangle has zero area."));
-                }
-                let direction = normalize(triangle.geometric_normal)?;
-                if !direction.iter().all(|value| value.is_finite()) {
-                    return Err(PbrtError::error(
-                        "Area light geometric normal must be finite and non-zero.",
-                    ));
-                }
-                let current = LightBounds {
-                    bounds,
-                    direction,
-                    phi: emission_max
-                        * scale
-                        * triangle.emission_scale
-                        * area
-                        * std::f32::consts::PI,
-                    cos_theta_o: 1.0,
-                    cos_theta_e: (std::f32::consts::FRAC_PI_2).cos(),
-                    two_sided: *two_sided,
-                }
-                .validate()?;
+            for current in area_triangle_bounds(triangles, *emission_max, *scale, *two_sided)? {
                 result = Some(match result {
                     Some(existing) => existing.union(current)?,
                     None => current,
@@ -314,6 +289,38 @@ fn light_bounds_for_input(input: &LightBoundInput) -> Result<LightBounds, PbrtEr
             result.ok_or_else(|| PbrtError::error("Area light group has no triangles."))
         }
     }
+}
+
+/// The bounds of each triangle of an area light.
+pub fn area_triangle_bounds(
+    triangles: &[AreaTriangleInput],
+    emission_max: f32,
+    scale: f32,
+    two_sided: bool,
+) -> Result<Vec<LightBounds>, PbrtError> {
+    validate_emission(emission_max, scale)?;
+    let bounds = |triangle: &AreaTriangleInput| {
+        let area = triangle.area;
+        if !area.is_finite() || area <= 0.0 {
+            return Err(PbrtError::error("Area light triangle has zero area."));
+        }
+        let direction = normalize(triangle.geometric_normal)?;
+        if !direction.iter().all(|value| value.is_finite()) {
+            return Err(PbrtError::error(
+                "Area light geometric normal must be finite and non-zero.",
+            ));
+        }
+        LightBounds {
+            bounds: triangle_bounds(triangle.world_positions)?,
+            direction,
+            phi: emission_max * scale * triangle.emission_scale * area * std::f32::consts::PI,
+            cos_theta_o: 1.0,
+            cos_theta_e: (std::f32::consts::FRAC_PI_2).cos(),
+            two_sided,
+        }
+        .validate()
+    };
+    triangles.iter().map(bounds).collect()
 }
 
 fn triangle_bounds(world_positions: [[f32; 3]; 3]) -> Result<Bounds3, PbrtError> {

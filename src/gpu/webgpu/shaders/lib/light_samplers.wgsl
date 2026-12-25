@@ -136,12 +136,27 @@ fn bvh_light_sampler_sample(selector: f32, p: vec3<f32>, n: vec3<f32>) -> LightS
     if (light_table.light_bvh_node_count == 0u || light_table.light_leaf_count == 0u) {
         return LightSelection(0xffffffffu, 0.0);
     }
-    var node_index = 0u;
+    var u_remapped = 0.0;
+    return light_bvh_sample(0u, light_table.light_bvh_node_count, selector, p, n, &u_remapped);
+}
+
+/// Samples a leaf of the tree whose nodes are from `root` to before `end`.
+/// `u_remapped` is a new uniform number made of what is left of `selector`.
+fn light_bvh_sample(
+    root: u32,
+    end: u32,
+    selector: f32,
+    p: vec3<f32>,
+    n: vec3<f32>,
+    u_remapped: ptr<function, f32>,
+) -> LightSelection {
+    var node_index = root;
     var pmf = 1.0;
     var u = min(selector, 0.99999994);
-    for (var iteration = 0u; iteration < light_table.light_bvh_node_count; iteration++) {
+    for (var iteration = root; iteration < end; iteration++) {
         let node = decode_light_bvh_node(node_index);
         if (node.is_leaf) {
+            *u_remapped = min(u, 0.99999994);
             return LightSelection(node.payload, pmf);
         }
         let left = decode_light_bvh_node(node_index + 1u);
@@ -162,7 +177,7 @@ fn bvh_light_sampler_sample(selector: f32, p: vec3<f32>, n: vec3<f32>) -> LightS
             u = (u - left_pmf) / max(1.0 - left_pmf, 1e-7);
             node_index = node.payload;
         }
-        if (node_index >= light_table.light_bvh_node_count) {
+        if (node_index >= end) {
             return LightSelection(0xffffffffu, 0.0);
         }
     }
@@ -177,14 +192,19 @@ fn bvh_light_sampler_pmf_for_handle(light_handle: u32, p: vec3<f32>, n: vec3<f32
     if (leaf_index >= light_table.light_bvh_node_count) {
         return 0.0;
     }
+    return light_bvh_leaf_pmf(leaf_index, light_table.light_bvh_node_count, p, n);
+}
+
+/// Probability of the leaf in its tree, whose nodes are before `end`.
+fn light_bvh_leaf_pmf(leaf_index: u32, end: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     var node_index = leaf_index;
     var pmf = 1.0;
-    for (var iteration = 0u; iteration < light_table.light_bvh_node_count; iteration++) {
+    for (var iteration = 0u; iteration < end; iteration++) {
         let parent = light_bvh_word(node_index, 7u);
         if (parent == 0xffffffffu) {
             return pmf;
         }
-        if (parent >= light_table.light_bvh_node_count) {
+        if (parent >= end) {
             return 0.0;
         }
         let parent_node = decode_light_bvh_node(parent);
