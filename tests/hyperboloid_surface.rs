@@ -147,3 +147,38 @@ fn degenerate_profiles_are_errors_on_both_renderers() {
         assert!(tessellate(&params).is_err());
     }
 }
+
+#[test]
+fn area_matches_the_swept_surface() {
+    let pi = std::f64::consts::PI;
+    // Cylinder and cone frustum: the textbook formulas.
+    for (profile, expected) in [
+        (PROFILES[0], 4.0 * pi),
+        (PROFILES[1], pi * 1.4 * (0.6f64 * 0.6 + 4.0).sqrt()),
+    ] {
+        let area = create(&profile_params(&profile)).area() as f64;
+        assert!((area / expected - 1.0).abs() < 1e-5, "{area} {expected}");
+    }
+
+    // A slight taper is where the closed form cancels the most.
+    let taper = ([0.5, 0.0, -0.6], [0.5001, 0.0, 0.6], 360.0);
+    // This profile passes close to the axis.
+    let narrow = ([1.0, 0.0, -1.0], [-0.99, 0.02, 1.0], 360.0);
+    for profile in PROFILES.iter().chain(&[taper, narrow]) {
+        let shape = create(&profile_params(profile));
+        let steps = 4000;
+        let sum: f64 = (0..steps)
+            .map(|i| {
+                let v = (i as Float + 0.5) / steps as Float;
+                let (_, dpdu, dpdv) = shape.parametric_point(0.0, v);
+                Vector3f::cross(&dpdu, &dpdv).length() as f64
+            })
+            .sum();
+        let expected = sum / steps as f64;
+        let area = shape.area() as f64;
+        assert!(
+            (area / expected - 1.0).abs() < 1e-4,
+            "{profile:?}: {area} instead of {expected}"
+        );
+    }
+}

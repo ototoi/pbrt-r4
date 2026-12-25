@@ -35,16 +35,6 @@ struct ObjectHit {
     v: Float,
 }
 
-#[inline]
-fn sqr(x: Float) -> Float {
-    x * x
-}
-
-#[inline]
-fn quad(x: Float) -> Float {
-    x * x * x * x
-}
-
 impl Hyperboloid {
     pub fn new(
         o2w: &Transform,
@@ -327,32 +317,29 @@ impl Hyperboloid {
         self.intersect_object(&ray, &o_err, &d_err, t_max).is_some()
     }
 
+    /// Exact area: `|dpdu x dpdv|` depends only on `v`, and its square is
+    /// `phi_max^2 (a (v + m)^2 + k)`, which integrates in closed form.
     pub fn area(&self) -> Float {
-        let p1 = self.p1;
-        let p2 = self.p2;
-        let phi_max = self.phi_max;
-        return phi_max / 6.0
-            * (2.0 * quad(p1.x) - 2.0 * p1.x * p1.x * p1.x * p2.x
-                + 2.0 * quad(p2.x)
-                + 2.0
-                    * (p1.y * p1.y + p1.y * p2.y + p2.y * p2.y)
-                    * (sqr(p1.y - p2.y) + sqr(p1.z - p2.z))
-                + p2.x
-                    * p2.x
-                    * (5.0 * p1.y * p1.y + 2.0 * p1.y * p2.y - 4.0 * p2.y * p2.y
-                        + 2.0 * sqr(p1.z - p2.z))
-                + p1.x
-                    * p1.x
-                    * (-4.0 * p1.y * p1.y
-                        + 2.0 * p1.y * p2.y
-                        + 5.0 * p2.y * p2.y
-                        + 2.0 * sqr(p1.z - p2.z))
-                - 2.0
-                    * p1.x
-                    * p2.x
-                    * (p2.x * p2.x - p1.y * p1.y + 5.0 * p1.y * p2.y - p2.y * p2.y - p1.z * p1.z
-                        + 2.0 * p1.z * p2.z
-                        - p2.z * p2.z));
+        let [x1, y1, z1] = [self.p1.x, self.p1.y, self.p1.z].map(|c| c as f64);
+        let [x2, y2, z2] = [self.p2.x, self.p2.y, self.p2.z].map(|c| c as f64);
+        let (dx, dy, dz) = (x2 - x1, y2 - y1, z2 - z1);
+        let d2 = dx * dx + dy * dy;
+        let phi_max = self.phi_max as f64;
+        if d2 == 0.0 {
+            return (phi_max * x1.hypot(y1) * dz.abs()) as Float;
+        }
+        let a = d2 * (dz * dz + d2);
+        let m = (x1 * dx + y1 * dy) / d2;
+        let k = (dz * (x1 * y2 - y1 * x2)).powi(2) / d2;
+        let integral = |s: f64| {
+            let log_term = if k > 0.0 {
+                k / a.sqrt() * (s * (a / k).sqrt()).asinh()
+            } else {
+                0.0
+            };
+            0.5 * (s * (a * s * s + k).sqrt() + log_term)
+        };
+        (phi_max * (integral(1.0 + m) - integral(m))) as Float
     }
 
     pub fn sample(&self, _u: &Point2f) -> Option<(Interaction, Float)> {
