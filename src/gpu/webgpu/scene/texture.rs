@@ -288,8 +288,8 @@ pub(super) fn lower_texture_library(
                     result: library.programs[*program as usize].result,
                     spectrum_type: match spectrum_type {
                         SpectrumType::Albedo => 0,
-                        SpectrumType::Unbounded => 1,
-                        SpectrumType::Illuminant => 2,
+                        // Emissive materials multiply by their illuminant attribute.
+                        SpectrumType::Unbounded | SpectrumType::Illuminant => 1,
                     },
                     spectral: u32::from(blends_values(&library.programs[*program as usize])),
                 }),

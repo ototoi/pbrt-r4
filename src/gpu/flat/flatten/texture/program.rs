@@ -10,8 +10,9 @@ use crate::gpu::node::{
     Texture, TextureComponent, TextureKind, TextureMapping as NodeTextureMapping, TextureNode,
 };
 use crate::paramdict::ParameterDictionary;
+use crate::util::base::Float;
 use crate::util::error::PbrtError;
-use crate::util::spectrum::Spectrum;
+use crate::util::spectrum::{RGBColorSpace, Spectrum, SpectrumType};
 
 use super::super::lights::rgb_color_space;
 use super::optimize::optimize_texture_program;
@@ -24,12 +25,14 @@ pub struct ProgramCompilation {
 
 pub fn compile_texture_program(
     root: &Arc<TextureNode>,
+    spectrum_type: Option<SpectrumType>,
     image_decoder: &mut ImageDecoder,
 ) -> Result<ProgramCompilation, PbrtError> {
-    Compiler::new(image_decoder).compile(root)
+    Compiler::new(spectrum_type, image_decoder).compile(root)
 }
 
 struct Compiler<'a> {
+    spectrum_type: Option<SpectrumType>,
     instructions: Vec<Instruction>,
     slot_types: Vec<ValueType>,
     slots_by_node: HashMap<usize, u32>,
@@ -53,8 +56,9 @@ struct ImageViewKey {
 }
 
 impl<'a> Compiler<'a> {
-    fn new(image_decoder: &'a mut ImageDecoder) -> Self {
+    fn new(spectrum_type: Option<SpectrumType>, image_decoder: &'a mut ImageDecoder) -> Self {
         Self {
+            spectrum_type,
             instructions: Vec::new(),
             slot_types: Vec::new(),
             slots_by_node: HashMap::new(),
@@ -141,7 +145,15 @@ impl<'a> Compiler<'a> {
         } else {
             None
         };
-        let instruction = instruction(dst, node, texture, value_type, operands, image_view)?;
+        let instruction = instruction(
+            dst,
+            node,
+            texture,
+            value_type,
+            operands,
+            image_view,
+            self.spectrum_type,
+        )?;
         self.instructions.push(instruction);
         self.slot_types.push(value_type);
         self.slots_by_node.insert(key, dst);
@@ -234,6 +246,7 @@ fn instruction(
     value_type: ValueType,
     operands: Vec<u32>,
     image_view: Option<u32>,
+    spectrum_type: Option<SpectrumType>,
 ) -> Result<Instruction, PbrtError> {
     match texture.name.as_str() {
         "constant" => match texture.kind {
@@ -243,7 +256,7 @@ fn instruction(
             }),
             TextureKind::Spectrum => Ok(Instruction::ConstantRgb {
                 dst,
-                // Spectrum::to_rgb integrates under illuminant E, which tints RGB inputs.
+                // RGB inputs must not go through a spectrum, which would alter them.
                 value: texture
                     .params
                     .get_rgb_array("value")
@@ -258,10 +271,14 @@ fn instruction(
                         }
                     })
                     .unwrap_or_else(|| {
-                        texture
+                        let spectrum = texture
                             .params
-                            .get_one_spectrum("value", &Spectrum::from(0.0))
-                            .to_rgb()
+                            .get_one_spectrum("value", &Spectrum::from(1.0));
+                        spectrum_to_rgb(
+                            &spectrum,
+                            rgb_color_space(value_type_color_space(value_type)),
+                            spectrum_type,
+                        )
                     })
                     .map(|value| value as f32),
                 color_space: value_type_color_space(value_type),
@@ -346,6 +363,26 @@ fn instruction(
             })
         }
     }
+}
+
+/// The RGB whose spectrum looks like `spectrum`: as a reflectance under the
+/// color space's white, or as emission, where the shader multiplies the RGB
+/// spectrum by that white.
+fn spectrum_to_rgb(
+    spectrum: &Spectrum,
+    color_space: &RGBColorSpace,
+    spectrum_type: Option<SpectrumType>,
+) -> [Float; 3] {
+    let spectrum = spectrum.to_dense();
+    if spectrum_type == Some(SpectrumType::Illuminant) {
+        return color_space.xyz_to_rgb(spectrum.to_xyz());
+    }
+    let white = color_space.illuminant.to_dense();
+    let white_rgb = color_space.xyz_to_rgb(white.to_xyz());
+    let rgb = color_space.xyz_to_rgb((spectrum * white).to_xyz());
+    // Dividing by the white's own RGB keeps a flat spectrum exactly gray: near 1,
+    // the RGB-to-spectrum table visibly tints even a slight imbalance.
+    std::array::from_fn(|channel| rgb[channel] / white_rgb[channel])
 }
 
 fn texture_mapping(node: &TextureNode) -> Option<TextureMapping> {

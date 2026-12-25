@@ -65,11 +65,11 @@ pub fn compile_texture_library(roots: &[TextureRootSpec]) -> Result<TextureLibra
             } => (node, Some(*spectrum_type)),
             TextureRootSpec::NormalMap { node } => (node, Some(SpectrumType::Unbounded)),
         };
-        let key = Arc::as_ptr(node) as usize;
+        let key = (Arc::as_ptr(node) as usize, spectrum_type);
         let program = if let Some(&program) = programs_by_root.get(&key) {
             program
         } else {
-            let mut compiled = compile_texture_program(node, &mut image_decoder)?;
+            let mut compiled = compile_texture_program(node, spectrum_type, &mut image_decoder)?;
             if matches!(root, TextureRootSpec::NormalMap { .. })
                 && compiled.mipmaps.iter().any(|m| m.levels[0].channels < 3)
             {
