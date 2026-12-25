@@ -12,7 +12,7 @@ pub const SPECTRUM_CLASS_ALBEDO: &str = "albedo";
 pub const SPECTRUM_CLASS_UNBOUNDED: &str = "unbounded";
 pub const SPECTRUM_CLASS_ILLUMINANT: &str = "illuminant";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SpectrumType {
     Illuminant,
     Albedo,

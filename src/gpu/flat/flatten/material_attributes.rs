@@ -1,5 +1,6 @@
 use super::material::{
-    diffuse_reflectance, spectrum_attribute, texture_attribute_ref, texture_attribute_ref_unbounded,
+    diffuse_reflectance, spectrum_attribute, texture_attribute_ref,
+    texture_attribute_ref_unbounded, texture_attribute_ref_with_spectrum_type,
 };
 use super::{
     push_scalar_attribute, push_spectrum_attribute, validate_layer_limits, AttributeRef,
@@ -322,22 +323,23 @@ fn emissive_attributes(
     let illuminant = Spectrum::from(color_space.illuminant.to_dense());
     let scale = params.get_one_float("scale", 1.0);
     let two_sided = params.get_one_bool("twosided", false);
-    let (l, l_illuminant, photometric) =
-        if let Some(texture) = texture_attribute_ref_unbounded(source_material, "L", builder)? {
-            (
-                texture,
-                texture_illuminant(source_material, "L").unwrap_or_else(|| illuminant.clone()),
-                spectrum_to_photometric(&illuminant),
-            )
-        } else {
-            let l = params.get_one_spectrum_typed("L", &illuminant, SpectrumType::Illuminant);
-            let photometric = spectrum_to_photometric(&l);
-            (
-                push_spectrum_attribute(builder, "L", &l)?,
-                Spectrum::from(1.0),
-                photometric,
-            )
-        };
+    let (l, l_illuminant, photometric) = if let Some(texture) =
+        texture_attribute_ref_with_spectrum_type(source_material, "L", builder, 2)?
+    {
+        (
+            texture,
+            texture_illuminant(source_material, "L").unwrap_or_else(|| illuminant.clone()),
+            spectrum_to_photometric(&illuminant),
+        )
+    } else {
+        let l = params.get_one_spectrum_typed("L", &illuminant, SpectrumType::Illuminant);
+        let photometric = spectrum_to_photometric(&l);
+        (
+            push_spectrum_attribute(builder, "L", &l)?,
+            Spectrum::from(1.0),
+            photometric,
+        )
+    };
     let scale = scale / if photometric > 0.0 { photometric } else { 1.0 };
     Ok(vec![
         l,
