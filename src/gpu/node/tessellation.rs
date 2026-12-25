@@ -135,7 +135,7 @@ fn paraboloid_to_mesh(shape: &ParaboloidShape) -> Result<TriangleMeshShape, Pbrt
             positions.push(Vec3f([r as f32 * c, r as f32 * s, z as f32]));
             let nx = r as f32 * c;
             let ny = r as f32 * s;
-            let nz = -(radius * radius / zmax) as f32;
+            let nz = -(0.5 * radius * radius / zmax) as f32;
             let inv = 1.0 / (nx * nx + ny * ny + nz * nz).sqrt().max(f32::MIN_POSITIVE);
             normals.push(Vec3f([nx * inv, ny * inv, nz * inv]));
             tangents.push(Vec3f([-s, c, 0.0]));

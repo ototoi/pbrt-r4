@@ -116,7 +116,7 @@ impl Paraboloid {
         let dx = EFloat::from((ray.d.x, d_err.x));
         let dy = EFloat::from((ray.d.y, d_err.y));
         let dz = EFloat::from((ray.d.z, d_err.z));
-        let k = EFloat::from(z_max) / EFloat::from(radius) * EFloat::from(radius);
+        let k = EFloat::from(z_max) / (EFloat::from(radius) * EFloat::from(radius));
         let a = k * (dx * dx + dy * dy);
         let b = ((dx * ox + dy * oy) * k * 2.0) - dz;
         let c = k * (ox * ox + oy * oy) - oz;
@@ -258,7 +258,7 @@ impl Paraboloid {
         let dx = EFloat::from((ray.d.x, d_err.x));
         let dy = EFloat::from((ray.d.y, d_err.y));
         let dz = EFloat::from((ray.d.z, d_err.z));
-        let k = EFloat::from(z_max) / EFloat::from(radius) * EFloat::from(radius);
+        let k = EFloat::from(z_max) / (EFloat::from(radius) * EFloat::from(radius));
         let a = k * (dx * dx + dy * dy);
         let b = ((dx * ox + dy * oy) * k * 2.0) - dz;
         let c = k * (ox * ox + oy * oy) - oz;

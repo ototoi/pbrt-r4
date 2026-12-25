@@ -19,7 +19,9 @@ const KINDS: [&str; 6] = [
 
 fn create(kind: &str, transform: &Transform) -> Shape {
     let mut params = ParameterDictionary::new();
-    if kind == "hyperboloid" {
+    if kind == "paraboloid" {
+        params.add_float("radius", 0.7);
+    } else if kind == "hyperboloid" {
         params.add_point("p1", &[0.7, 0.0, -0.6]);
         params.add_point("p2", &[0.2, 0.3, 0.6]);
     }
@@ -121,8 +123,7 @@ fn light_sampling_covers_the_true_solid_angle() {
         ..Default::default()
     };
     for (name, transform) in transforms() {
-        // The paraboloid's intersection has a separate problem.
-        for kind in KINDS.iter().filter(|kind| **kind != "paraboloid") {
+        for kind in KINDS {
             let shape = create(kind, &transform);
             let count = 20000;
             let mut solid_angle = 0.0;
