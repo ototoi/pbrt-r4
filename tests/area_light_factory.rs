@@ -170,3 +170,32 @@ fn zero_l_is_black_not_nan() {
     );
     assert!(emitted.values().iter().all(|value| *value == 0.0));
 }
+
+#[test]
+fn image_is_upright_and_interpolated_as_in_pbrt_v4() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rows.png");
+    // Black above white.
+    image::RgbImage::from_fn(2, 2, |_, y| image::Rgb([255 * y as u8; 3]))
+        .save(&path)
+        .unwrap();
+    let mut params = ParameterDictionary::new();
+    params.add_string("filename", path.to_str().unwrap());
+    let light = create(&params).unwrap();
+    let lambda = SampledWavelengths::sample_visible(0.5);
+    let emitted = |v: Float| {
+        light
+            .l(
+                Point3f::zero(),
+                Normal3f::new(0.0, 0.0, 1.0),
+                Point2f::new(0.5, v),
+                Vector3f::new(0.0, 0.0, 1.0),
+                &lambda,
+            )
+            .average()
+    };
+    let bottom = emitted(0.0);
+    assert!(bottom > 0.0);
+    assert!(emitted(1.0) < 1e-3 * bottom);
+    assert!((emitted(0.5) / bottom - 0.5).abs() < 0.02);
+}

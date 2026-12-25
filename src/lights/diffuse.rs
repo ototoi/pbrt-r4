@@ -239,10 +239,10 @@ impl DiffuseAreaLight {
             return SampledSpectrum::zero();
         }
         if let Some(image) = &self.image {
-            let rgb = image.lookup_nearest(&uv);
-            self.color_space
-                .illuminant_to_sampled_spectrum(rgb.to_rgb(), lambda)
-                * self.scale
+            // The first row of the image is at v = 1.
+            let uv = Point2f::new(uv.x, 1.0 - uv.y);
+            let rgb = [0, 1, 2].map(|channel| image.bilerp_channel(&uv, channel));
+            self.color_space.illuminant_to_sampled_spectrum(rgb, lambda) * self.scale
         } else {
             self.sampled_emission(lambda)
         }
