@@ -41,6 +41,104 @@ fn spherical_camera_direction(uv: vec2<f32>) -> vec3<f32> {
     return direction.xzy;
 }
 
+struct LensRay {
+    origin: vec3<f32>,
+    direction: vec3<f32>,
+    // Zero if the lens blocks the ray.
+    weight: f32,
+};
+
+fn aperture_texel(x: i32, y: i32, size: vec2<i32>, offset: u32) -> f32 {
+    if (x < 0 || y < 0 || x >= size.x || y >= size.y) { return 0.0; }
+    let index = u32(y * size.x + x);
+    return lens_data[offset + index / 4u][index % 4u];
+}
+
+// Transmission of the aperture stop at `p`, from -1 to 1.
+fn aperture_transmission(p: vec2<f32>, size: vec2<i32>, offset: u32) -> f32 {
+    let xy = 0.5 * (p + 1.0) * vec2<f32>(size) - 0.5;
+    let i = vec2<i32>(floor(xy));
+    let f = xy - floor(xy);
+    return mix(
+        mix(aperture_texel(i.x, i.y, size, offset), aperture_texel(i.x + 1, i.y, size, offset), f.x),
+        mix(aperture_texel(i.x, i.y + 1, size, offset), aperture_texel(i.x + 1, i.y + 1, size, offset), f.x),
+        f.y,
+    );
+}
+
+// Follows RealisticCamera::generate_ray. `p_film` is in meters.
+fn realistic_camera_ray(p_film: vec2<f32>, lens_sample: vec2<f32>) -> LensRay {
+    let blocked = LensRay(vec3<f32>(0.0), vec3<f32>(0.0), 0.0);
+    let element_count = u32(lens_data[0].x);
+    let pupil_count = u32(lens_data[0].y);
+    let aperture_size = vec2<i32>(lens_data[0].zw);
+    let aperture_offset = 2u + element_count + pupil_count;
+    let rear_z = lens_data[1].y;
+
+    // The bounds of the exit pupil are for points on the x axis of the film.
+    let film_radius = length(p_film);
+    let pupil_index = min(u32(film_radius / lens_data[1].x * f32(pupil_count)), pupil_count - 1u);
+    let bounds = lens_data[2u + element_count + pupil_index];
+    let p_pupil = mix(bounds.xy, bounds.zw, lens_sample);
+    var axis = vec2<f32>(1.0, 0.0);
+    if (film_radius > 0.0) { axis = p_film / film_radius; }
+    let p_rear = vec2<f32>(
+        axis.x * p_pupil.x - axis.y * p_pupil.y,
+        axis.y * p_pupil.x + axis.x * p_pupil.y,
+    );
+
+    // The scene is towards -z in the space of the lens.
+    var o = vec3<f32>(p_film, 0.0);
+    var d = normalize(vec3<f32>(p_rear - p_film, -rear_z));
+    let cos2 = d.z * d.z;
+    let area = (bounds.z - bounds.x) * (bounds.w - bounds.y);
+    var weight = cos2 * cos2 * area / (rear_z * rear_z);
+    var element_z = 0.0;
+    for (var i = element_count; i > 0u; i--) {
+        let element = lens_data[1u + i];
+        let curvature_radius = element.x;
+        element_z -= element.y;
+        if (curvature_radius == 0.0) {
+            if (d.z >= 0.0) { return blocked; }
+            o += (element_z - o.z) / d.z * d;
+            if (aperture_size.x > 0) {
+                weight *= aperture_transmission(o.xy / element.w, aperture_size, aperture_offset);
+                if (!(weight > 0.0)) { return blocked; }
+            } else if (dot(o.xy, o.xy) > element.w * element.w) {
+                return blocked;
+            }
+            continue;
+        }
+        let from_center = o - vec3<f32>(0.0, 0.0, element_z + curvature_radius);
+        let to_closest = -dot(from_center, d);
+        let closest = length(from_center + to_closest * d);
+        let r = abs(curvature_radius);
+        let discriminant = (r - closest) * (r + closest);
+        if (discriminant < 0.0) { return blocked; }
+        // Take the root that does not cancel, and the other from the product of both.
+        let root = sqrt(discriminant);
+        let q = to_closest + select(-root, root, to_closest >= 0.0);
+        var other = 0.0;
+        if (q != 0.0) { other = (dot(from_center, from_center) - r * r) / q; }
+        let use_closer = (d.z > 0.0) != (curvature_radius < 0.0);
+        let t = select(max(q, other), min(q, other), use_closer);
+        if (t < 0.0) { return blocked; }
+        o += t * d;
+        if (dot(o.xy, o.xy) > element.w * element.w) { return blocked; }
+
+        var normal = normalize(o - vec3<f32>(0.0, 0.0, element_z + curvature_radius));
+        if (dot(normal, d) > 0.0) { normal = -normal; }
+        var eta_scene = 1.0;
+        if (i > 1u && lens_data[i].z != 0.0) { eta_scene = lens_data[i].z; }
+        let eta = element.z / eta_scene;
+        let cos_i = -dot(normal, d);
+        let sin2_t = eta * eta * max(0.0, 1.0 - cos_i * cos_i);
+        if (sin2_t >= 1.0) { return blocked; }
+        d = normalize(eta * d + (eta * cos_i - sqrt(1.0 - sin2_t)) * normal);
+    }
+    return LensRay(vec3<f32>(o.xy, -o.z), vec3<f32>(d.xy, -d.z), weight);
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (global_id.x >= viewport.tile_width || global_id.y >= viewport.tile_height) {
@@ -75,6 +173,7 @@ fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     }
     let time = mix(camera.motion_times.z, camera.motion_times.w, time_u);
     pixel_sample_states[pixel_index].time = time;
+    pixel_sample_states[pixel_index].camera_weight = 1.0;
     let camera_to_world = camera_to_world_at(time);
     var camera_origin = vec3<f32>(0.0);
     var camera_direction = vec3<f32>(0.0, 0.0, 1.0);
@@ -83,6 +182,17 @@ fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     } else if (camera.kind == CAMERA_KIND_SPHERICAL_EQUAL_AREA
         || camera.kind == CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR) {
         camera_direction = spherical_camera_direction(camera_point.xy);
+    } else if (camera.kind == CAMERA_KIND_REALISTIC) {
+        var lens_sample = vec2<f32>(0.5);
+        if (camera.disable_pixel_jitter == 0u) {
+            lens_sample = sampler_get_2d(pixel_index, 4u);
+        }
+        let lens_ray = realistic_camera_ray(camera_point.xy, lens_sample);
+        // The pixel stays black, but the sample counts.
+        if (lens_ray.weight <= 0.0) { return; }
+        pixel_sample_states[pixel_index].camera_weight = lens_ray.weight;
+        camera_origin = lens_ray.origin;
+        camera_direction = lens_ray.direction;
     } else {
         camera_direction = camera_point.xyz;
     }

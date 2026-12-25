@@ -32,7 +32,8 @@ fn accumulate_sample(@builtin(global_invocation_id) global_id: vec3<u32>) {
         framebuffer[framebuffer_index] += vec4<f32>(load_sample_radiance(pixel_index).xyz * filter_weight, filter_weight);
         return;
     }
-    let weighted = safe_div(load_sample_radiance(pixel_index), load_sample_lambda_pdf(pixel_index));
+    let radiance = pixel_sample_states[pixel_index].camera_weight * load_sample_radiance(pixel_index);
+    let weighted = safe_div(radiance, load_sample_lambda_pdf(pixel_index));
     var sensor_rgb = vec3<f32>(
         sampled_spectrum_average(weighted * evaluate_spectrum(film_params.sensor_response.x, lambda)),
         sampled_spectrum_average(weighted * evaluate_spectrum(film_params.sensor_response.y, lambda)),

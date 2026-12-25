@@ -36,6 +36,7 @@ mod medium;
 pub mod nanovdb;
 mod node;
 mod power;
+mod realistic_camera;
 mod scene_settings;
 mod shape;
 mod subsurface;

@@ -1,5 +1,6 @@
 use super::alpha::flatten_alpha;
 use super::filter::flatten_filter;
+use super::realistic_camera::flatten_lens_system;
 use super::{
     append_area_light, flatten_light, geometry_index, identity_transform, multiply_transform,
     region_bounds, register_material_source, register_medium, register_root_component,
@@ -320,6 +321,7 @@ pub fn flatten_node_ref(
             ));
         }
     }
+    let film_params = film.as_ref().map(|film| film.params.clone());
     if let Some(film) = film {
         let gbuffer = match film.name.as_str() {
             "rgb" => None,
@@ -406,6 +408,7 @@ pub fn flatten_node_ref(
         let kind = match camera.kind.as_str() {
             "perspective" => CameraKind::Perspective,
             "orthographic" => CameraKind::Orthographic,
+            "realistic" => CameraKind::Realistic,
             "spherical" => match camera
                 .params
                 .get_one_string("mapping", "equalarea")
@@ -422,7 +425,7 @@ pub fn flatten_node_ref(
             other => {
                 return Err(PbrtError::error(&format!(
                     "WebGPU camera kind \"{other}\" is unsupported; expected perspective, \
-                     orthographic or spherical."
+                     orthographic, spherical or realistic."
                 )))
             }
         };
@@ -439,6 +442,15 @@ pub fn flatten_node_ref(
                 "Multiple cameras were found while flattening GPU Node IR.",
             ));
         }
+        let lens = match (kind, &film_params) {
+            (CameraKind::Realistic, Some(film)) => {
+                let viewport = builder.viewport.as_ref();
+                viewport
+                    .map(|viewport| flatten_lens_system(&camera.params, film, viewport.resolution))
+                    .transpose()?
+            }
+            _ => None,
+        };
         let viewport = builder.viewport.as_ref().ok_or_else(|| {
             PbrtError::error("A camera must be attached to a node with a film component.")
         })?;
@@ -474,6 +486,7 @@ pub fn flatten_node_ref(
             screen_window: screen_window(&camera.params, viewport.resolution)?,
             medium,
             motion,
+            lens,
         });
     }
     if let Some(light) = light {

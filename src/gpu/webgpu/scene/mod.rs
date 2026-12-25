@@ -9,9 +9,10 @@ use crate::gpu::flat::texture::{ImageFilterMode, ImageWrapMode};
 use crate::util::error::PbrtError;
 
 use super::abi::{
-    camera_uniform, film_uniform, light_table_uniform, material_table_uniform, viewport_uniform,
-    CameraUniform, FilmUniform, Geometry, Instance, LightRecord, LightSamplingModel,
-    LightTableUniform, MaterialNode, MaterialTableUniform, ViewportUniform, INVALID_INDEX,
+    camera_uniform, film_uniform, lens_data, light_table_uniform, material_table_uniform,
+    viewport_uniform, CameraUniform, FilmUniform, Geometry, Instance, LightRecord,
+    LightSamplingModel, LightTableUniform, MaterialNode, MaterialTableUniform, ViewportUniform,
+    INVALID_INDEX,
 };
 use super::acceleration::{self, Acceleration};
 use super::bssrdf::{convert_bssrdf_materials, BSSRDFTableData, BSSRDFTableResources};
@@ -76,6 +77,7 @@ pub struct Scene {
     pub volume_data_buffer: wgpu::Buffer,
     pub sparse_grid_roots_buffer: wgpu::Buffer,
     pub sparse_grid_entries_buffer: wgpu::Buffer,
+    pub lens_buffer: wgpu::Buffer,
     pub bssrdf_material_buffer: wgpu::Buffer,
     pub bssrdf_tables: BSSRDFTableResources,
     pub material_root_buffer: wgpu::Buffer,
@@ -320,6 +322,11 @@ impl Scene {
             geometry_page_plan.pages.iter().map(|page| u64::from(page.vertex_count) * std::mem::size_of::<super::abi::Vertex>() as u64).sum::<u64>(),
             geometry_page_plan.pages.iter().map(|page| u64::from(page.index_count) * 4).sum::<u64>(),
         );
+        let lens_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("pbrt-r4 lens SBO"),
+            contents: buffer_contents(&lens_data(&flat.camera)),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
         let geometry_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("pbrt-r4 geometry SBO"),
             contents: buffer_contents(&geometries),
@@ -700,6 +707,7 @@ impl Scene {
             volume_data_buffer,
             sparse_grid_roots_buffer,
             sparse_grid_entries_buffer,
+            lens_buffer,
             bssrdf_material_buffer,
             bssrdf_tables,
             material_root_buffer,
@@ -760,6 +768,7 @@ impl Scene {
             }
             ResourceId::BSSRDFMaterial => Some(self.bssrdf_material_buffer.as_entire_binding()),
             ResourceId::BSSRDFTable => Some(self.bssrdf_tables.records.as_entire_binding()),
+            ResourceId::LensData => Some(self.lens_buffer.as_entire_binding()),
             ResourceId::BSSRDFValues => Some(self.bssrdf_tables.values.as_entire_binding()),
             ResourceId::SamplerParams | ResourceId::SamplerTable => {
                 self.sampler.bindings().resource(resource)

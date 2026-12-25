@@ -10,7 +10,7 @@ use pbrt_r4::film::film_base::FilmBaseParameters;
 use pbrt_r4::film::rgb_film::RGBFilm;
 use pbrt_r4::filters::box_filter::BoxFilter;
 use pbrt_r4::gpu::flat::{flatten_node, CameraKind};
-use pbrt_r4::gpu::webgpu::abi::camera_uniform;
+use pbrt_r4::gpu::webgpu::abi::{camera_uniform, lens_data};
 use pbrt_r4::parser::parse_string;
 use pbrt_r4::parser::scene_builder::SceneBuilder;
 use pbrt_r4::prelude::*;
@@ -113,24 +113,55 @@ fn texture_footprints_match_the_cpu_cameras() {
 fn unknown_cameras_and_mappings_are_rejected() {
     for (camera, message) in [
         (r#"Camera "spherical" "string mapping" "cube""#, "cube"),
-        (r#"Camera "realistic""#, "realistic"),
+        (r#"Camera "environment360""#, "environment360"),
+        (r#"Camera "realistic""#, "No lens description file"),
     ] {
         let error = flat_camera(camera).unwrap_err().to_string();
         assert!(error.contains(message), "{error}");
     }
 }
 
-fn render(camera: &str, gpu: bool) -> Vec<[f32; 3]> {
+/// Radius, thickness, index of refraction and aperture diameter in millimeters.
+const LENS: &str = "50 8 1.5 24\n-50 4 1 24\n0 40 1 16\n";
+
+const REALISTIC: &str = r#"Camera "realistic" "string lensfile" "lens.dat"
+    "float aperturediameter" 14 "float focusdistance" 4"#;
+
+#[test]
+fn realistic_camera_keeps_its_lens_and_aperture() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("lens.dat");
+    std::fs::write(&path, LENS).unwrap();
+    let source = REALISTIC.replace("lens.dat", path.to_str().unwrap());
+    let scene = flat_camera(&source).unwrap();
+    assert_eq!(scene.camera.kind, CameraKind::Realistic);
+    let lens = scene.camera.lens.as_ref().unwrap();
+    assert_eq!(lens.elements[0], [0.05, 0.008, 1.5, 0.012]);
+    // The aperture stop, whose distance to the film sets the focus.
+    assert_eq!((lens.elements[2][0], lens.elements[2][3]), (0.0, 0.007));
+    assert!(lens.aperture.is_empty());
+    let data = lens_data(&scene.camera);
+    assert_eq!(data.len(), 2 + 3 + lens.exit_pupil_bounds.len());
+    assert_eq!(data[1][1], lens.elements[2][1]);
+
+    let star = flat_camera(&format!(r#"{source} "string aperture" "star""#)).unwrap();
+    let lens = star.camera.lens.as_ref().unwrap();
+    assert_eq!(lens.aperture_resolution, [256, 256]);
+    assert_eq!(lens.aperture.len(), 256 * 256);
+}
+
+fn render(camera: &str, film: &str, gpu: bool) -> Vec<[f32; 3]> {
     let directory = tempfile::tempdir().unwrap();
     let scene = directory.path().join("scene.pbrt");
     let output = directory.path().join("out.exr");
     let [width, height] = RESOLUTION;
+    std::fs::write(directory.path().join("lens.dat"), LENS).unwrap();
     // Every direction and position has its own color.
     std::fs::write(
         &scene,
         format!(
             r#"{camera}
-Film "rgb" "integer xresolution" {width} "integer yresolution" {height}
+Film "rgb" "integer xresolution" {width} "integer yresolution" {height} {film}
 Sampler "zsobol" "integer pixelsamples" 256
 Integrator "volpath" "integer maxdepth" 1
 WorldBegin
@@ -161,6 +192,21 @@ Shape "sphere"
     pixels.iter().map(|pixel| pixel.to_rgb()).collect()
 }
 
+/// Means of 4x4 pixels.
+fn block_means(pixels: &[[f32; 3]], width: usize) -> Vec<[f32; 3]> {
+    let mut means = vec![[0.0; 3]; pixels.len() / 16];
+    for (index, pixel) in pixels.iter().enumerate() {
+        let block = index / width / 4 * (width / 4) + index % width / 4;
+        for channel in 0..3 {
+            means[block][channel] += pixel[channel] / 16.0;
+        }
+    }
+    means
+}
+
+/// Marks the camera whose film limits the brightness and is cropped.
+const CLAMPED: &str = "# clamped";
+
 #[test]
 #[ignore = "requires a WebGPU adapter with experimental ray-query support"]
 fn camera_images_match_the_cpu() {
@@ -169,7 +215,16 @@ fn camera_images_match_the_cpu() {
         "ActiveTransform StartTime\n{look_at}ActiveTransform EndTime\n\
          LookAt 1 -5 2  1 0 0.5  0 0 1\nActiveTransform All\n"
     );
+    let aperture = |name: &str| format!(r#"{REALISTIC} "string aperture" "{name}""#);
+    let (square, star) = (aperture("square"), aperture("star"));
+    // The limit applies after the weight of the camera ray.
+    let clamped = format!("{REALISTIC} {CLAMPED}");
     for (view, camera) in [
+        (look_at, REALISTIC),
+        (look_at, square.as_str()),
+        (look_at, star.as_str()),
+        (look_at, clamped.as_str()),
+        (moving.as_str(), REALISTIC),
         (
             look_at,
             r#"Camera "orthographic" "float screenwindow" [-4 4 -2 2]"#,
@@ -186,9 +241,18 @@ fn camera_images_match_the_cpu() {
         (moving.as_str(), r#"Camera "orthographic""#),
         (moving.as_str(), r#"Camera "spherical""#),
     ] {
-        let source = format!("{view}{camera}");
-        let cpu = render(&source, false);
-        let gpu = render(&source, true);
+        let film = if camera.ends_with(CLAMPED) {
+            r#""float maxcomponentvalue" 0.02 "float cropwindow" [0.25 1 0 0.75]"#
+        } else {
+            ""
+        };
+        let source = format!("{view}{}", camera.trim_end_matches(CLAMPED));
+        let (mut cpu, mut gpu) = (render(&source, film, false), render(&source, film, true));
+        if source.contains("realistic") {
+            // The lens blocks many rays, which adds noise.
+            let width = if film.is_empty() { 64 } else { 48 };
+            (cpu, gpu) = (block_means(&cpu, width), block_means(&gpu, width));
+        }
         let (mut error, mut total) = (0.0, 0.0);
         for (cpu, gpu) in cpu.iter().zip(&gpu) {
             for channel in 0..3 {
@@ -197,6 +261,9 @@ fn camera_images_match_the_cpu() {
             }
         }
         eprintln!("{camera}: {:.4}", error / total);
-        assert!(error / total < 0.02, "{source}: {}", error / total);
+        // The limit acts on single samples, and the GPU samples the infinite light
+        // differently, which shows with every camera.
+        let tolerance = if film.is_empty() { 0.02 } else { 0.04 };
+        assert!(error / total < tolerance, "{source}: {}", error / total);
     }
 }

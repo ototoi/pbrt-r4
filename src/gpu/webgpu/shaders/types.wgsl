@@ -202,6 +202,7 @@ const TEXTURE_PROGRAM_CAPACITY: u32 = 256u;
 const CAMERA_KIND_ORTHOGRAPHIC: u32 = 1u;
 const CAMERA_KIND_SPHERICAL_EQUAL_AREA: u32 = 2u;
 const CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR: u32 = 3u;
+const CAMERA_KIND_REALISTIC: u32 = 4u;
 
 struct CameraUniform {
     camera_to_world: mat4x4<f32>,
@@ -631,7 +632,8 @@ struct PixelSampleState {
     indirect: vec4<f32>,
     filter_weight: f32,
     time: f32,
-    _filter_padding1: f32,
+    // Weight of the primary ray, which varies behind a realistic lens.
+    camera_weight: f32,
     _filter_padding2: f32,
     visible_ns: vec4<f32>,
     visible_albedo: vec4<f32>,

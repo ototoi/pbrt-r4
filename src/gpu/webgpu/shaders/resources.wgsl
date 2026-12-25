@@ -150,3 +150,5 @@ var<storage, read> sparse_grid_roots: array<SparseGridRootRecord>;
 var<storage, read> sparse_grid_entries: array<SparseGridEntryRecord>;
 @group(0) @binding(80)
 var<storage, read_write> light_sample_work: array<LightSampleWorkItem>;
+@group(0) @binding(84)
+var<storage, read> lens_data: array<vec4<f32>>;
