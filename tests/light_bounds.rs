@@ -1,7 +1,11 @@
 use pbrt_r4::base::light::{union_light_bounds, Light, LightBounds};
-use pbrt_r4::base::lightsampler::{BVHLightSampler, LightSampleContext};
+use pbrt_r4::base::lightsampler::{BVHLightSampler, ExhaustiveLightSampler, LightSampleContext};
+use pbrt_r4::base::shape::Shape;
 use pbrt_r4::gpu::flat::{Bounds3 as FlatBounds3, LightBounds as FlatLightBounds};
+use pbrt_r4::media::MediumInterface;
+use pbrt_r4::paramdict::ParameterDictionary;
 use pbrt_r4::prelude::*;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 fn forward_light_bounds() -> LightBounds {
@@ -87,6 +91,67 @@ fn bvh_light_sampler_sample_and_pmf_agree() {
         probability_sum += sampler.pmf(&context, light);
     }
     assert!((probability_sum - 1.0).abs() < 1e-6);
+}
+
+/// A one-sided disk at the given height that faces up or down.
+fn disk_light(height: Float, up: bool) -> Arc<Light> {
+    let transform = Transform::translate(0.0, 0.0, height);
+    let shape = Shape::create(
+        "disk",
+        &transform,
+        &transform.inverse(),
+        !up,
+        &ParameterDictionary::new(),
+        &HashMap::new(),
+    )
+    .unwrap()
+    .remove(0);
+    Light::create_area(
+        "diffuse",
+        &transform,
+        &MediumInterface::default(),
+        &ParameterDictionary::new(),
+        &Arc::new(shape),
+    )
+    .unwrap()
+}
+
+#[test]
+fn exhaustive_light_sampler_skips_lights_that_face_away() {
+    let lights = vec![
+        disk_light(4.0, true),
+        disk_light(4.0, false),
+        point_light_at(3.0),
+        disk_light(5.0, true),
+    ];
+    let sampler = ExhaustiveLightSampler::from_lights(lights.clone());
+    let up = Normal3f::new(0.0, 0.0, 1.0);
+    let context = LightSampleContext {
+        p: Point3f::new(0.0, 0.0, -2.0),
+        n: up,
+        ns: up,
+        ..Default::default()
+    };
+    let pmf: Vec<_> = lights.iter().map(|l| sampler.pmf(&context, l)).collect();
+    assert_eq!((pmf[0], pmf[3]), (0.0, 0.0), "{pmf:?}");
+    assert!(pmf[1] > 0.0 && pmf[2] > 0.0, "{pmf:?}");
+    assert!((pmf.iter().sum::<Float>() - 1.0).abs() < 1e-6, "{pmf:?}");
+
+    let count = 1000;
+    let mut counts = [0; 4];
+    for i in 0..=count {
+        let sample = sampler.sample(&context, i as Float / count as Float);
+        let sample = sample.unwrap();
+        let index = lights.iter().position(|l| Arc::ptr_eq(l, &sample.light));
+        counts[index.unwrap()] += 1;
+        assert!((sample.p - pmf[index.unwrap()]).abs() < 1e-6);
+    }
+    for (pmf, hits) in pmf.iter().zip(counts) {
+        assert!((pmf - hits as Float / count as Float).abs() < 0.01);
+    }
+
+    let away = ExhaustiveLightSampler::from_lights(vec![disk_light(4.0, true)]);
+    assert!(away.sample(&context, 0.5).is_none());
 }
 
 #[test]
