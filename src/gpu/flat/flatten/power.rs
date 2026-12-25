@@ -34,7 +34,8 @@ fn power_weight(phi: SampledSpectrum, lambda: &SampledWavelengths) -> f32 {
     safe_div(phi, lambda.pdf_spectrum()).average().max(0.0) as f32
 }
 
-fn fixed(phi: impl FnOnce(&SampledWavelengths) -> SampledSpectrum) -> PowerInput {
+/// The power of a light that does not depend on the size of the scene.
+pub fn light_power(phi: impl FnOnce(&SampledWavelengths) -> SampledSpectrum) -> PowerInput {
     let lambda = power_lambda();
     PowerInput {
         weight: power_weight(phi(&lambda), &lambda),
@@ -45,12 +46,12 @@ fn fixed(phi: impl FnOnce(&SampledWavelengths) -> SampledSpectrum) -> PowerInput
 fn per_scene_disk(phi: impl FnOnce(&SampledWavelengths) -> SampledSpectrum) -> PowerInput {
     PowerInput {
         scales_with_scene_disk: true,
-        ..fixed(phi)
+        ..light_power(phi)
     }
 }
 
 pub(super) fn point_power(intensity: &Spectrum, scale: f32) -> PowerInput {
-    fixed(|lambda| intensity.sample(lambda) * (4.0 * PI * scale))
+    light_power(|lambda| intensity.sample(lambda) * (4.0 * PI * scale))
 }
 
 pub(super) fn spot_power(
@@ -59,7 +60,7 @@ pub(super) fn spot_power(
     cos_falloff_start: f32,
     cos_falloff_end: f32,
 ) -> PowerInput {
-    fixed(|lambda| {
+    light_power(|lambda| {
         intensity.sample(lambda)
             * (scale
                 * 2.0
@@ -74,7 +75,7 @@ pub(super) fn area_power(
     area: f32,
     two_sided: bool,
 ) -> PowerInput {
-    fixed(|lambda| {
+    light_power(|lambda| {
         emission.sample(lambda) * (scale * area * PI * if two_sided { 2.0 } else { 1.0 })
     })
 }
@@ -125,12 +126,12 @@ impl ImagePowerSum {
     /// The power of an area light that shows the image.
     pub(super) fn area_power(&self, scale: f32, area: f32, two_sided: bool) -> PowerInput {
         let sides = if two_sided { 2.0 } else { 1.0 };
-        fixed(|_| self.sum * (sides * PI * area * scale / self.texel_count) as Float)
+        light_power(|_| self.sum * (sides * PI * area * scale / self.texel_count) as Float)
     }
 
     pub(super) fn power(&self, scale: f32) -> PowerInput {
         match self.portal_area {
-            Some(area) => fixed(|_| self.sum * (scale * area / self.texel_count) as Float),
+            Some(area) => light_power(|_| self.sum * (scale * area / self.texel_count) as Float),
             None => {
                 per_scene_disk(|_| self.sum * (4.0 * PI * PI * scale / self.texel_count) as Float)
             }

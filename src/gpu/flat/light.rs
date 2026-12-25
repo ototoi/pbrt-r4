@@ -33,6 +33,8 @@ pub fn area_light_is_zero_alpha_sample_only(flags: u32) -> bool {
 pub enum LightKind {
     Point,
     Spot,
+    Goniometric,
+    Projection,
     Area,
     Distant,
     UniformInfinite,

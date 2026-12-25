@@ -229,7 +229,7 @@ fn over_budget_stages_are_explained_without_a_gpu() {
         other
             .required
             .buffers_and_acceleration_structures_per_shader_stage,
-        15
+        16
     );
     assert_eq!(
         image

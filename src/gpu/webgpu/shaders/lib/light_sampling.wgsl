@@ -27,6 +27,7 @@ fn append_light_sample_work(ray_index: u32, source_kind: u32, selection: LightSe
     } else if (light_kind == LIGHT_KIND_IMAGE_INFINITE || light_kind == LIGHT_KIND_PORTAL_IMAGE_INFINITE) {
         slot = 1u;
     } else if (light_kind != LIGHT_KIND_POINT && light_kind != LIGHT_KIND_SPOT
+        && light_kind != LIGHT_KIND_GONIOMETRIC && light_kind != LIGHT_KIND_PROJECTION
         && light_kind != LIGHT_KIND_DISTANT && light_kind != LIGHT_KIND_UNIFORM_INFINITE) {
         return;
     }
@@ -247,6 +248,12 @@ fn sample_other_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f3
         let spot_w = normalize(light_sample_origin - light_position);
         let falloff = spot_falloff(light_index, spot_w);
         light_radiance = load_light_spectrum(light_index, 0u, lambda) * load_light_scale(light_index) * falloff;
+        } else if (light_kind == LIGHT_KIND_GONIOMETRIC || light_kind == LIGHT_KIND_PROJECTION) {
+
+        light_position = load_point_position(light_index);
+        light_radiance = load_image_light_intensity(
+            light_index, normalize(light_sample_origin - light_position), lambda,
+        ) * load_light_scale(light_index);
         } else if (light_kind == LIGHT_KIND_DISTANT) {
 
         wi = normalize(load_light_direction(light_index));
@@ -267,7 +274,7 @@ fn sample_other_light_at(work: LightSampleWorkItem, light_sample_origin: vec3<f3
         }
         wi = to_light / sqrt(distance_squared);
     }
-    if (light_kind == LIGHT_KIND_POINT || light_kind == LIGHT_KIND_SPOT) {
+    if (light_kind != LIGHT_KIND_DISTANT && light_kind != LIGHT_KIND_UNIFORM_INFINITE) {
         light_radiance = light_radiance / distance_squared;
     }
     let use_mis = light_kind == LIGHT_KIND_UNIFORM_INFINITE;

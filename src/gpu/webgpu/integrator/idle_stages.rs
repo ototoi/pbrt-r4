@@ -49,9 +49,12 @@ fn light_sample_stage(kind: LightKind) -> ComputeStageId {
         LightKind::ImageInfinite | LightKind::PortalImageInfinite => {
             ComputeStageId::SampleImageInfiniteLight
         }
-        LightKind::Point | LightKind::Spot | LightKind::Distant | LightKind::UniformInfinite => {
-            ComputeStageId::SampleOtherLight
-        }
+        LightKind::Point
+        | LightKind::Spot
+        | LightKind::Goniometric
+        | LightKind::Projection
+        | LightKind::Distant
+        | LightKind::UniformInfinite => ComputeStageId::SampleOtherLight,
     }
 }
 
@@ -86,9 +89,11 @@ pub(super) fn idle_stages(
 mod tests {
     use super::*;
 
-    const ALL_LIGHTS: [LightKind; 7] = [
+    const ALL_LIGHTS: [LightKind; 9] = [
         LightKind::Point,
         LightKind::Spot,
+        LightKind::Goniometric,
+        LightKind::Projection,
         LightKind::Area,
         LightKind::Distant,
         LightKind::UniformInfinite,
@@ -244,6 +249,6 @@ mod tests {
         let routing = &source[source.find("fn append_light_sample_work").unwrap()..];
         let routing = &routing[..routing.find("var index").unwrap()];
         let compact: String = routing.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(compact.contains("var slot = 2u; if (light_kind == LIGHT_KIND_AREA) { slot = 0u; } else if (light_kind == LIGHT_KIND_IMAGE_INFINITE || light_kind == LIGHT_KIND_PORTAL_IMAGE_INFINITE) { slot = 1u; } else if (light_kind != LIGHT_KIND_POINT && light_kind != LIGHT_KIND_SPOT && light_kind != LIGHT_KIND_DISTANT && light_kind != LIGHT_KIND_UNIFORM_INFINITE) { return; }"), "{compact}");
+        assert!(compact.contains("var slot = 2u; if (light_kind == LIGHT_KIND_AREA) { slot = 0u; } else if (light_kind == LIGHT_KIND_IMAGE_INFINITE || light_kind == LIGHT_KIND_PORTAL_IMAGE_INFINITE) { slot = 1u; } else if (light_kind != LIGHT_KIND_POINT && light_kind != LIGHT_KIND_SPOT && light_kind != LIGHT_KIND_GONIOMETRIC && light_kind != LIGHT_KIND_PROJECTION && light_kind != LIGHT_KIND_DISTANT && light_kind != LIGHT_KIND_UNIFORM_INFINITE) { return; }"), "{compact}");
     }
 }

@@ -24,6 +24,7 @@ use super::super::texture::{
     build_linear_rgb_mipmap, project_linear_rgb_mipmap, ColorSpace, ImageCompiler, ImageValueType,
     Mipmap, MipmapLevelData,
 };
+use super::image_light::flatten_image_light;
 use super::power::{
     area_power, distant_power, point_power, spot_power, uniform_infinite_power, ImagePowerSum,
 };
@@ -496,6 +497,8 @@ pub fn flatten_light(
                 .infinite_power_inputs
                 .push(distant_power(&intensity, scale));
         }
+    } else if matches!(light.name.as_str(), "goniometric" | "projection") {
+        flatten_image_light(&light, world_transform, name, builder)?;
     } else if light.name == "infinite" {
         let (kind, intensity, base_scale, illuminance) = infinite_light(&light, &name)?;
         let light_transform = multiply_transform(world_transform, &light.transform.matrix);

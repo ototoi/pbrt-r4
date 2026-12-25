@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use pbrt_r4::gpu::flat::{self, AttributeKind, AttributeRef as FlatAttributeRef};
 use pbrt_r4::gpu::webgpu::abi::AttributeRef;
 use pbrt_r4::gpu::webgpu::abi::{
-    LIGHT_KIND_AREA, LIGHT_KIND_DISTANT, LIGHT_KIND_IMAGE_INFINITE, LIGHT_KIND_POINT,
-    LIGHT_KIND_PORTAL_IMAGE_INFINITE, LIGHT_KIND_SPOT, LIGHT_KIND_UNIFORM_INFINITE,
+    LIGHT_KIND_AREA, LIGHT_KIND_DISTANT, LIGHT_KIND_GONIOMETRIC, LIGHT_KIND_IMAGE_INFINITE,
+    LIGHT_KIND_POINT, LIGHT_KIND_PORTAL_IMAGE_INFINITE, LIGHT_KIND_PROJECTION, LIGHT_KIND_SPOT,
+    LIGHT_KIND_UNIFORM_INFINITE,
 };
 use pbrt_r4::gpu::webgpu::scene::light::convert_lights;
 
@@ -118,6 +119,18 @@ fn maps_every_flat_light_and_geometry_kind() {
             LIGHT_KIND_SPOT,
             flat::LightGeometryKind::Instance,
             1,
+        ),
+        (
+            flat::LightKind::Goniometric,
+            LIGHT_KIND_GONIOMETRIC,
+            flat::LightGeometryKind::Position,
+            0,
+        ),
+        (
+            flat::LightKind::Projection,
+            LIGHT_KIND_PROJECTION,
+            flat::LightGeometryKind::Position,
+            0,
         ),
         (
             flat::LightKind::Area,

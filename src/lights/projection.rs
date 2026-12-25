@@ -23,19 +23,19 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct ProjectionLight {
-    base: LightBase,
-    image: Image,
+    pub base: LightBase,
+    pub image: Image,
     // v4 `Float scale` (lights.h:344).
-    scale: Float,
+    pub scale: Float,
     // v4 `Transform screenFromLight, lightFromScreen`.
-    screen_from_light: Transform,
+    pub screen_from_light: Transform,
     light_from_screen: Transform,
     // v4 `Float hither` (1e-3 in v4 ctor).
     hither: Float,
     #[allow(dead_code)]
     yon: Float,
     // v4 `Bounds2f screenBounds`.
-    screen_bounds: Bounds2f,
+    pub screen_bounds: Bounds2f,
     // v4 `Float A` -- projected image area factor.
     a: Float,
     distribution: PiecewiseConstant2D,
