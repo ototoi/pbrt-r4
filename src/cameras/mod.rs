@@ -1,3 +1,4 @@
+pub mod aperture;
 pub mod base_camera;
 pub mod orthographic;
 pub mod perspective;

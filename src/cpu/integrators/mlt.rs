@@ -7,7 +7,7 @@ use crate::base::lightsampler::LightSampler;
 use crate::base::sampler::Sampler;
 use crate::cpu::integrators::bdpt::{
     compute_light_tracing_splat_scale, connect_bdpt, generate_camera_subpath,
-    generate_light_subpath, Vertex,
+    generate_light_subpath, unused_camera_ray, Vertex,
 };
 use crate::cpu::integrators::*;
 use crate::film::Film;
@@ -157,16 +157,23 @@ impl MLTIntegrator {
         cs.p_lens = sampler_wrapper.get_2d();
         cs.filter_weight = 1.0;
 
-        let crd = match self.camera.as_ref().generate_ray_differential(&cs, &lambda) {
-            Some(c) => c,
+        let crd = self
+            .camera
+            .as_ref()
+            .generate_ray_differential(&cs, &lambda)
+            .filter(|crd| crd.weight != 0.0);
+        // Light tracing samples its own point on the lens, so it does not need the ray.
+        let (mut ray, ray_weight) = match crd {
+            Some(crd) => (crd.ray, crd.weight),
+            None if t == 1 => {
+                let (shutter_open, shutter_close) = self.camera.as_ref().get_shutter();
+                let time = lerp(cs.time, shutter_open, shutter_close);
+                (RayDifferential::from(&unused_camera_ray(time)), 0.0)
+            }
             None => return (SampledSpectrum::zero(), p_raster, lambda),
         };
-        if crd.weight == 0.0 {
-            return (SampledSpectrum::zero(), p_raster, lambda);
-        }
         let mpp = self.mutations_per_pixel as Float;
         let ray_diff_scale = Float::max(0.125, 1.0 / Float::sqrt(mpp));
-        let mut ray = crd.ray;
         ray.scale_differentials(ray_diff_scale);
 
         // Camera subpath with exactly t vertices
@@ -225,7 +232,10 @@ impl MLTIntegrator {
             self.light_tracing_splat_scale,
         );
 
-        let l_scaled = l_path * (n_strategies as Float);
+        let mut l_scaled = l_path * (n_strategies as Float);
+        if t != 1 {
+            l_scaled *= ray_weight;
+        }
         let p_final = p_raster_new.unwrap_or(p_raster);
         (l_scaled, p_final, lambda)
     }
