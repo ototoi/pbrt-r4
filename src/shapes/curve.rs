@@ -720,7 +720,7 @@ impl Curve {
 
     /// Samples the surface light leaves from, without a point to face. Flat and
     /// cylinder curves look equally wide from all sides, like a tube, so light
-    /// leaves them as from one.
+    /// leaves them as from one. Ribbons emit from both sides.
     pub fn sample(&self, u: &Point2f) -> Option<(Interaction, Float)> {
         let common = self.common.as_ref();
         let base = &common.curves.base;
@@ -734,8 +734,10 @@ impl Curve {
         let (n_obj, p_obj) = match &common.normals {
             Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
                 let n = normals.interpolate(u_curve);
-                let across = Vector3f::cross(&n, &tangent).normalize();
-                (n, p_center + (u.y - 0.5) * width * across)
+                let n = if u.y < 0.5 { n } else { -n };
+                // The strip that a ray sees turns around the center line. Start
+                // just in front of that line, where no ray can hit the strip.
+                (n, p_center + 0.05 * width * n)
             }
             _ => {
                 let (sx, sy) = coordinate_system(&tangent);
@@ -763,7 +765,14 @@ impl Curve {
         let u = inter.get_uv().x;
         let width = lerp(u, common.width[0], common.width[1]);
         let is_ribbon = common.curves.curve_type == CurveType::Ribbon && common.normals.is_some();
-        let around = if is_ribbon { width } else { PI * width };
+        // Rays see a ribbon narrower by the sine of their angle to the curve.
+        // This is its average over the light leaving a side.
+        const RIBBON_NARROWING: Float = 8.0 / (3.0 * PI);
+        let around = if is_ribbon {
+            2.0 * width * RIBBON_NARROWING
+        } else {
+            PI * width
+        };
         let pdf = self.strip_pdf(u, around);
         common.curves.base.world_area_pdf(pdf, &inter.get_n())
     }
