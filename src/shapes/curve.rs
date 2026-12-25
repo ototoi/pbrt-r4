@@ -25,7 +25,7 @@ pub enum CurveType {
 }
 
 impl CurveType {
-    pub(super) fn parse(s: &str) -> Result<Self, PbrtError> {
+    pub fn parse(s: &str) -> Result<Self, PbrtError> {
         match s {
             "flat" => Ok(Self::Flat),
             "ribbon" => Ok(Self::Ribbon),
@@ -54,7 +54,7 @@ impl CurveNormal {
 }
 
 #[derive(Debug)]
-pub(super) struct CurvesCommon {
+pub struct CurvesCommon {
     base: BaseShape,
     curve_type: CurveType,
 }
@@ -178,7 +178,7 @@ fn transform_lookat(e: &Point3f, l: &Point3f, u: &Vector3f) -> Transform {
 }
 
 impl CurvesCommon {
-    pub(super) fn new(
+    pub fn new(
         o2w: &Transform,
         w2o: &Transform,
         reverse_orientation: bool,
@@ -221,7 +221,7 @@ impl CurveCommon {
 }
 
 impl CurveData {
-    pub(super) fn new(c: &[Point3f], w0: Float, w1: Float, norm: &Option<Vec<Normal3f>>) -> Self {
+    pub fn new(c: &[Point3f], w0: Float, w1: Float, norm: &Option<Vec<Normal3f>>) -> Self {
         let cp_obj: [Point3f; 4] = c.try_into().unwrap();
         let width = [w0, w1];
         let normals: Option<CurveNormal> = match norm {
@@ -546,11 +546,11 @@ impl Curve {
     }
 }
 
-pub(super) struct CurveSegment<'a> {
-    pub(super) common: &'a CurveData,
-    pub(super) group: &'a CurvesCommon,
-    pub(super) u_min: Float,
-    pub(super) u_max: Float,
+pub struct CurveSegment<'a> {
+    pub common: &'a CurveData,
+    pub group: &'a CurvesCommon,
+    pub u_min: Float,
+    pub u_max: Float,
 }
 
 impl CurveSegment<'_> {
@@ -1191,7 +1191,7 @@ where
     Ok(curves)
 }
 
-pub(super) fn curve_split_count(params: &ParameterDictionary) -> Result<usize, PbrtError> {
+pub fn curve_split_count(params: &ParameterDictionary) -> Result<usize, PbrtError> {
     let default = params.get_one_float("splitdepth", 3.0) as i32;
     let depth = params.get_one_int("splitdepth", default);
     u32::try_from(depth)
@@ -1203,7 +1203,7 @@ pub(super) fn curve_split_count(params: &ParameterDictionary) -> Result<usize, P
 }
 
 impl CurveGeometry {
-    pub(super) fn segments(&self) -> impl Iterator<Item = (&[Point3f; 4], Float, Float)> {
+    pub fn segments(&self) -> impl Iterator<Item = (&[Point3f; 4], Float, Float)> {
         self.seg_cp_bezier.iter().enumerate().map(|(index, cp)| {
             let count = self.n_segments as Float;
             let w0 = lerp(index as Float / count, self.width[0], self.width[1]);

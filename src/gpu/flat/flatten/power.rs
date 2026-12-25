@@ -7,13 +7,13 @@ use crate::util::spectrum::{safe_div, SampledSpectrum, SampledWavelengths, Spect
 use std::f32::consts::PI;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct PowerInput {
+pub struct PowerInput {
     weight: f32,
     scales_with_scene_disk: bool,
 }
 
 impl PowerInput {
-    pub(super) fn weight(self, scene_radius_squared: f32) -> f32 {
+    pub fn weight(self, scene_radius_squared: f32) -> f32 {
         if self.scales_with_scene_disk {
             self.weight * scene_radius_squared
         } else {
@@ -21,7 +21,7 @@ impl PowerInput {
         }
     }
 
-    pub(super) fn scales_with_scene_disk(self) -> bool {
+    pub fn scales_with_scene_disk(self) -> bool {
         self.scales_with_scene_disk
     }
 }
@@ -50,11 +50,11 @@ fn per_scene_disk(phi: impl FnOnce(&SampledWavelengths) -> SampledSpectrum) -> P
     }
 }
 
-pub(super) fn point_power(intensity: &Spectrum, scale: f32) -> PowerInput {
+pub fn point_power(intensity: &Spectrum, scale: f32) -> PowerInput {
     light_power(|lambda| intensity.sample(lambda) * (4.0 * PI * scale))
 }
 
-pub(super) fn spot_power(
+pub fn spot_power(
     intensity: &Spectrum,
     scale: f32,
     cos_falloff_start: f32,
@@ -69,27 +69,22 @@ pub(super) fn spot_power(
     })
 }
 
-pub(super) fn area_power(
-    emission: &Spectrum,
-    scale: f32,
-    area: f32,
-    two_sided: bool,
-) -> PowerInput {
+pub fn area_power(emission: &Spectrum, scale: f32, area: f32, two_sided: bool) -> PowerInput {
     light_power(|lambda| {
         emission.sample(lambda) * (scale * area * PI * if two_sided { 2.0 } else { 1.0 })
     })
 }
 
-pub(super) fn distant_power(emission: &Spectrum, scale: f32) -> PowerInput {
+pub fn distant_power(emission: &Spectrum, scale: f32) -> PowerInput {
     per_scene_disk(|lambda| emission.sample(lambda) * (scale * PI))
 }
 
-pub(super) fn uniform_infinite_power(emission: &Spectrum, scale: f32) -> PowerInput {
+pub fn uniform_infinite_power(emission: &Spectrum, scale: f32) -> PowerInput {
     per_scene_disk(|lambda| emission.sample(lambda) * (4.0 * PI * PI * scale))
 }
 
 /// Base-level texel illuminant sum of an image or portal infinite light, before `scale`.
-pub(super) struct ImagePowerSum {
+pub struct ImagePowerSum {
     sum: SampledSpectrum,
     texel_count: f32,
     portal_area: Option<f32>,
@@ -97,7 +92,7 @@ pub(super) struct ImagePowerSum {
 
 impl ImagePowerSum {
     /// v4 `ImageInfiniteLight::Phi`.
-    pub(super) fn image(mipmap: &Mipmap, color_space: &RGBColorSpace) -> Result<Self, PbrtError> {
+    pub fn image(mipmap: &Mipmap, color_space: &RGBColorSpace) -> Result<Self, PbrtError> {
         let (sum, texel_count) = texel_sum(mipmap, color_space, |_| Some(1.0))?;
         Ok(Self {
             sum,
@@ -107,7 +102,7 @@ impl ImagePowerSum {
     }
 
     /// v4 `PortalImageInfiniteLight::Phi` over the rectified portal image.
-    pub(super) fn portal(
+    pub fn portal(
         mipmap: &Mipmap,
         color_space: &RGBColorSpace,
         portal: &[[f32; 3]; 4],
@@ -124,12 +119,12 @@ impl ImagePowerSum {
     }
 
     /// The power of an area light that shows the image.
-    pub(super) fn area_power(&self, scale: f32, area: f32, two_sided: bool) -> PowerInput {
+    pub fn area_power(&self, scale: f32, area: f32, two_sided: bool) -> PowerInput {
         let sides = if two_sided { 2.0 } else { 1.0 };
         light_power(|_| self.sum * (sides * PI * area * scale / self.texel_count) as Float)
     }
 
-    pub(super) fn power(&self, scale: f32) -> PowerInput {
+    pub fn power(&self, scale: f32) -> PowerInput {
         match self.portal_area {
             Some(area) => light_power(|_| self.sum * (scale * area / self.texel_count) as Float),
             None => {
@@ -191,7 +186,7 @@ fn portal_duv_dw(st: [f32; 2]) -> Option<f32> {
 /// Quadrics and object-instance shapes contribute their transformed object-space box
 /// corners, like v4 quadric and `TransformedPrimitive` bounds; meshes contribute exact
 /// transformed vertices.
-pub(super) fn scene_radius_squared(
+pub fn scene_radius_squared(
     instances: &[Instance],
     in_object_instance: &[bool],
     geometry: &GeometryBuilder,

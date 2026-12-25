@@ -128,7 +128,7 @@ def to_rust_array(name: str, values: list[float]) -> str:
             "    " + ", ".join(_fmt(v) for v in values[i : i + chunk]) + ","
         )
     return (
-        f"pub(super) const {name}: [Float; {len(values)}] = [\n"
+        f"pub const {name}: [Float; {len(values)}] = [\n"
         + "\n".join(body_lines)
         + "\n];\n"
     )
@@ -210,7 +210,7 @@ def main() -> int:
     lines.append("/// `normalize` flag (true for illuminants; false for metal /")
     lines.append("/// glass eta-k and camera response curves).")
     lines.append(
-        "pub(super) fn named_piecewise_data(name: &str) -> Option<(&'static [Float], bool)> {"
+        "pub fn named_piecewise_data(name: &str) -> Option<(&'static [Float], bool)> {"
     )
     lines.append("    match name {")
     for pub, arr, norm in sorted(public_to_array):

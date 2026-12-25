@@ -22,7 +22,7 @@ fn begin_pass<'encoder>(
     encoder.begin_compute_pass(&descriptor)
 }
 
-pub(super) fn dispatch(
+pub fn dispatch(
     encoder: &mut wgpu::CommandEncoder,
     stage: &StagePipeline,
     bind_groups: &[wgpu::BindGroup; 2],
@@ -36,7 +36,7 @@ pub(super) fn dispatch(
     pass.dispatch_workgroups(workgroups_x, workgroups_y, 1);
 }
 
-pub(super) fn dispatch_count(
+pub fn dispatch_count(
     encoder: &mut wgpu::CommandEncoder,
     stage: &StagePipeline,
     bind_groups: &[wgpu::BindGroup; 2],
@@ -48,7 +48,7 @@ pub(super) fn dispatch_count(
     dispatch(encoder, stage, bind_groups, x, y);
 }
 
-pub(super) fn dispatch_indirect(
+pub fn dispatch_indirect(
     encoder: &mut wgpu::CommandEncoder,
     stage: &StagePipeline,
     bind_groups: &[wgpu::BindGroup; 2],

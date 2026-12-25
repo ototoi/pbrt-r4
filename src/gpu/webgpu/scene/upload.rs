@@ -190,7 +190,7 @@ pub fn upload_texture_images(
     Ok(images)
 }
 
-pub(super) fn upload_measured_atlas(
+pub fn upload_measured_atlas(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     pages: &[flat::MeasuredAtlasPage],

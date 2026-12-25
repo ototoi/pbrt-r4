@@ -19,21 +19,21 @@ use super::super::abi::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct SamplerKey {
-    pub(super) swrap: ImageWrapMode,
-    pub(super) twrap: ImageWrapMode,
-    pub(super) filter: ImageFilterMode,
+pub struct SamplerKey {
+    pub swrap: ImageWrapMode,
+    pub twrap: ImageWrapMode,
+    pub filter: ImageFilterMode,
 }
 
-pub(super) struct TextureBindingPlan {
-    pub(super) image_views: Vec<usize>,
-    pub(super) samplers: Vec<SamplerKey>,
+pub struct TextureBindingPlan {
+    pub image_views: Vec<usize>,
+    pub samplers: Vec<SamplerKey>,
     view_bindings: Vec<(u32, u32)>,
 }
 
 const INFINITE_IMAGE_BINDING_MASK: u32 = 0x0fff_ffff;
 
-pub(super) fn validate_image_infinite_buffer_size(
+pub fn validate_image_infinite_buffer_size(
     label: &str,
     byte_size: usize,
     limits: &wgpu::Limits,
@@ -51,10 +51,7 @@ pub(super) fn validate_image_infinite_buffer_size(
     Ok(())
 }
 
-pub(super) fn infinite_image_payload(
-    binding: usize,
-    color_space: ColorSpace,
-) -> Result<u32, PbrtError> {
+pub fn infinite_image_payload(binding: usize, color_space: ColorSpace) -> Result<u32, PbrtError> {
     let binding = u32::try_from(binding)
         .map_err(|_| PbrtError::error("Infinite light image binding exceeds u32."))?;
     if binding > INFINITE_IMAGE_BINDING_MASK {
@@ -103,7 +100,7 @@ pub fn resolve_light_image_bindings<'a>(
         .collect::<HashMap<_, _>>())
 }
 
-pub(super) fn texture_binding_plan(views: &[ImageView]) -> Result<TextureBindingPlan, PbrtError> {
+pub fn texture_binding_plan(views: &[ImageView]) -> Result<TextureBindingPlan, PbrtError> {
     let mut image_views = Vec::new();
     let mut images_by_mipmap = HashMap::new();
     let mut samplers = Vec::new();
@@ -142,7 +139,7 @@ pub(super) fn texture_binding_plan(views: &[ImageView]) -> Result<TextureBinding
     })
 }
 
-pub(super) fn scene_texture_views(flat: &flat::Scene) -> (Vec<ImageView>, usize) {
+pub fn scene_texture_views(flat: &flat::Scene) -> (Vec<ImageView>, usize) {
     let mut views = Vec::new();
     // The infinite lights come first, so that their sampler does too.
     for light in flat
@@ -186,7 +183,7 @@ fn stable_texture_hash(value: &str) -> u32 {
     })
 }
 
-pub(super) fn lower_texture_library(
+pub fn lower_texture_library(
     library: &TextureLibrary,
     binding_plan: &TextureBindingPlan,
     binding_view_offset: usize,
