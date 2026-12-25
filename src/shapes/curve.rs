@@ -44,6 +44,9 @@ pub struct CurveNormal {
 
 impl CurveNormal {
     fn interpolate(&self, u: Float) -> Normal3f {
+        if self.normal_angle == 0.0 {
+            return self.n[0];
+        }
         let sin0 = Float::sin((1.0 - u) * self.normal_angle) * self.inv_sin_normal_angle;
         let sin1 = Float::sin(u * self.normal_angle) * self.inv_sin_normal_angle;
         (sin0 * self.n[0] + sin1 * self.n[1]).normalize()
