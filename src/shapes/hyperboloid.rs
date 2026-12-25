@@ -357,7 +357,9 @@ impl Hyperboloid {
             .base
             .object_to_world
             .transform_point_with_abs_error(&p_obj, &p_obj_error);
-        let pdf = self.area_density_from_object_point(&p_obj);
+        let pdf = self
+            .base
+            .world_area_pdf(self.area_density_from_object_point(&p_obj), &n_world);
         if pdf <= 0.0 || !pdf.is_finite() {
             return None;
         }
@@ -368,7 +370,8 @@ impl Hyperboloid {
 
     pub fn pdf(&self, inter: &Interaction) -> Float {
         let p_obj = self.base.world_to_object.transform_point(&inter.get_p());
-        self.area_density_from_object_point(&p_obj)
+        self.base
+            .world_area_pdf(self.area_density_from_object_point(&p_obj), &inter.get_n())
     }
 
     pub fn sample_from(&self, inter: &Interaction, u: &Point2f) -> Option<(Interaction, Float)> {

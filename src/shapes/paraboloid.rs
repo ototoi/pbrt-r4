@@ -378,7 +378,7 @@ impl Paraboloid {
             .base
             .object_to_world
             .transform_point_with_abs_error(&p_obj, &p_obj_error);
-        let pdf = Float::recip(self.area());
+        let pdf = self.base.world_area_pdf(Float::recip(self.area()), &n);
         if !pdf.is_finite() || pdf <= 0.0 {
             return None;
         }
@@ -388,8 +388,9 @@ impl Paraboloid {
         Some((it, pdf))
     }
 
-    pub fn pdf(&self, _inter: &Interaction) -> Float {
-        Float::recip(self.area())
+    pub fn pdf(&self, inter: &Interaction) -> Float {
+        self.base
+            .world_area_pdf(Float::recip(self.area()), &inter.get_n())
     }
 
     pub fn sample_from(&self, inter: &Interaction, u: &Point2f) -> Option<(Interaction, Float)> {
@@ -416,8 +417,11 @@ impl Paraboloid {
             let isect_light = si.intr;
             assert!(isect_light.n.length() > 0.0);
 
-            let pdf = Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
-                / (Vector3f::abs_dot(&isect_light.n, &(-*wi)) * self.area());
+            let area_pdf = self
+                .base
+                .world_area_pdf(Float::recip(self.area()), &isect_light.n);
+            let pdf = area_pdf * Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
+                / Vector3f::abs_dot(&isect_light.n, &(-*wi));
             if pdf.is_infinite() {
                 return 0.0;
             }

@@ -345,7 +345,7 @@ impl Sphere {
         si.n = n;
         si.uv = uv;
         si.shading.n = n;
-        let pdf = Float::recip(self.area());
+        let pdf = self.base.world_area_pdf(Float::recip(self.area()), &n);
         Some((Interaction::Surface(si), pdf))
     }
 
@@ -358,7 +358,8 @@ impl Sphere {
             &inter.get_n(),
             &(p_center - inter.get_p()),
         );
-        let radius = self.radius;
+        // The cone only fits a world-space sphere; sample ellipsoids by area.
+        let radius = self.radius * self.base.uniform_scale.unwrap_or(Float::INFINITY);
         if Vector3f::distance_squared(&p_origin, &p_center) <= radius * radius {
             let (intr, pdf) = self.sample(u)?;
             let wi = intr.get_p() - inter.get_p();
@@ -431,7 +432,7 @@ impl Sphere {
             n *= -1.0;
         }
         let p_obj = self.base.world_to_object.transform_point(&p);
-        let theta = Float::acos(Float::clamp(p_obj.z / radius, -1.0, 1.0));
+        let theta = Float::acos(Float::clamp(p_obj.z / self.radius, -1.0, 1.0));
         let mut sphere_phi = Float::atan2(p_obj.y, p_obj.x);
         if sphere_phi < 0.0 {
             sphere_phi += 2.0 * PI;
@@ -444,8 +445,9 @@ impl Sphere {
         return Some((it, pdf));
     }
 
-    pub fn pdf(&self, _inter: &Interaction) -> Float {
-        Float::recip(self.area())
+    pub fn pdf(&self, inter: &Interaction) -> Float {
+        self.base
+            .world_area_pdf(Float::recip(self.area()), &inter.get_n())
     }
 
     /// v4 `Sphere::PDF(ShapeSampleContext, wi)` (shapes.cpp):
@@ -465,15 +467,19 @@ impl Sphere {
             &inter.get_n(),
             &(p_center - inter.get_p()),
         );
-        let radius2 = self.radius * self.radius;
+        let radius = self.radius * self.base.uniform_scale.unwrap_or(Float::INFINITY);
+        let radius2 = radius * radius;
         if Vector3f::distance_squared(&p_origin, &p_center) <= radius2 {
-            // Inside the sphere: area sampling, convert to solid-angle measure.
+            // Inside the sphere or on an ellipsoid: area sampling, convert to solid-angle measure.
             let ray = inter.spawn_ray(wi);
             if let Some(si) = self.intersect(&ray, Float::INFINITY) {
                 let isect_light = si.intr;
                 assert!(isect_light.n.length() > 0.0);
-                let pdf = Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
-                    / (Vector3f::abs_dot(&isect_light.n, &(-*wi)) * self.area());
+                let area_pdf = self
+                    .base
+                    .world_area_pdf(Float::recip(self.area()), &isect_light.n);
+                let pdf = area_pdf * Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
+                    / Vector3f::abs_dot(&isect_light.n, &(-*wi));
                 if pdf.is_infinite() {
                     return 0.0;
                 }
