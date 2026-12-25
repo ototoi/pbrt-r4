@@ -169,7 +169,9 @@ fn shadow_uniform_grid_ratio_tracking_and_roulette_match_v4() {
     // A synthetic query isolates medium tracking; real boundary traversal
     // is exercised by gpu_medium_segment_integration and the plume renders.
     let mut stage = SHADOW_SHADER.to_owned();
-    let start = stage.find("    var query: ray_query;").unwrap();
+    let start = stage
+        .find("        let intersection = trace_closest(")
+        .unwrap();
     let end = stage.find("    let segment_distance = select(").unwrap();
     stage.replace_range(
         start..end,
@@ -181,8 +183,8 @@ fn shadow_uniform_grid_ratio_tracking_and_roulette_match_v4() {
     stage.push_str(
         r#"
         struct TestShadowIntersection {
-            instance_custom_data: u32,
-            primitive_index: u32,
+            instance: u32,
+            primitive: u32,
             barycentrics: vec2<f32>,
             t: f32,
         }
