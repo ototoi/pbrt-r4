@@ -1,5 +1,4 @@
 use super::super::texture::{Mipmap, MipmapLevelData};
-use super::super::SourceShape;
 use super::{transform_point, GeometryBuilder, Instance};
 use crate::util::base::Float;
 use crate::util::error::PbrtError;
@@ -206,15 +205,7 @@ pub(super) fn scene_radius_squared(
         };
         let vertices = &geometry.vertices
             [range.first_vertex as usize..(range.first_vertex + range.vertex_count) as usize];
-        let quadric = matches!(
-            range.source_shape,
-            SourceShape::Disk
-                | SourceShape::Sphere
-                | SourceShape::Cylinder
-                | SourceShape::Cone
-                | SourceShape::Paraboloid
-                | SourceShape::Hyperboloid
-        );
+        let quadric = range.source_shape.is_quadric();
         if !in_object && !quadric && instance.motion.is_none() {
             for vertex in vertices {
                 include(transform_point(&instance.transform, vertex.position));

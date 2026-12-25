@@ -1,4 +1,4 @@
-use super::super::{area_light_flags, AlphaMask};
+use super::super::{area_light_flags, AlphaMask, SourceShape};
 use super::{
     dot, inverse_linear_transform, multiply_transform, push_scalar_attribute,
     push_spectrum_attribute, scale3, transform_point, transform_swaps_handedness, transform_vector,
@@ -353,7 +353,7 @@ fn infinite_light_filename(params: &ParameterDictionary) -> String {
 pub fn area_light_record(
     light: &NodeAreaLight,
     node_name: &str,
-) -> Result<(Spectrum, f32, f32, bool), PbrtError> {
+) -> Result<(Spectrum, f32, f32, bool, Option<f32>), PbrtError> {
     if light.name != "diffuse" {
         return Err(PbrtError::error(&format!(
             "Unsupported GPU area light \"{}\" on node \"{}\".",
@@ -375,11 +375,6 @@ pub fn area_light_record(
     let scale = light.params.get_one_float("scale", 1.0)
         / if photometric > 0.0 { photometric } else { 1.0 };
     let power = light.params.get_one_float("power", -1.0);
-    if power > 0.0 {
-        return Err(PbrtError::error(&format!(
-            "GPU area light power on node \"{node_name}\" is not implemented."
-        )));
-    }
     let emission_max = emission_spectrum.to_dense().max_value() as f32;
     if !scale.is_finite() {
         return Err(PbrtError::error(&format!(
@@ -392,6 +387,7 @@ pub fn area_light_record(
         emission_max,
         scale as f32,
         light.params.get_one_bool("twosided", false),
+        (power > 0.0).then_some(power as f32),
     ))
 }
 
@@ -783,6 +779,47 @@ pub fn flatten_light(
     Ok(())
 }
 
+/// The factor that makes each source shape of the mesh emit `power`.
+///
+/// As on the CPU and in pbrt-v4, every triangle or quad of a mesh is a light of
+/// its own with the full power, and quadrics use their object-space area.
+fn power_emission_scales(
+    shape: &TriangleMeshShape,
+    world_transform: &Transform,
+    power: f32,
+    two_sided: bool,
+) -> Result<Vec<f32>, PbrtError> {
+    let quadric = SourceShape::from_name(&shape.source_shape)?.is_quadric();
+    let face = |triangle: usize| match &shape.faces {
+        _ if quadric => 0,
+        Some(faces) => faces[triangle] as usize,
+        None => triangle,
+    };
+    let triangle_count = shape.indices.len() / 3;
+    let face_count = (0..triangle_count)
+        .map(face)
+        .max()
+        .map_or(0, |last| last + 1);
+    let mut face_areas = vec![0.0f64; face_count];
+    for (triangle, corners) in shape.indices.chunks_exact(3).enumerate() {
+        let position = |corner: usize| {
+            let position = shape.positions[corners[corner] as usize].0;
+            if quadric {
+                position
+            } else {
+                transform_point(world_transform, position)
+            }
+        };
+        face_areas[face(triangle)] += triangle_area([position(0), position(1), position(2)]) as f64;
+    }
+    let sides = if two_sided { 2.0 } else { 1.0 };
+    Ok((0..triangle_count)
+        .map(|triangle| {
+            (power as f64 / (sides * std::f64::consts::PI * face_areas[face(triangle)])) as f32
+        })
+        .collect())
+}
+
 pub fn append_area_light(
     area_light: NodeAreaLight,
     shape: &TriangleMeshShape,
@@ -801,7 +838,10 @@ pub fn append_area_light(
             "Area-light shape node \"{name}\" contains no triangles."
         )));
     }
-    let (emission, emission_max, scale, two_sided) = area_light_record(&area_light, &name)?;
+    let (emission, emission_max, scale, two_sided, power) = area_light_record(&area_light, &name)?;
+    let emission_scales = power
+        .map(|power| power_emission_scales(shape, world_transform, power, two_sided))
+        .transpose()?;
     let distribution_offset = u32::try_from(builder.lights.triangle_distributions.len())
         .map_err(|_| PbrtError::error("The flattened GPU distribution table exceeds u32."))?;
     let mut total_area = 0.0;
@@ -853,13 +893,22 @@ pub fn append_area_light(
         } else if reverse_orientation ^ transform_swaps_handedness(*world_transform) {
             geometric_normal = scale3(geometric_normal, -1.0);
         }
-        total_area += area;
+        let emission_scale = emission_scales
+            .as_ref()
+            .map_or(1.0, |s| s[primitive as usize]);
+        if !emission_scale.is_finite() {
+            return Err(PbrtError::error(&format!(
+                "Area light shape node \"{name}\" is too small for its power."
+            )));
+        }
+        total_area += area * emission_scale;
         bound_triangles.push(AreaTriangleInput {
             world_positions: positions,
             area,
+            emission_scale,
             geometric_normal,
         });
-        entries.push((primitive, area));
+        entries.push((primitive, area, emission_scale));
     }
     if entries.is_empty() || !total_area.is_finite() || total_area <= 0.0 {
         return Err(PbrtError::error(&format!(
@@ -868,8 +917,8 @@ pub fn append_area_light(
     }
     let mut cumulative = 0.0;
     let mut previous_cdf = 0.0;
-    for (primitive, area) in entries {
-        cumulative += area / total_area;
+    for (primitive, area, emission_scale) in entries {
+        cumulative += area * emission_scale / total_area;
         if cumulative <= previous_cdf {
             return Err(PbrtError::error(&format!(
                         "Area-light shape node \"{name}\" has indistinguishable adjacent CDF entries after f32 packing."
@@ -882,6 +931,7 @@ pub fn append_area_light(
                 primitive,
                 cdf: cumulative,
                 area,
+                emission_scale,
             });
         previous_cdf = cumulative;
     }

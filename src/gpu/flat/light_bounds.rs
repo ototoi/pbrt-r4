@@ -99,6 +99,7 @@ pub enum LightBoundInput {
 pub struct AreaTriangleInput {
     pub world_positions: [[f32; 3]; 3],
     pub area: f32,
+    pub emission_scale: f32,
     pub geometric_normal: [f32; 3],
 }
 
@@ -291,7 +292,11 @@ fn light_bounds_for_input(input: &LightBoundInput) -> Result<LightBounds, PbrtEr
                 let current = LightBounds {
                     bounds,
                     direction,
-                    phi: emission_max * scale * area * std::f32::consts::PI,
+                    phi: emission_max
+                        * scale
+                        * triangle.emission_scale
+                        * area
+                        * std::f32::consts::PI,
                     cos_theta_o: 1.0,
                     cos_theta_e: (std::f32::consts::FRAC_PI_2).cos(),
                     two_sided: *two_sided,

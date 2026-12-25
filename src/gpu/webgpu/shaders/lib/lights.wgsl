@@ -25,22 +25,44 @@ fn load_area_distribution_word(index: u32, distribution_index: u32, word: u32) -
     if (word == 0u) { return entry.primitive; }
     if (word == 1u) { return bitcast<u32>(entry.cdf); }
     if (word == 2u) { return bitcast<u32>(entry.area); }
+    if (word == 3u) { return bitcast<u32>(entry.emission_scale); }
     return 0u;
 }
 
 fn load_area_distribution_remapped(index: u32, distribution_index: u32, u_remapped: f32) -> AreaTriangleSelection {
     let total_area = load_area_total(index);
     let area = bitcast<f32>(load_area_distribution_word(index, distribution_index, 2u));
+    let emission_scale = bitcast<f32>(load_area_distribution_word(index, distribution_index, 3u));
     return AreaTriangleSelection(
         load_area_distribution_word(index, distribution_index, 0u),
         area,
-        area / total_area,
+        area * emission_scale / total_area,
         u_remapped,
+        emission_scale,
     );
 }
 
 fn load_area_distribution(index: u32, distribution_index: u32) -> AreaTriangleSelection {
     return load_area_distribution_remapped(index, distribution_index, 0.0);
+}
+
+/// The entry of `primitive`, or 0xffffffff. Entries are ordered by primitive.
+fn find_area_distribution(index: u32, primitive: u32) -> u32 {
+    let count = load_area_distribution_count(index);
+    var first = 0u;
+    var last = count;
+    for (var iteration = 0u; iteration < 32u && first < last; iteration++) {
+        let middle = (first + last) / 2u;
+        if (load_area_distribution_word(index, middle, 0u) < primitive) {
+            first = middle + 1u;
+        } else {
+            last = middle;
+        }
+    }
+    if (first < count && load_area_distribution_word(index, first, 0u) == primitive) {
+        return first;
+    }
+    return 0xffffffffu;
 }
 
 fn select_area_triangle(index: u32, u: f32) -> AreaTriangleSelection {

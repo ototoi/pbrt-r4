@@ -555,7 +555,7 @@ struct TriangleDistributionEntry {
     primitive: u32,
     cdf: f32,
     area: f32,
-    _reserved: u32,
+    emission_scale: f32,
 };
 
 struct AreaTriangleSelection {
@@ -563,6 +563,7 @@ struct AreaTriangleSelection {
     area: f32,
     pmf: f32,
     u_remapped: f32,
+    emission_scale: f32,
 };
 
 struct QueueState {

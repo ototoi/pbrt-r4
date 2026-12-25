@@ -55,11 +55,13 @@ fn converts_light_sampling_payload_records_without_reordering() {
             primitive: 4,
             cdf: 0.25,
             area: 2.0,
+            emission_scale: 1.0,
         },
         FlatTriangleDistributionEntry {
             primitive: 7,
             cdf: 1.0,
             area: 6.0,
+            emission_scale: 1.0,
         },
     ];
     scene.lights.infinite_sampling.portal_records = vec![FlatPortalImageInfiniteLight {
@@ -98,7 +100,7 @@ fn converts_light_sampling_payload_records_without_reordering() {
     assert_eq!(data.triangle_distributions[0].primitive, 4);
     assert_eq!(data.triangle_distributions[0].cdf, 0.25);
     assert_eq!(data.triangle_distributions[0].area, 2.0);
-    assert_eq!(data.triangle_distributions[0].reserved, 0);
+    assert_eq!(data.triangle_distributions[0].emission_scale, 1.0);
     assert_eq!(data.triangle_distributions[1].primitive, 7);
     assert_eq!(data.triangle_distributions[1].cdf, 1.0);
     assert_eq!(data.triangle_distributions[1].area, 6.0);

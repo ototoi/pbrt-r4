@@ -67,6 +67,7 @@ fn triangle_node(name: &str, material: &str, offset: [f32; 3]) -> Arc<RwLock<Nod
                 Vec2f([1.0, 0.0]),
                 Vec2f([0.0, 1.0]),
             ]),
+            faces: None,
         })),
         reverse_orientation: false,
     }));
@@ -312,6 +313,7 @@ fn flatten_node_resolves_medium_interface_and_camera_medium() {
                 Vec2f([1.0, 0.0]),
                 Vec2f([0.0, 1.0]),
             ]),
+            faces: None,
         })),
         reverse_orientation: false,
     }));
@@ -677,6 +679,7 @@ fn flatten_node_allows_a_medium_interface_shape_with_no_material() {
                 Vec2f([1.0, 0.0]),
                 Vec2f([0.0, 1.0]),
             ]),
+            faces: None,
         })),
         reverse_orientation: false,
     }));
@@ -720,6 +723,7 @@ fn flatten_node_rejects_an_area_light_on_a_shape_with_no_material() {
                 Vec2f([1.0, 0.0]),
                 Vec2f([0.0, 1.0]),
             ]),
+            faces: None,
         })),
         reverse_orientation: false,
     }));
@@ -858,27 +862,6 @@ fn flatten_node_rejects_tangents_parallel_to_normal() {
     assert!(error
         .to_string()
         .contains("not reasonably orthogonal to its normal"));
-}
-
-#[test]
-fn flatten_node_rejects_unsupported_area_light_power() {
-    let mut root = Node::new("root");
-    add_camera_and_film(&mut root, Default::default());
-    let area = triangle_node("powered-emitter", "diffuse", [0.0, 0.0, 0.0]);
-    let mut params = ParameterDictionary::default();
-    params.add_float("float power", 10.0);
-    area.write()
-        .unwrap()
-        .add_component(Component::AreaLight(AreaLightComponent {
-            area_light: NodeAreaLight {
-                name: "diffuse".to_string(),
-                params,
-            },
-        }));
-    root.add_child(area);
-
-    let error = flatten_node(Arc::new(RwLock::new(root))).unwrap_err();
-    assert!(error.to_string().contains("area light power"));
 }
 
 #[test]
@@ -2651,6 +2634,7 @@ fn missing_normals_are_left_for_shade_surface_to_recompute() {
         normals: None,
         tangents: None,
         uvs: None,
+        faces: None,
     };
 
     let completed = complete_triangle_attributes(mesh, "shared").unwrap();

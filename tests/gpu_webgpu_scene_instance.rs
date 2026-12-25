@@ -209,6 +209,7 @@ fn preserves_and_validates_area_light_links_at_the_instance_index() {
         primitive: 0,
         cdf: 1.0,
         area: 2.0,
+        emission_scale: 1.0,
     }];
     let records = convert_instances(&scene, 1).unwrap().0;
     assert_eq!(records[0].area_light, INVALID_INDEX);

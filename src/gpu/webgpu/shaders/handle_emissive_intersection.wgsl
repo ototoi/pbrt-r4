@@ -29,6 +29,11 @@ fn handle_emissive_intersection(@builtin(global_invocation_id) global_id: vec3<u
         && dot(surface.geometric_normal.xyz, -ray.direction.xyz) <= 0.0) {
         return;
     }
+    let triangle_distribution_index = find_area_distribution(area_light, surface.primitive_index);
+    if (triangle_distribution_index == 0xffffffffu || load_area_total(area_light) <= 0.0) {
+        return;
+    }
+    let triangle_selection = load_area_distribution(area_light, triangle_distribution_index);
     // Balance-heuristic MIS with the v4 rescaled-path-probability (r_u/r_l)
     // formulation; see handle_escaped_rays.wgsl for the analogous infinite-light
     // case. depth==0 or a specular previous bounce means this light could
@@ -37,21 +42,6 @@ fn handle_emissive_intersection(@builtin(global_invocation_id) global_id: vec3<u
     if (ray.depth == 0u || ray.prev_specular != 0u) {
         denom = sampled_spectrum_average(ray.r_u);
     } else {
-        var triangle_distribution_index = 0xffffffffu;
-        let distribution_count = load_area_distribution_count(area_light);
-        if (distribution_count == 0u || load_area_total(area_light) <= 0.0) {
-            return;
-        }
-        for (var i = 0u; i < distribution_count; i++) {
-            if (load_area_distribution(area_light, i).primitive == surface.primitive_index) {
-                triangle_distribution_index = i;
-                break;
-            }
-        }
-        if (triangle_distribution_index == 0xffffffffu) {
-            return;
-        }
-        let triangle_selection = load_area_distribution(area_light, triangle_distribution_index);
         let triangle = load_area_triangle(area_light, triangle_selection.primitive);
         let triangle_pdf = uniform_triangle_pdf_for_context(
             triangle,
@@ -71,5 +61,5 @@ fn handle_emissive_intersection(@builtin(global_invocation_id) global_id: vec3<u
     }
     store_sample_radiance(pixel_index, load_sample_radiance(pixel_index)
         + ray.beta * load_light_spectrum(light_handle, 0u, load_sample_lambda(pixel_index))
-            * load_light_scale(light_handle) / denom);
+            * load_light_scale(light_handle) * triangle_selection.emission_scale / denom);
 }
