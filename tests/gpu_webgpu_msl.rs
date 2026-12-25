@@ -1,6 +1,5 @@
 #![cfg(feature = "webgpu")]
 
-use pbrt_r4::gpu::webgpu::bssrdf::probe_shader_source;
 use pbrt_r4::gpu::webgpu::shader::{compose_source_with_features, specialize_source};
 use pbrt_r4::gpu::webgpu::stage::COMPUTE_STAGES;
 
@@ -49,9 +48,6 @@ fn all_compute_stages_translate_to_msl() {
                 }
             }
         }
-    }
-    if let Err(error) = translate_to_msl(&probe_shader_source()) {
-        failures.push(format!("bssrdf probe: {error}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

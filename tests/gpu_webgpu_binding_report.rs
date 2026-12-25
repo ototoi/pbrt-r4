@@ -1,7 +1,6 @@
 #![cfg(feature = "webgpu")]
 
 use pbrt_r4::gpu::webgpu::binding_report::{BindingHeadroom, BindingReport};
-use pbrt_r4::gpu::webgpu::bssrdf::probe_shader_source;
 use pbrt_r4::gpu::webgpu::context::validate_binding_limits;
 use pbrt_r4::gpu::webgpu::shader::{
     compose_source_with_features, required_limits_for_sources_with_nanovdb,
@@ -160,7 +159,7 @@ fn sampler_array_elements_use_their_separate_limit() {
     let report =
         BindingReport::for_stages(&canonical_wavefront_bindings(), COMPUTE_STAGES, true, true)
             .unwrap();
-    let (elements, samplers, _) = report.binding_array_usage(3, 5, 4, false).unwrap();
+    let (elements, samplers, _) = report.binding_array_usage(3, 5, 4).unwrap();
     assert_eq!(elements, 11);
     assert_eq!(samplers, 4);
 }
@@ -408,50 +407,6 @@ fn output_order_is_stable_and_missing_adapter_limits_are_explicit() {
     assert!(text.find("stage=a ").unwrap() < text.find("stage=z ").unwrap());
     assert_eq!(report.stages[0].entry_point, "z");
     assert_eq!(text, report.format(None, false));
-}
-
-#[test]
-fn separate_probe_pipeline_remains_below_wavefront_requirements() {
-    // Its auto layout is derived from this WGSL, not the wavefront registry.
-    let source = probe_shader_source();
-    let module = wgpu::naga::front::wgsl::parse_str(&source).unwrap();
-    let mut storage = 0;
-    let mut acceleration = 0;
-    for (_, global) in module
-        .global_variables
-        .iter()
-        .filter(|(_, global)| global.binding.is_some())
-    {
-        if matches!(global.space, wgpu::naga::AddressSpace::Storage { .. }) {
-            storage += 1;
-        }
-        if matches!(
-            module.types[global.ty].inner,
-            wgpu::naga::TypeInner::AccelerationStructure { .. }
-        ) {
-            acceleration += 1;
-        }
-        assert_eq!(global.binding.as_ref().unwrap().group, 0);
-    }
-    assert_eq!((storage, acceleration), (10, 1));
-    for noise in [false, true] {
-        for nanovdb in [false, true] {
-            let required = BindingReport::for_stages(
-                &canonical_wavefront_bindings(),
-                COMPUTE_STAGES,
-                noise,
-                nanovdb,
-            )
-            .unwrap()
-            .device_required();
-            assert!(required.storage_buffers_per_shader_stage >= storage);
-            assert!(
-                required.buffers_and_acceleration_structures_per_shader_stage
-                    >= storage + acceleration
-            );
-            assert!(required.bind_groups >= 1);
-        }
-    }
 }
 
 #[test]

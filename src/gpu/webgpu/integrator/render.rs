@@ -85,7 +85,7 @@ impl super::WavefrontPathIntegrator {
 
     fn reset_depth_queues(&self, encoder: &mut wgpu::CommandEncoder) {
         self.queues.reset_medium_scatter(encoder);
-        if self.bssrdf_probe.is_some() {
+        if self.scene.material_table.have_subsurface != 0 {
             self.queues.reset_state(encoder, &self.bssrdf_work, 0);
         }
     }
@@ -310,8 +310,8 @@ impl super::WavefrontPathIntegrator {
         }
     }
 
-    fn sample_subsurface(&self, encoder: &mut wgpu::CommandEncoder) -> Result<(), PbrtError> {
-        if let Some((probe, bindings)) = &self.bssrdf_probe {
+    fn sample_subsurface(&self, encoder: &mut wgpu::CommandEncoder) {
+        if self.scene.material_table.have_subsurface != 0 {
             dispatch(
                 encoder,
                 self.pipeline.stage(ComputeStageId::ResetShadowQueue),
@@ -328,7 +328,12 @@ impl super::WavefrontPathIntegrator {
                 1,
             );
             let capacity = self.tile_width * self.tile_height;
-            probe.encode(encoder, bindings, capacity);
+            dispatch_count(
+                encoder,
+                self.pipeline.stage(ComputeStageId::SampleSubsurfaceProbe),
+                self.bind_groups(ComputeStageId::SampleSubsurfaceProbe),
+                capacity,
+            );
             dispatch_count(
                 encoder,
                 self.pipeline.stage(ComputeStageId::PrepareSubsurfaceExit),
@@ -365,7 +370,6 @@ impl super::WavefrontPathIntegrator {
             );
             self.trace_shadow_rays(encoder);
         }
-        Ok(())
     }
 
     fn advance_ray_queue(&self, encoder: &mut wgpu::CommandEncoder) {
@@ -449,7 +453,7 @@ impl super::WavefrontPathIntegrator {
             self.evaluate_surface(&mut encoder, depth);
             if depth < self.scene.render_settings.max_depth {
                 self.trace_shadow_rays(&mut encoder);
-                self.sample_subsurface(&mut encoder)?;
+                self.sample_subsurface(&mut encoder);
                 self.advance_ray_queue(&mut encoder);
             }
         }

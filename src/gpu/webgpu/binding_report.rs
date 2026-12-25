@@ -1,7 +1,4 @@
 //! Binding budgets derived from the same composed WGSL and registry as pipelines.
-//!
-//! This report covers `COMPUTE_STAGES`. The separately constructed BSSRDF probe
-//! budget is included when the scene uses subsurface materials.
 
 use crate::util::error::PbrtError;
 
@@ -61,7 +58,6 @@ impl BindingReport {
         geometry_page_count: u32,
         texture_image_count: u32,
         texture_sampler_count: u32,
-        subsurface_enabled: bool,
     ) -> Result<(u32, u32, u32), PbrtError> {
         let mut max_elements = 0u32;
         let mut max_samplers = 0u32;
@@ -112,17 +108,6 @@ impl BindingReport {
                         PbrtError::error("WebGPU Metal buffer slot count overflowed.")
                     })?,
             );
-        }
-        if subsurface_enabled {
-            let probe_elements = if geometry_page_count > 1 {
-                geometry_page_count.checked_mul(2).ok_or_else(|| {
-                    PbrtError::error("WebGPU BSSRDF probe binding array element count overflowed.")
-                })?
-            } else {
-                0
-            };
-            max_elements = max_elements.max(probe_elements);
-            max_metal_slots = max_metal_slots.max(10);
         }
         Ok((max_elements, max_samplers, max_metal_slots))
     }

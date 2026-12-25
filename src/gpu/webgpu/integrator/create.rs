@@ -13,7 +13,6 @@ use crate::util::error::PbrtError;
 
 use super::super::abi::{BSSRDFProbeResult, BSSRDFProbeWorkItem, WORKGROUP_SIZE};
 use super::super::binding_report::BindingReport;
-use super::super::bssrdf::BSSRDFProbePipeline;
 use super::super::context::Context;
 use super::super::film::Film;
 use super::super::material::MaterialKind;
@@ -111,7 +110,6 @@ impl super::WavefrontPathIntegrator {
             texture_image_count.max(1),
             texture_sampler_count.max(1),
             geometry_page_count,
-            !flat_scene.materials.bssrdfs.is_empty(),
             Some(&binding_report),
         )?;
         profile::record_phase("context", t.elapsed());
@@ -244,23 +242,6 @@ impl super::WavefrontPathIntegrator {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
-        let mut bssrdf_probe = if scene.material_table.have_subsurface != 0 {
-            let pipeline = BSSRDFProbePipeline::new_with_geometry_page_count(
-                device,
-                scene.geometry_page_count,
-            )?;
-            let bindings = pipeline.bind_group(
-                device,
-                &scene,
-                &scene.bssrdf_tables,
-                &bssrdf_work,
-                &bssrdf_results,
-                &queues.render_error,
-            )?;
-            Some((pipeline, bindings))
-        } else {
-            None
-        };
         let noise_resources = NoiseRuntimeResources::new(device, queue);
         log::info!("GPU create: queues and film resources ready");
         let film = Film::new(
@@ -290,9 +271,6 @@ impl super::WavefrontPathIntegrator {
         let profiler = if context.timestamps {
             let profiler = Arc::new(GpuProfiler::new(device));
             pipeline.set_profiler(profiler.clone());
-            if let Some((probe, _)) = bssrdf_probe.as_mut() {
-                probe.profiler = Some(profiler.clone());
-            }
             Some(profiler)
         } else {
             None
@@ -426,7 +404,6 @@ impl super::WavefrontPathIntegrator {
             idle_stages,
             bssrdf_work,
             _bssrdf_results: bssrdf_results,
-            bssrdf_probe,
         })
     }
 

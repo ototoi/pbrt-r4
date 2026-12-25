@@ -30,6 +30,7 @@ macro_rules! define_compute_stages {
 }
 
 define_compute_stages! {
+    SampleSubsurfaceProbe => ("pbrt-r4 sample subsurface probe", "sample_subsurface_probe", include_str!("shaders/sample_subsurface_probe.wgsl")),
     PrepareSubsurfaceExit => ("prepare_subsurface_exit", "prepare_subsurface_exit", include_str!("shaders/prepare_subsurface_exit.wgsl")),
     ScatterSubsurfaceExit => ("scatter_subsurface_exit", "scatter_subsurface_exit", include_str!("shaders/scatter_subsurface_exit.wgsl")),
     PrepareSample => ("pbrt-r4 prepare sample", "prepare_sample", include_str!("shaders/prepare_sample.wgsl")),

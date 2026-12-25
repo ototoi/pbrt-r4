@@ -10,3 +10,15 @@
 @group(0) @binding(9) var<storage, read_write> bssrdf_error: atomic<u32>;
 @group(0) @binding(10) var<storage, read> instance_motions: array<InstanceMotionRecord>;
 fn set_render_error() { atomicStore(&bssrdf_error, 1u); }
+
+// The scenes of these tests have neither alpha masks nor animated instances.
+fn trace_closest(origin: vec3<f32>, direction: vec3<f32>, t_max: f32, time: f32) -> TraceHit {
+    var query: ray_query;
+    rayQueryInitialize(&query, tlas, RayDesc(0u, TLAS_MASK_STATIC, 0.0, t_max, origin, direction));
+    while (rayQueryProceed(&query)) {}
+    let hit = rayQueryGetCommittedIntersection(&query);
+    if (hit.kind == RAY_QUERY_INTERSECTION_NONE) {
+        return TraceHit(t_max, 0u, 0u, 0u, vec2<f32>(0.0));
+    }
+    return TraceHit(hit.t, hit.instance_custom_data, hit.primitive_index, 1u, hit.barycentrics);
+}

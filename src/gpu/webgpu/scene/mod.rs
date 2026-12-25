@@ -579,11 +579,6 @@ impl Scene {
         let bssrdf_tables = table_data.upload(device)?;
         let bssrdf_materials =
             convert_bssrdf_materials(&flat.materials.bssrdfs, flat.materials.bssrdf_tables.len())?;
-        if !bssrdf_materials.is_empty() && !flat.media.is_empty() {
-            return Err(PbrtError::error(
-                "WebGPU subsurface with participating media is not supported yet.",
-            ));
-        }
         let bssrdf_material_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("BSSRDF materials"),
             contents: buffer_contents(&bssrdf_materials),
