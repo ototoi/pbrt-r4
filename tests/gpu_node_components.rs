@@ -164,27 +164,26 @@ Shape "sphere"
 }
 
 #[test]
-fn gpu_node_builder_keeps_rejecting_light_medium_references() {
-    let mut builder = SceneBuilder::new();
-    parse_string(
-        r#"
+fn gpu_node_builder_accepts_lights_in_defined_media_only() {
+    let build = |medium: &str| {
+        let mut builder = SceneBuilder::new();
+        parse_string(
+            &format!(
+                r#"
 MakeNamedMedium "fog" "string type" "homogeneous"
     "rgb sigma_a" [0.1 0.1 0.1] "rgb sigma_s" [0 0 0]
-MediumInterface "fog" ""
+MediumInterface "" "{medium}"
 LightSource "point" "point3 from" [0 0 1] "rgb I" [1 1 1]
-"#,
-        &mut builder,
-    )
-    .expect("scene syntax should parse");
-
-    let error = match builder.build_gpu_ir_node() {
-        Ok(_) => panic!("nonempty light media should remain unsupported"),
-        Err(error) => error,
+"#
+            ),
+            &mut builder,
+        )
+        .expect("scene syntax should parse");
+        builder.build_gpu_ir_node().map(|_| ())
     };
-
-    assert!(error
-        .to_string()
-        .contains("does not support light Medium references yet"));
+    build("fog").unwrap();
+    let error = build("missing").unwrap_err().to_string();
+    assert!(error.contains("missing"), "{error}");
 }
 
 #[test]
