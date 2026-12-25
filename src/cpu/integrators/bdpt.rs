@@ -1311,9 +1311,9 @@ pub fn connect_bdpt(
                     let mut c = LightSampleContext::from(&Interaction::Surface(si.clone()));
                     let flags = pt.bsdf.as_ref().unwrap().flags();
                     if is_reflective(flags) && !is_transmissive(flags) {
-                        c.p = offset_ray_origin(&si.p, &si.p_error, &si.n, &si.wo);
+                        c.offset_origin(&si.wo);
                     } else if is_transmissive(flags) && !is_reflective(flags) {
-                        c.p = offset_ray_origin(&si.p, &si.p_error, &si.n, &(-si.wo));
+                        c.offset_origin(&(-si.wo));
                     }
                     c
                 } else {

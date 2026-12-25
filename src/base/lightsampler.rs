@@ -9,7 +9,7 @@ use crate::cpu::lightdistrib::spatial::SpatialLightDistribution;
 use crate::interaction::*;
 use crate::util::base::*;
 use crate::util::error::PbrtError;
-use crate::util::geometry::{max_component, Bounds3f};
+use crate::util::geometry::{max_component, offset_ray_origin, Bounds3f};
 use crate::util::sampling::Distribution1D;
 use crate::util::spectrum::SampledWavelengths;
 
@@ -25,8 +25,19 @@ pub struct SampledLight {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LightSampleContext {
     pub p: Point3f,
+    /// Error bound of `p`, which moves the origin of rays off the surface.
+    pub p_error: Vector3f,
     pub n: Normal3f,
     pub ns: Normal3f,
+}
+
+impl LightSampleContext {
+    /// Moves the point off the surface to the side of `w`. It is an exact
+    /// origin of rays then, without an error to move them by once more.
+    pub fn offset_origin(&mut self, w: &Vector3f) {
+        self.p = offset_ray_origin(&self.p, &self.p_error, &self.n, w);
+        self.p_error = Vector3f::zero();
+    }
 }
 
 impl From<&Interaction> for LightSampleContext {
@@ -34,12 +45,14 @@ impl From<&Interaction> for LightSampleContext {
         if let Some(si) = value.as_surface_interaction() {
             Self {
                 p: si.p,
+                p_error: si.p_error,
                 n: si.n,
                 ns: si.shading.n,
             }
         } else {
             Self {
                 p: value.get_p(),
+                p_error: value.get_p_error(),
                 n: Normal3f::zero(),
                 ns: Normal3f::zero(),
             }

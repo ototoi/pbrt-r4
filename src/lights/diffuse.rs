@@ -270,6 +270,7 @@ impl DiffuseAreaLight {
         // v4 builds `ShapeSampleContext(ctx.pi, ctx.n, ctx.ns, 0)`.
         let shape_ctx = ShapeSampleContext {
             p: ctx.p,
+            p_error: ctx.p_error,
             n: ctx.n,
             ns: ctx.ns,
             time: 0.0,
@@ -306,6 +307,7 @@ impl DiffuseAreaLight {
         // SurfaceInteraction.
         let shape_ctx = ShapeSampleContext {
             p: ctx.p,
+            p_error: ctx.p_error,
             n: ctx.n,
             ns: ctx.ns,
             time: 0.0,
