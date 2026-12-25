@@ -1134,7 +1134,7 @@ fn disk_is_tessellated_as_a_non_degenerate_triangle_fan() {
     };
     assert_eq!(mesh.source_shape, "disk");
     assert_eq!(mesh.indices.len(), 4 * 3);
-    assert_eq!(mesh.positions.len(), 5 + 1);
+    assert_eq!(mesh.positions.len(), 5 + 4);
     assert!(mesh
         .indices
         .chunks_exact(3)

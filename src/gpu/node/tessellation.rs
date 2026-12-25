@@ -729,7 +729,7 @@ fn disk_to_mesh(disk: &DiskShape) -> Result<TriangleMeshShape, PbrtError> {
     } else {
         radial_segments + 1
     };
-    let mut positions = Vec::with_capacity(ring_count * (phi_segments + 1) + 1);
+    let mut positions = Vec::with_capacity((ring_count + 1) * (phi_segments + 1));
     let mut normals = Vec::with_capacity(positions.capacity());
     let mut tangents = Vec::with_capacity(positions.capacity());
     let mut uvs = Vec::with_capacity(positions.capacity());
@@ -771,25 +771,24 @@ fn disk_to_mesh(disk: &DiskShape) -> Result<TriangleMeshShape, PbrtError> {
 
     let mut indices = Vec::new();
     if inner_radius == 0.0 {
-        let center = positions.len() as u32;
-        add_vertex(
-            Vec3f([0.0, 0.0, height]),
-            0.0,
-            1.0,
-            Vec3f([1.0, 0.0, 0.0]),
-            &mut positions,
-            &mut normals,
-            &mut tangents,
-            &mut uvs,
-        );
-        tangents[center as usize] = Vec3f([1.0, 0.0, 0.0]);
-        let outer_start = 0u32;
+        // u and the tangent depend on phi, so a center vertex shared by the
+        // whole fan would twist them across the disk. Give each segment its
+        // own, at the middle of the segment.
         for segment in 0..phi_segments {
-            indices.extend_from_slice(&[
-                center,
-                outer_start + segment as u32,
-                outer_start + segment as u32 + 1,
-            ]);
+            let u = (segment as f32 + 0.5) / phi_segments as f32;
+            let (sin_phi, cos_phi) = (phi_max * u).sin_cos();
+            let center = positions.len() as u32;
+            add_vertex(
+                Vec3f([0.0, 0.0, height]),
+                u,
+                1.0,
+                Vec3f([-sin_phi, cos_phi, 0.0]),
+                &mut positions,
+                &mut normals,
+                &mut tangents,
+                &mut uvs,
+            );
+            indices.extend_from_slice(&[center, segment as u32, segment as u32 + 1]);
         }
         for ring in 1..radial_segments {
             append_disk_ring_quads(&mut indices, ring - 1, ring, phi_segments);
