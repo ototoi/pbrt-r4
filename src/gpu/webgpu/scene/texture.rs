@@ -71,14 +71,14 @@ pub(super) fn infinite_image_payload(
     Ok(binding | (color_space << 28))
 }
 
-pub fn resolve_infinite_image_bindings(
-    infinite_lights: &[flat::Light],
+pub fn resolve_light_image_bindings<'a>(
+    lights: impl IntoIterator<Item = &'a flat::Light>,
     mipmaps: &[Arc<Mipmap>],
     texture_views: &[ImageView],
     image_view_bindings: &[usize],
 ) -> Result<HashMap<u32, u32>, PbrtError> {
-    Ok(infinite_lights
-        .iter()
+    Ok(lights
+        .into_iter()
         .map(|light| {
             if light.image_index == flat::INVALID_INDEX {
                 return Ok(None);
@@ -86,16 +86,14 @@ pub fn resolve_infinite_image_bindings(
             let view_index = texture_views
                 .iter()
                 .position(|view| view.mipmap == light.image_index)
-                .ok_or_else(|| PbrtError::error("Infinite light image view was not registered."))?;
+                .ok_or_else(|| PbrtError::error("Light image view was not registered."))?;
             let binding = image_view_bindings
                 .iter()
                 .position(|&index| index == view_index)
-                .ok_or_else(|| {
-                    PbrtError::error("Infinite light image binding was not generated.")
-                })?;
+                .ok_or_else(|| PbrtError::error("Light image binding was not generated."))?;
             let mipmap = mipmaps
                 .get(light.image_index as usize)
-                .ok_or_else(|| PbrtError::error("Infinite light references an invalid mipmap."))?;
+                .ok_or_else(|| PbrtError::error("Light references an invalid mipmap."))?;
             let payload = infinite_image_payload(binding, mipmap.color_space)?;
             Ok(Some((light.sampling_model, payload)))
         })
@@ -146,7 +144,13 @@ pub(super) fn texture_binding_plan(views: &[ImageView]) -> Result<TextureBinding
 
 pub(super) fn scene_texture_views(flat: &flat::Scene) -> (Vec<ImageView>, usize) {
     let mut views = Vec::new();
-    for light in &flat.lights.infinite_lights {
+    // The infinite lights come first, so that their sampler does too.
+    for light in flat
+        .lights
+        .infinite_lights
+        .iter()
+        .chain(&flat.lights.lights)
+    {
         if light.image_index == flat::INVALID_INDEX {
             continue;
         }

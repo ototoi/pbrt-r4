@@ -203,6 +203,34 @@ fn load_light_image_spectrum_uv(index: u32, uv: vec2<f32>, lambda: vec4<f32>) ->
     return rgb_to_unbounded_spectrum4(max(rgb, vec3<f32>(0.0)), lambda, color_space) * illuminant;
 }
 
+/// Image binding and color space of an area light, or 0xffffffff.
+fn load_area_image(index: u32) -> u32 {
+    return light_sampling_models[light_records[index].sampling_model].direction_index;
+}
+
+/// Radiance of an area light at `uv` on its surface, without the light's scale.
+fn load_area_light_spectrum(index: u32, uv: vec2<f32>, lambda: vec4<f32>) -> vec4<f32> {
+    let spectrum = load_light_spectrum(index, 0u, lambda);
+    let payload = load_area_image(index);
+    if (payload == 0xffffffffu) { return spectrum; }
+    let image = payload & 0x0fffffffu;
+    // Bilinear lookup; the first row of the image is at v = 1.
+    let last = vec2<i32>(textureDimensions(texture_images[image], 0)) - 1;
+    let p = vec2<f32>(uv.x, 1.0 - uv.y) * vec2<f32>(last + 1) - 0.5;
+    let p0 = vec2<i32>(floor(p));
+    let f = p - floor(p);
+    let low = clamp(p0, vec2<i32>(0), last);
+    let high = clamp(p0 + 1, vec2<i32>(0), last);
+    let rgb = mix(
+        mix(textureLoad(texture_images[image], low, 0).rgb,
+            textureLoad(texture_images[image], vec2<i32>(high.x, low.y), 0).rgb, f.x),
+        mix(textureLoad(texture_images[image], vec2<i32>(low.x, high.y), 0).rgb,
+            textureLoad(texture_images[image], high, 0).rgb, f.x),
+        f.y,
+    );
+    return rgb_to_unbounded_spectrum4(max(rgb, vec3<f32>(0.0)), lambda, payload >> 28u) * spectrum;
+}
+
 fn load_light_scale(index: u32) -> f32 {
     let attr = load_light_attribute(index, 1u);
     if (attr.kind != 0u || attr.index >= arrayLength(&scalar_attributes)) { set_render_error(); return 0.0; }

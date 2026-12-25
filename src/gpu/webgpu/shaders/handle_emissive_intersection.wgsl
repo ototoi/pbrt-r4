@@ -60,6 +60,6 @@ fn handle_emissive_intersection(@builtin(global_invocation_id) global_id: vec3<u
         return;
     }
     store_sample_radiance(pixel_index, load_sample_radiance(pixel_index)
-        + ray.beta * load_light_spectrum(light_handle, 0u, load_sample_lambda(pixel_index))
+        + ray.beta * load_area_light_spectrum(light_handle, surface.uv, load_sample_lambda(pixel_index))
             * load_light_scale(light_handle) * triangle_selection.emission_scale / denom);
 }

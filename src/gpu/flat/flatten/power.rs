@@ -122,6 +122,12 @@ impl ImagePowerSum {
         })
     }
 
+    /// The power of an area light that shows the image.
+    pub(super) fn area_power(&self, scale: f32, area: f32, two_sided: bool) -> PowerInput {
+        let sides = if two_sided { 2.0 } else { 1.0 };
+        fixed(|_| self.sum * (sides * PI * area * scale / self.texel_count) as Float)
+    }
+
     pub(super) fn power(&self, scale: f32) -> PowerInput {
         match self.portal_area {
             Some(area) => fixed(|_| self.sum * (scale * area / self.texel_count) as Float),

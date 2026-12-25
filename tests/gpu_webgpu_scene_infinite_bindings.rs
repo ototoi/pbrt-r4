@@ -6,7 +6,7 @@ use pbrt_r4::gpu::flat::texture::{
     ColorSpace, ImageFilterMode, ImageValueType, ImageView, ImageWrapMode, Mipmap, MipmapEncoding,
 };
 use pbrt_r4::gpu::flat::{self, INVALID_INDEX};
-use pbrt_r4::gpu::webgpu::scene::resolve_infinite_image_bindings;
+use pbrt_r4::gpu::webgpu::scene::resolve_light_image_bindings;
 
 fn view(mipmap: u32) -> ImageView {
     ImageView {
@@ -57,7 +57,7 @@ fn resolves_shared_images_and_color_spaces_to_binding_slots() {
         .collect::<Vec<_>>();
     lights.push(light(0, 20));
     lights.push(light(INVALID_INDEX, 30));
-    let payloads = resolve_infinite_image_bindings(&lights, &mipmaps, &views, &bindings).unwrap();
+    let payloads = resolve_light_image_bindings(&lights, &mipmaps, &views, &bindings).unwrap();
     assert_eq!(payloads.len(), 6);
     for (key, expected) in [
         (10, 3),
@@ -79,20 +79,20 @@ fn preserves_view_binding_and_mipmap_validation_order() {
         (
             Vec::new(),
             Vec::new(),
-            "Infinite light image view was not registered.",
+            "Light image view was not registered.",
         ),
         (
             vec![view(0)],
             Vec::new(),
-            "Infinite light image binding was not generated.",
+            "Light image binding was not generated.",
         ),
         (
             vec![view(0)],
             vec![0],
-            "Infinite light references an invalid mipmap.",
+            "Light references an invalid mipmap.",
         ),
     ] {
-        let error = resolve_infinite_image_bindings(&lights, &[], &views, &bindings)
+        let error = resolve_light_image_bindings(&lights, &[], &views, &bindings)
             .err()
             .unwrap()
             .to_string();
@@ -102,11 +102,11 @@ fn preserves_view_binding_and_mipmap_validation_order() {
 
 #[test]
 fn skips_lights_without_images_and_accepts_empty_input() {
-    assert!(resolve_infinite_image_bindings(&[], &[], &[], &[])
+    assert!(resolve_light_image_bindings(&[], &[], &[], &[])
         .unwrap()
         .is_empty());
     assert!(
-        resolve_infinite_image_bindings(&[light(INVALID_INDEX, 0)], &[], &[], &[])
+        resolve_light_image_bindings(&[light(INVALID_INDEX, 0)], &[], &[], &[])
             .unwrap()
             .is_empty()
     );

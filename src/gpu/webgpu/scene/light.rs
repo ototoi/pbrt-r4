@@ -201,7 +201,7 @@ pub fn convert_lights(
     lights: &[flat::Light],
     infinite_lights: &[flat::Light],
     mut attributes: Vec<AttributeRef>,
-    infinite_image_payloads: &HashMap<u32, u32>,
+    image_payloads: &HashMap<u32, u32>,
 ) -> Result<LightData, PbrtError> {
     let all_lights = lights
         .iter()
@@ -234,6 +234,13 @@ pub fn convert_lights(
         .map(|(model_index, model)| {
             let model_index = u32::try_from(model_index)
                 .map_err(|_| PbrtError::error("Flat light sampling model index exceeds u32."))?;
+            let image = image_payloads.get(&model_index).copied();
+            // Area lights use their flags, but have no direction.
+            let (direction_index, flags) = if model.kind == flat::LightKind::Area {
+                (image.unwrap_or(flat::INVALID_INDEX), model.flags)
+            } else {
+                (model.direction_index, image.unwrap_or(model.flags))
+            };
             Ok(LightSamplingModel {
                 kind: light_kind(model.kind),
                 geometry_kind: match model.geometry_kind {
@@ -244,14 +251,11 @@ pub fn convert_lights(
                     flat::LightGeometryKind::ImageInfinite => 4,
                 },
                 geometry_index: model.geometry_index,
-                direction_index: model.direction_index,
+                direction_index,
                 distribution_offset_words: model.distribution_offset,
                 distribution_count: model.distribution_count,
                 total_area: model.total_area,
-                flags: infinite_image_payloads
-                    .get(&model_index)
-                    .copied()
-                    .unwrap_or(model.flags),
+                flags,
                 world_to_light: model.world_to_light,
             })
         })

@@ -734,6 +734,7 @@ fn flatten_node_rejects_an_area_light_on_a_shape_with_no_material() {
         area_light: NodeAreaLight {
             name: "diffuse".to_string(),
             params: Default::default(),
+            curve: None,
         },
     }));
     root.add_child(Arc::new(RwLock::new(shape_node)));
@@ -787,6 +788,7 @@ fn flatten_node_lowers_area_light_to_instance_and_global_light_handle() {
             area_light: NodeAreaLight {
                 name: "diffuse".to_string(),
                 params: Default::default(),
+                curve: None,
             },
         }));
     }

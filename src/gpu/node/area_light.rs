@@ -9,6 +9,16 @@ use crate::paramdict::ParameterDictionary;
 pub struct AreaLight {
     pub name: String,
     pub params: ParameterDictionary,
+    /// Set if the light's shape is a curve.
+    pub curve: Option<LightCurve>,
+}
+
+#[derive(Clone)]
+pub struct LightCurve {
+    /// Areas of the pieces that the CPU makes of the curve, from its start to
+    /// its end. Each is a light of its own.
+    pub piece_areas: Vec<f32>,
+    pub is_ribbon: bool,
 }
 
 #[derive(Clone)]
