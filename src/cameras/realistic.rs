@@ -377,7 +377,6 @@ impl BaseRealisticCamera {
 #[derive(Clone)]
 pub struct RealisticCamera {
     base: BaseRealisticCamera,
-    simple_weighting: bool,
     exit_pupil_bounds: Vec<Bounds2f>,
 }
 
@@ -411,7 +410,6 @@ impl RealisticCamera {
         let lens_file = params.get_one_filename("lensfile", "");
         let aperture_diameter = params.get_one_float("aperturediameter", 1.0);
         let focus_distance = params.get_one_float("focusdistance", 10.0);
-        let simple_weighting = params.get_one_bool("simpleweighting", true);
 
         if lens_file == "" || !Path::new(&lens_file).exists() {
             let msg = format!("No lens description file supplied!");
@@ -429,8 +427,8 @@ impl RealisticCamera {
             return Err(PbrtError::error(&msg));
         }
 
-        if simple_weighting {
-            warn!("\"simpleweighting\" option with RealisticCamera no longer necessarily matches regular camera images. Further, pixel values will vary a bit depending on the aperture size. See this discussion for details: https://github.com/mmp/pbrt-v3/issues/162#issuecomment-348625837");
+        if params.has_parameter("simpleweighting") {
+            warn!("\"simpleweighting\" of RealisticCamera is ignored; pbrt-v4 has no such option.");
         }
 
         let base_params =
@@ -439,7 +437,6 @@ impl RealisticCamera {
             base_params,
             aperture_diameter,
             focus_distance,
-            simple_weighting,
             &lens_data,
         ))
     }
@@ -448,7 +445,6 @@ impl RealisticCamera {
         base_params: CameraBaseParameters,
         aperture_diameter: Float,
         focus_distance: Float,
-        simple_weighting: bool,
         lens_data: &[Float],
     ) -> Self {
         let base = BaseCamera::new(base_params);
@@ -498,7 +494,6 @@ impl RealisticCamera {
 
         RealisticCamera {
             base,
-            simple_weighting,
             exit_pupil_bounds,
         }
     }
@@ -660,14 +655,10 @@ impl RealisticCamera {
         // Return weighting for _RealisticCamera_ ray
         let cos_theta = r_film.d.normalize().z;
         let cos_4_theta = (cos_theta * cos_theta) * (cos_theta * cos_theta);
-        let weight = if self.simple_weighting {
-            cos_4_theta * exit_pupil_bounds_area / self.exit_pupil_bounds[0].area()
-        } else {
-            (self.base.base.shutter_close - self.base.base.shutter_open)
-                * cos_4_theta
-                * exit_pupil_bounds_area
-                / (self.lens_rear_z() * self.lens_rear_z())
-        };
+        let weight = (self.base.base.shutter_close - self.base.base.shutter_open)
+            * cos_4_theta
+            * exit_pupil_bounds_area
+            / (self.lens_rear_z() * self.lens_rear_z());
 
         return Some(CameraRay { ray, weight });
     }
@@ -687,15 +678,12 @@ impl RealisticCamera {
             return None;
         }
 
-        let weight = if self.simple_weighting {
-            self.exit_pupil_bounds[0].area() / (exit_pupil_area * cos4_theta)
-        } else {
-            let shutter = self.base.base.shutter_close - self.base.base.shutter_open;
-            if shutter <= 0.0 {
-                return None;
-            }
-            (self.lens_rear_z() * self.lens_rear_z()) / (shutter * exit_pupil_area * cos4_theta)
-        };
+        let shutter = self.base.base.shutter_close - self.base.base.shutter_open;
+        if shutter <= 0.0 {
+            return None;
+        }
+        let weight =
+            (self.lens_rear_z() * self.lens_rear_z()) / (shutter * exit_pupil_area * cos4_theta);
 
         if !weight.is_finite() || weight <= 0.0 {
             return None;
