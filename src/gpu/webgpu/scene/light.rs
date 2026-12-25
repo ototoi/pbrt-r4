@@ -170,7 +170,7 @@ pub fn validate_instance_area_lights(
         )));
     }
     let mut previous_cdf = 0.0;
-    let mut area_sum = 0.0;
+    let mut area_sum = 0.0f64;
     for entry in entries {
         if entry.primitive >= triangle_count
             || !entry.area.is_finite()
@@ -186,9 +186,11 @@ pub fn validate_instance_area_lights(
             )));
         }
         previous_cdf = entry.cdf;
-        area_sum += entry.area * entry.emission_scale;
+        area_sum += entry.area as f64 * entry.emission_scale as f64;
     }
-    if previous_cdf != 1.0 || (area_sum - model.total_area).abs() > model.total_area.abs() * 1e-5 {
+    if previous_cdf != 1.0
+        || (area_sum as f32 - model.total_area).abs() > model.total_area.abs() * 1e-5
+    {
         return Err(PbrtError::error(&format!(
             "Flat instance {instance_index} area-light distribution does not match total area."
         )));
