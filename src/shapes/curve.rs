@@ -42,6 +42,14 @@ pub struct CurveNormal {
     pub inv_sin_normal_angle: Float,
 }
 
+impl CurveNormal {
+    fn interpolate(&self, u: Float) -> Normal3f {
+        let sin0 = Float::sin((1.0 - u) * self.normal_angle) * self.inv_sin_normal_angle;
+        let sin1 = Float::sin(u * self.normal_angle) * self.inv_sin_normal_angle;
+        (sin0 * self.n[0] + sin1 * self.n[1]).normalize()
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct CurvesCommon {
     base: BaseShape,
@@ -374,9 +382,7 @@ fn recursive_intersect(
         if t == CurveType::Ribbon {
             if let Some(n) = normals {
                 // Scale _hitWidth_ based on ribbon orientation
-                let sin0 = Float::sin((1.0 - u) * n.normal_angle) * n.inv_sin_normal_angle;
-                let sin1 = Float::sin(u * n.normal_angle) * n.inv_sin_normal_angle;
-                n_hit = (sin0 * n.n[0] + sin1 * n.n[1]).normalize();
+                n_hit = n.interpolate(u);
                 hit_width *= Vector3f::abs_dot(&n_hit, &ray.d) / ray_length;
             }
         }
@@ -712,113 +718,122 @@ impl Curve {
         return approx_length * avg_width;
     }
 
+    /// Samples the surface light leaves from, without a point to face. Flat and
+    /// cylinder curves look equally wide from all sides, like a tube, so light
+    /// leaves them as from one.
     pub fn sample(&self, u: &Point2f) -> Option<(Interaction, Float)> {
         let common = self.common.as_ref();
-        let cp_obj = [
-            blossom_bezier(&common.cp_obj, self.u_min, self.u_min, self.u_min),
-            blossom_bezier(&common.cp_obj, self.u_min, self.u_min, self.u_max),
-            blossom_bezier(&common.cp_obj, self.u_min, self.u_max, self.u_max),
-            blossom_bezier(&common.cp_obj, self.u_max, self.u_max, self.u_max),
-        ];
-
-        let u_curve = Float::clamp(u.x, 0.0, 1.0 - 1e-6);
-        let v_curve = Float::clamp(u.y, 0.0, 1.0 - 1e-6);
-        let u_global = lerp(u_curve, self.u_min, self.u_max);
-        let width = lerp(u_global, common.width[0], common.width[1]);
-        if width <= 0.0 {
+        let base = &common.curves.base;
+        let u_curve = lerp(u.x, self.u_min, self.u_max);
+        let width = lerp(u_curve, common.width[0], common.width[1]);
+        let (p_center, dpdu) = eval_bezier(&common.cp_obj, u_curve);
+        if width <= 0.0 || dpdu.length_squared() == 0.0 {
             return None;
         }
-
-        let (p_center, dpdu_obj) = eval_bezier(&cp_obj, u_curve);
-        if dpdu_obj.length_squared() == 0.0 {
-            return None;
-        }
-
-        let tangent = dpdu_obj.normalize();
-        let (sx, sy) = coordinate_system(&tangent);
-        let mut dpdv_obj = sx * width;
-        let n_obj = match common.curves.curve_type {
-            CurveType::Ribbon => {
-                if let Some(n) = &common.normals {
-                    let sin0 =
-                        Float::sin((1.0 - u_global) * n.normal_angle) * n.inv_sin_normal_angle;
-                    let sin1 = Float::sin(u_global * n.normal_angle) * n.inv_sin_normal_angle;
-                    let n_hit = (sin0 * n.n[0] + sin1 * n.n[1]).normalize();
-                    dpdv_obj = Vector3f::cross(&n_hit, &tangent).normalize() * width;
-                    n_hit
-                } else {
-                    common.curves.base.calc_normal(&dpdu_obj, &dpdv_obj)
-                }
+        let tangent = dpdu.normalize();
+        let (n_obj, p_obj) = match &common.normals {
+            Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
+                let n = normals.interpolate(u_curve);
+                let across = Vector3f::cross(&n, &tangent).normalize();
+                (n, p_center + (u.y - 0.5) * width * across)
             }
-            CurveType::Cylinder => {
-                // Match the existing intersection model: vary normal orientation across width.
-                let theta = radians(lerp(v_curve, -90.0, 90.0));
-                let around = Float::cos(theta) * sx + Float::sin(theta) * sy;
-                dpdv_obj = around.normalize() * width;
-                common.curves.base.calc_normal(&dpdu_obj, &dpdv_obj)
+            _ => {
+                let (sx, sy) = coordinate_system(&tangent);
+                let phi = 2.0 * PI * u.y;
+                let n = Float::cos(phi) * sx + Float::sin(phi) * sy;
+                (n, p_center + 0.5 * width * n)
             }
-            CurveType::Flat => common.curves.base.calc_normal(&dpdu_obj, &dpdv_obj),
         };
-
-        let p_obj = p_center + (v_curve - 0.5) * dpdv_obj;
+        let n = base.object_to_world.transform_normal(&n_obj).normalize();
         let p_obj_error = GAMMA3 * Vector3f::new(p_obj.x, p_obj.y, p_obj.z).abs();
-        let (p, p_error) = common
-            .curves
-            .base
+        let (p, p_error) = base
             .object_to_world
             .transform_point_with_abs_error(&p_obj, &p_obj_error);
-        let n_world = common
-            .curves
-            .base
-            .object_to_world
-            .transform_normal(&n_obj)
-            .normalize();
-        let pdf = Float::recip(self.area());
+        let uv = Point2f::new(u_curve, u.y);
+        let it = Interaction::from_surface_sample_with_uv(&p, &p_error, &n, &uv);
+        let pdf = self.pdf(&it);
         if !pdf.is_finite() || pdf <= 0.0 {
             return None;
         }
-        let uv = Point2f::new(u_global, v_curve);
-        let it = Interaction::from_surface_sample_with_uv(&p, &p_error, &n_world, &uv);
         Some((it, pdf))
     }
 
-    pub fn pdf(&self, _inter: &Interaction) -> Float {
-        Float::recip(self.area())
+    pub fn pdf(&self, inter: &Interaction) -> Float {
+        let common = self.common.as_ref();
+        let u = inter.get_uv().x;
+        let width = lerp(u, common.width[0], common.width[1]);
+        let is_ribbon = common.curves.curve_type == CurveType::Ribbon && common.normals.is_some();
+        let around = if is_ribbon { width } else { PI * width };
+        let pdf = self.strip_pdf(u, around);
+        common.curves.base.world_area_pdf(pdf, &inter.get_n())
+    }
+
+    /// Object-space area density at `u` for uniform sampling over the curve's
+    /// parameter range and across `width`.
+    fn strip_pdf(&self, u: Float, width: Float) -> Float {
+        let (_, dpdu) = eval_bezier(&self.common.cp_obj, u);
+        Float::recip((self.u_max - self.u_min) * dpdu.length() * width)
+    }
+
+    /// The width that intersection tests give the curve at `u` for a ray with
+    /// the object-space unit direction `d`.
+    fn width_facing(&self, u: Float, d: &Vector3f) -> Float {
+        let common = self.common.as_ref();
+        let width = lerp(u, common.width[0], common.width[1]);
+        match &common.normals {
+            Some(normals) if common.curves.curve_type == CurveType::Ribbon => {
+                width * Vector3f::abs_dot(&normals.interpolate(u), d)
+            }
+            _ => width,
+        }
+    }
+
+    /// Intersects the curve and returns the hit with the solid-angle density of
+    /// [`Self::sample_from`]. A ray meets the curve as a strip that faces it.
+    fn hit_from(&self, inter: &Interaction, wi: &Vector3f) -> Option<(Interaction, Float)> {
+        let base = &self.common.curves.base;
+        let hit = self.intersect(&inter.spawn_ray(wi), Float::INFINITY)?.intr;
+        let u = hit.uv.x;
+        let d = base.world_to_object.transform_vector(wi).normalize();
+        let (_, dpdu) = eval_bezier(&self.common.cp_obj, u);
+        let tangent = dpdu.normalize();
+        let n_obj = Vector3f::dot(&d, &tangent) * tangent - d;
+        let n = base.object_to_world.transform_normal(&n_obj).normalize();
+
+        let area_pdf = base.world_area_pdf(self.strip_pdf(u, self.width_facing(u, &d)), &n);
+        let pdf = area_pdf * Vector3f::distance_squared(&inter.get_p(), &hit.p)
+            / Vector3f::abs_dot(&n, wi);
+        if !pdf.is_finite() || pdf <= 0.0 {
+            return None;
+        }
+        // The hit's own error bound spans the whole width, which would move the
+        // end of shadow rays far off the curve.
+        let p_error = GAMMA3 * Vector3f::new(hit.p.x, hit.p.y, hit.p.z).abs();
+        let it = Interaction::from_surface_sample_with_uv(&hit.p, &p_error, &n, &hit.uv);
+        Some((it, pdf))
     }
 
     pub fn sample_from(&self, inter: &Interaction, u: &Point2f) -> Option<(Interaction, Float)> {
-        let (intr, pdf) = self.sample(u)?;
-        assert!(intr.is_surface_interaction());
-        let wi = intr.get_p() - inter.get_p();
-        if wi.length_squared() <= 0.0 {
+        let base = &self.common.curves.base;
+        let u_curve = lerp(u.x, self.u_min, self.u_max);
+        let (p_center, dpdu) = eval_bezier(&self.common.cp_obj, u_curve);
+        let origin = base.world_to_object.transform_point(&inter.get_p());
+        let d = p_center - origin;
+        let across = Vector3f::cross(&d, &dpdu);
+        if across.length_squared() == 0.0 {
             return None;
-        } else {
-            assert!(intr.get_n().length() > 0.0);
-            let wi = wi.normalize();
-            let pdf = pdf * Vector3f::distance_squared(&inter.get_p(), &intr.get_p())
-                / Vector3f::abs_dot(&intr.get_n(), &-wi);
-            if pdf <= 0.0 || pdf.is_infinite() {
-                return None;
-            }
-            return Some((intr, pdf));
         }
+        let width = self.width_facing(u_curve, &d.normalize());
+        let target = p_center + (u.y - 0.5) * width * across.normalize();
+        let wi = base.object_to_world.transform_vector(&(target - origin));
+        if wi.length_squared() == 0.0 {
+            return None;
+        }
+        self.hit_from(inter, &wi.normalize())
     }
 
     pub fn pdf_from(&self, inter: &Interaction, wi: &Vector3f) -> Float {
-        let ray = inter.spawn_ray(wi);
-        if let Some(si) = self.intersect(&ray, Float::INFINITY) {
-            let isect_light = si.intr;
-            assert!(isect_light.n.length() > 0.0);
-
-            let pdf = Vector3f::distance_squared(&inter.get_p(), &isect_light.p)
-                / (Vector3f::abs_dot(&isect_light.n, &(-*wi)) * self.area());
-            if pdf.is_infinite() {
-                return 0.0;
-            }
-            return pdf;
-        } else {
-            return 0.0;
-        }
+        self.hit_from(inter, wi).map_or(0.0, |(_, pdf)| pdf)
     }
 
     pub fn solid_angle(&self, p: &Point3f, n_samples: i32) -> Float {
