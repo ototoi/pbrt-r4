@@ -3,6 +3,9 @@ use super::Transform;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraKind {
     Perspective,
+    Orthographic,
+    SphericalEqualArea,
+    SphericalEquirectangular,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -28,10 +28,12 @@ fn camera_approximate_dp_dxy(position: vec3<f32>, normal: vec3<f32>, time: f32) 
     let plane_d = down_normal.z * down_position.z;
     let x_direction = vec3<f32>(0.0, 0.0, 1.0) + camera.min_dir_differential_x.xyz;
     let y_direction = vec3<f32>(0.0, 0.0, 1.0) + camera.min_dir_differential_y.xyz;
-    let tx = plane_d / dot(down_normal, x_direction);
-    let ty = plane_d / dot(down_normal, y_direction);
-    let px = tx * x_direction;
-    let py = ty * y_direction;
+    let x_origin = camera.min_pos_differential_x.xyz;
+    let y_origin = camera.min_pos_differential_y.xyz;
+    let tx = (plane_d - dot(down_normal, x_origin)) / dot(down_normal, x_direction);
+    let ty = (plane_d - dot(down_normal, y_origin)) / dot(down_normal, y_direction);
+    let px = x_origin + tx * x_direction;
+    let py = y_origin + ty * y_direction;
     var scale = max(0.125, inverseSqrt(f32(sampler_params.samples_per_pixel)));
     if (camera.disable_pixel_jitter != 0u) {
         scale = 1.0;

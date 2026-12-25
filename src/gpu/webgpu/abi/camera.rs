@@ -1,6 +1,7 @@
-use crate::gpu::flat;
-use crate::util::base::{Float, Vector3f};
+use crate::gpu::flat::{self, CameraKind};
+use crate::util::base::{Float, Point2f, Vector3f, PI};
 use crate::util::error::PbrtError;
+use crate::util::geometry::equal_area_square_to_sphere;
 use crate::util::quaternion::Quaternion;
 use crate::util::transform::{AnimatedTransform, Matrix4x4, Transform};
 
@@ -10,11 +11,15 @@ use super::transform::{
 };
 use super::uniforms::CameraUniform;
 
+const CAMERA_KIND_PERSPECTIVE: u32 = 0;
+const CAMERA_KIND_ORTHOGRAPHIC: u32 = 1;
+const CAMERA_KIND_SPHERICAL_EQUAL_AREA: u32 = 2;
+const CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR: u32 = 3;
+
 pub fn camera_uniform(
     camera: &flat::Camera,
     viewport: &flat::Viewport,
 ) -> Result<CameraUniform, PbrtError> {
-    let flat::CameraKind::Perspective = camera.kind;
     let [width, height] = viewport.resolution;
     if width == 0 || height == 0 {
         return Err(PbrtError::error(
@@ -26,7 +31,8 @@ pub fn camera_uniform(
             "WebGPU viewport pixel count must fit in u32.",
         ));
     }
-    if !camera.fov.is_finite() || camera.fov <= 0.0 || camera.fov >= 180.0 {
+    let is_perspective = camera.kind == CameraKind::Perspective;
+    if is_perspective && (!camera.fov.is_finite() || camera.fov <= 0.0 || camera.fov >= 180.0) {
         return Err(PbrtError::error(
             "WebGPU camera fov must be finite and in (0, 180).",
         ));
@@ -53,25 +59,44 @@ pub fn camera_uniform(
     validate_affine(camera.camera_to_world, "Camera")?;
     let world_to_camera = inverse_affine(camera.camera_to_world, "Camera")?;
 
-    let tan_half_fov = (camera.fov.to_radians() * 0.5).tan();
-    if !tan_half_fov.is_finite() {
+    let screen_scale = if is_perspective {
+        (camera.fov.to_radians() * 0.5).tan()
+    } else {
+        1.0
+    };
+    if !screen_scale.is_finite() {
         return Err(PbrtError::error(
             "WebGPU camera fov produced a non-finite tangent.",
         ));
     }
+    let is_spherical = matches!(
+        camera.kind,
+        CameraKind::SphericalEqualArea | CameraKind::SphericalEquirectangular
+    );
+    let lens_radius = if is_spherical {
+        0.0
+    } else {
+        camera.lens_radius
+    };
     // `screen_window` already incorporates the frame aspect ratio. Do not
     // apply the viewport aspect ratio a second time here.
+    // Spherical cameras map the raster to the unit square instead.
+    let [xmin, xmax, ymin, ymax] = if is_spherical {
+        [0.0, 1.0, 1.0, 0.0]
+    } else {
+        camera.screen_window
+    };
     let dx = (xmax - xmin) / width as f32;
     let dy = (ymax - ymin) / height as f32;
     let raster_to_camera = row_major_to_columns([
-        dx * tan_half_fov,
+        dx * screen_scale,
         0.0,
         0.0,
-        (xmin + 0.5 * dx) * tan_half_fov,
+        (xmin + 0.5 * dx) * screen_scale,
         0.0,
-        -dy * tan_half_fov,
+        -dy * screen_scale,
         0.0,
-        (ymax - 0.5 * dy) * tan_half_fov,
+        (ymax - 0.5 * dy) * screen_scale,
         0.0,
         0.0,
         1.0,
@@ -81,14 +106,30 @@ pub fn camera_uniform(
         0.0,
         1.0,
     ]);
-    let [min_dir_differential_x, min_dir_differential_y] =
-        minimum_perspective_camera_direction_differentials(
+    let differentials = match camera.kind {
+        CameraKind::Perspective => Some(minimum_perspective_camera_direction_differentials(
             camera.screen_window,
             [width, height],
-            tan_half_fov,
-            camera.lens_radius,
+            screen_scale,
+            lens_radius,
             camera.focal_distance,
-        );
+        )),
+        // The CPU finds no finite differentials for an orthographic lens and
+        // then does not filter textures.
+        CameraKind::Orthographic if lens_radius > 0.0 => None,
+        // The rays of neighboring pixels are parallel.
+        CameraKind::Orthographic => Some([[0.0; 3]; 2]),
+        CameraKind::SphericalEqualArea | CameraKind::SphericalEquirectangular => Some(
+            minimum_spherical_camera_direction_differentials(camera.kind, [width, height]),
+        ),
+    };
+    let [min_dir_differential_x, min_dir_differential_y] = differentials.unwrap_or_default();
+    let [min_pos_differential_x, min_pos_differential_y] =
+        if camera.kind == CameraKind::Orthographic {
+            [[dx, 0.0, 0.0, 0.0], [0.0, -dy, 0.0, 0.0]]
+        } else {
+            [[0.0; 4]; 2]
+        };
     let motion = camera_motion(camera)?;
     Ok(CameraUniform {
         camera_to_world,
@@ -106,11 +147,20 @@ pub fn camera_uniform(
             min_dir_differential_y[2],
             0.0,
         ],
+        min_pos_differential_x,
+        min_pos_differential_y,
         medium_id: camera.medium,
-        disable_texture_filtering: u32::from(camera.disable_texture_filtering),
+        disable_texture_filtering: u32::from(
+            camera.disable_texture_filtering || differentials.is_none(),
+        ),
         disable_pixel_jitter: u32::from(camera.disable_pixel_jitter),
-        padding: 0,
-        lens_radius: camera.lens_radius,
+        kind: match camera.kind {
+            CameraKind::Perspective => CAMERA_KIND_PERSPECTIVE,
+            CameraKind::Orthographic => CAMERA_KIND_ORTHOGRAPHIC,
+            CameraKind::SphericalEqualArea => CAMERA_KIND_SPHERICAL_EQUAL_AREA,
+            CameraKind::SphericalEquirectangular => CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR,
+        },
+        lens_radius,
         focal_distance: camera.focal_distance,
         lens_padding: [0.0; 2],
         camera_to_world_end: motion.camera_to_world_end,
@@ -183,18 +233,13 @@ fn minimum_perspective_camera_direction_differentials(
     let dy = (ymax - ymin) / resolution[1] as f32;
     let delta_x = [dx * tan_half_fov, 0.0, 0.0];
     let delta_y = [0.0, -dy * tan_half_fov, 0.0];
-    let mut minimum = [[0.0; 3], [0.0; 3]];
-    let mut minimum_length_squared = [f32::INFINITY; 2];
-
-    for sample in 0..512 {
-        let t = sample as f32 / 511.0;
+    minimum_direction_differentials(|t| {
         let p_camera = [
             (xmin + dx * (t * resolution[0] as f32)) * tan_half_fov,
             (ymax - dy * (t * resolution[1] as f32)) * tan_half_fov,
             1.0,
         ];
         let direction = normalize(p_camera);
-        let (frame_x, frame_y) = coordinate_system(direction);
         let (rx_direction, ry_direction) = if lens_radius > 0.0 {
             let rx_p_camera = add3(p_camera, delta_x);
             let ry_p_camera = add3(p_camera, delta_y);
@@ -215,6 +260,58 @@ fn minimum_perspective_camera_direction_differentials(
                 normalize(add3(p_camera, delta_y)),
             )
         };
+        [direction, rx_direction, ry_direction]
+    })
+}
+
+/// As `BaseCamera::generate_ray_differential`, which takes finite differences.
+fn minimum_spherical_camera_direction_differentials(
+    kind: CameraKind,
+    resolution: [u32; 2],
+) -> [[f32; 3]; 2] {
+    const EPSILON: Float = 0.05;
+    let direction = |x: Float, y: Float| {
+        let uv = Point2f::new(x / resolution[0] as Float, y / resolution[1] as Float);
+        let d = if kind == CameraKind::SphericalEqualArea {
+            equal_area_square_to_sphere(&uv)
+        } else {
+            let (theta, phi) = (PI * uv.y, 2.0 * PI * uv.x);
+            Vector3f::new(
+                theta.sin() * phi.cos(),
+                theta.sin() * phi.sin(),
+                theta.cos(),
+            )
+        };
+        Vector3f::new(d.x, d.z, d.y)
+    };
+    minimum_direction_differentials(|t| {
+        let x = t as Float * resolution[0] as Float;
+        let y = t as Float * resolution[1] as Float;
+        let d = direction(x, y);
+        // Step back into the image at its far edge.
+        let step = |size: u32, value: Float| {
+            if value + EPSILON > size as Float {
+                -EPSILON
+            } else {
+                EPSILON
+            }
+        };
+        let (ex, ey) = (step(resolution[0], x), step(resolution[1], y));
+        let rx = d + (direction(x + ex, y) - d) / ex;
+        let ry = d + (direction(x, y + ey) - d) / ey;
+        [d, rx, ry].map(|v| normalize([v.x as f32, v.y as f32, v.z as f32]))
+    })
+}
+
+/// The smallest change of direction to the next pixel in x and in y, over the
+/// image diagonal. `directions(t)` returns the direction at `t` in `[0, 1]` and
+/// those of its two neighbors.
+fn minimum_direction_differentials(directions: impl Fn(f32) -> [[f32; 3]; 3]) -> [[f32; 3]; 2] {
+    let mut minimum = [[0.0; 3], [0.0; 3]];
+    let mut minimum_length_squared = [f32::INFINITY; 2];
+    for sample in 0..512 {
+        let [direction, rx_direction, ry_direction] = directions(sample as f32 / 511.0);
+        let (frame_x, frame_y) = coordinate_system(direction);
         let local_x = [
             dot(rx_direction, frame_x),
             dot(rx_direction, frame_y),

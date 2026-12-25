@@ -13,6 +13,34 @@ fn sample_uniform_disk_concentric(u: vec2<f32>) -> vec2<f32> {
     return radius * vec2<f32>(cos(theta), sin(theta));
 }
 
+// pbrt-v4 WrapEqualAreaSquare: filter samples can fall just outside the image.
+fn wrap_equal_area_square(square: vec2<f32>) -> vec2<f32> {
+    var uv = square;
+    if (uv.x < 0.0) {
+        uv = vec2<f32>(-uv.x, 1.0 - uv.y);
+    } else if (uv.x > 1.0) {
+        uv = vec2<f32>(2.0 - uv.x, 1.0 - uv.y);
+    }
+    if (uv.y < 0.0) {
+        uv = vec2<f32>(1.0 - uv.x, -uv.y);
+    } else if (uv.y > 1.0) {
+        uv = vec2<f32>(1.0 - uv.x, 2.0 - uv.y);
+    }
+    return uv;
+}
+
+fn spherical_camera_direction(uv: vec2<f32>) -> vec3<f32> {
+    var direction = vec3<f32>(0.0);
+    if (camera.kind == CAMERA_KIND_SPHERICAL_EQUAL_AREA) {
+        direction = equal_area_square_to_sphere(wrap_equal_area_square(uv));
+    } else {
+        let theta = PI * uv.y;
+        let phi = 2.0 * PI * uv.x;
+        direction = vec3<f32>(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta));
+    }
+    return direction.xzy;
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (global_id.x >= viewport.tile_width || global_id.y >= viewport.tile_height) {
@@ -48,22 +76,30 @@ fn generate_camera_rays(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let time = mix(camera.motion_times.z, camera.motion_times.w, time_u);
     pixel_sample_states[pixel_index].time = time;
     let camera_to_world = camera_to_world_at(time);
-    var origin = (camera_to_world * vec4<f32>(0.0, 0.0, 0.0, 1.0)).xyz;
-    var direction = normalize((camera_to_world * vec4<f32>(camera_point.xyz, 0.0)).xyz);
+    var camera_origin = vec3<f32>(0.0);
+    var camera_direction = vec3<f32>(0.0, 0.0, 1.0);
+    if (camera.kind == CAMERA_KIND_ORTHOGRAPHIC) {
+        camera_origin = vec3<f32>(camera_point.xy, 0.0);
+    } else if (camera.kind == CAMERA_KIND_SPHERICAL_EQUAL_AREA
+        || camera.kind == CAMERA_KIND_SPHERICAL_EQUIRECTANGULAR) {
+        camera_direction = spherical_camera_direction(camera_point.xy);
+    } else {
+        camera_direction = camera_point.xyz;
+    }
     if (camera.lens_radius > 0.0) {
         var lens_sample = vec2<f32>(0.5);
         if (camera.disable_pixel_jitter == 0u) {
             lens_sample = sampler_get_2d(pixel_index, 4u);
         }
         let lens_point = sample_uniform_disk_concentric(lens_sample) * camera.lens_radius;
-        let camera_direction = normalize(camera_point.xyz);
-        let focal_t = camera.focal_distance / camera_direction.z;
-        let focus_point = focal_t * camera_direction;
-        let camera_origin = vec3<f32>(lens_point, 0.0);
-        let lens_direction = normalize(focus_point - camera_origin);
-        origin = (camera_to_world * vec4<f32>(camera_origin, 1.0)).xyz;
-        direction = normalize((camera_to_world * vec4<f32>(lens_direction, 0.0)).xyz);
+        let pinhole_direction = normalize(camera_direction);
+        let focal_t = camera.focal_distance / pinhole_direction.z;
+        let focus_point = camera_origin + focal_t * pinhole_direction;
+        camera_origin = vec3<f32>(lens_point, 0.0);
+        camera_direction = normalize(focus_point - camera_origin);
     }
+    let origin = (camera_to_world * vec4<f32>(camera_origin, 1.0)).xyz;
+    let direction = normalize((camera_to_world * vec4<f32>(camera_direction, 0.0)).xyz);
     let ray = RayWorkItem(
         vec4<f32>(origin, 1.0),
         vec4<f32>(direction, 0.0),
