@@ -2,7 +2,7 @@ use super::scene_entity::{InstanceSceneEntity, RenderFromObject, ShapeSceneEntit
 
 use crate::gpu::flat::flatten_node;
 use crate::gpu::node::{
-    loop_subdiv_mesh_from_params, prepare_triangle_meshes, tessellate_shapes,
+    loop_subdiv_mesh_from_params, ply_mesh_from_params, prepare_triangle_meshes, tessellate_shapes,
     triangle_mesh_from_params, Accelerator, AcceleratorComponent, AlphaMask, AlphaMaskComponent,
     AreaLight as NodeAreaLight, AreaLightComponent, BilinearMeshShape, Camera, CameraComponent,
     Component, ConeShape, CurvesShape, CylinderShape, DiskShape, Film, FilmComponent, Filter,
@@ -18,15 +18,16 @@ use crate::gpu::node::{
 use crate::gpu::wavefront::WavefrontPathIntegrator;
 #[cfg(feature = "webgpu")]
 use crate::gpu::webgpu::profile;
-use crate::paramdict::ParameterDictionary;
-use crate::shapes::create_curve_shape;
+use crate::paramdict::{ParameterDictionary, TextureParameterDictionary};
+use crate::shapes::{create_curve_shape, FloatTextureMap};
+use crate::textures::FloatTexture;
 use crate::util::error::PbrtError;
 use crate::util::spectrum::Spectrum;
 use crate::util::transform::Transform as CpuTransform;
 
 use super::SceneBuilder;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 #[cfg(feature = "webgpu")]
 use std::time::Instant;
@@ -161,6 +162,8 @@ impl SceneBuilder {
         self.populate_gpu_material_references(&mut materials)?;
         let named_materials = self.build_named_material_resources(&materials);
 
+        let displacement_textures = self.build_displacement_textures(&render_from_world)?;
+
         root_node.add_child(self.build_camera_node(&named_media)?);
 
         for shape in &self.shapes {
@@ -170,6 +173,8 @@ impl SceneBuilder {
                 &named_materials,
                 &named_media,
                 &texture_lookup,
+                &displacement_textures,
+                &render_from_world,
             )? {
                 root_node.add_child(node);
             }
@@ -181,6 +186,8 @@ impl SceneBuilder {
                 &named_materials,
                 &named_media,
                 &texture_lookup,
+                &displacement_textures,
+                &render_from_world,
             )? {
                 root_node.add_child(node);
             }
@@ -207,6 +214,8 @@ impl SceneBuilder {
             &named_materials,
             &named_media,
             &texture_lookup,
+            &displacement_textures,
+            &render_from_world,
         )?;
         for instance in &self.instance_uses {
             root_node.add_child(self.build_instance_node(instance, &definitions)?);
@@ -434,6 +443,52 @@ impl SceneBuilder {
             .collect()
     }
 
+    /// The CPU float textures that "plymesh" displacement needs, with those they refer to.
+    fn build_displacement_textures(
+        &self,
+        render_from_world: &CpuTransform,
+    ) -> Result<FloatTextureMap, PbrtError> {
+        let definitions = self.instance_definitions.values();
+        let mut needed: HashSet<String> = self
+            .shapes
+            .iter()
+            .chain(&self.animated_shapes)
+            .chain(definitions.flat_map(|d| d.shapes.iter().chain(&d.animated_shapes)))
+            .filter(|shape| shape.base.name == "plymesh")
+            .filter_map(|shape| shape.base.params.get_textures_ref("displacement"))
+            .flat_map(|names| names.to_vec())
+            .collect();
+        // A texture refers only to textures declared before it.
+        let names = texture_names_by_index(&self.named_float_textures);
+        let mut order = Vec::new();
+        for (index, texture) in self.float_textures.iter().enumerate().rev() {
+            let Some(name) = names.get(&index).filter(|&name| needed.contains(name)) else {
+                continue;
+            };
+            let params = &texture.base.params;
+            for key in params.get_keys() {
+                if let Some(key) = key.strip_prefix("texture ") {
+                    needed.extend(params.get_textures_ref(key).iter().flat_map(|n| n.to_vec()));
+                }
+            }
+            order.push((name, texture));
+        }
+        let mut textures = FloatTextureMap::new();
+        for (name, texture) in order.into_iter().rev() {
+            let created = FloatTexture::create(
+                &texture.base.name,
+                &(*render_from_world * texture.render_from_texture),
+                &TextureParameterDictionary::new(
+                    &texture.base.params,
+                    &textures,
+                    &Default::default(),
+                ),
+            )?;
+            textures.insert(name.clone(), Arc::new(created));
+        }
+        Ok(textures)
+    }
+
     fn build_named_material_resources(
         &self,
         materials: &[Arc<Material>],
@@ -455,6 +510,8 @@ impl SceneBuilder {
         named_materials: &HashMap<String, Arc<Material>>,
         named_media: &HashMap<String, Arc<Medium>>,
         texture_lookup: &HashMap<(NodeTextureKind, String), Arc<TextureNode>>,
+        displacement_textures: &FloatTextureMap,
+        render_from_world: &CpuTransform,
     ) -> Result<Option<NodeRef>, PbrtError> {
         let has_alpha_texture = shape.base.params.get_textures_ref("alpha").is_some();
         let alpha = shape.base.params.get_one_float("alpha", 1.0);
@@ -521,7 +578,16 @@ impl SceneBuilder {
                 Shape::Curves(Box::new(CurvesShape { params: curves }))
             }
             "trianglemesh" | "plymesh" => {
-                match triangle_mesh_from_params(shape.base.name.as_str(), params)? {
+                let mesh = if shape.base.name == "plymesh" {
+                    ply_mesh_from_params(
+                        &(*render_from_world * shape.render_from_object.primary()),
+                        params,
+                        displacement_textures,
+                    )?
+                } else {
+                    triangle_mesh_from_params(params)?
+                };
+                match mesh {
                     Some(mesh) => Shape::TriangleMesh(Box::new(mesh)),
                     None => {
                         return Err(PbrtError::error(&format!(
@@ -645,6 +711,8 @@ impl SceneBuilder {
         named_materials: &HashMap<String, Arc<Material>>,
         named_media: &HashMap<String, Arc<Medium>>,
         texture_lookup: &HashMap<(NodeTextureKind, String), Arc<TextureNode>>,
+        displacement_textures: &FloatTextureMap,
+        render_from_world: &CpuTransform,
     ) -> Result<HashMap<String, NodeRef>, PbrtError> {
         let mut definitions = HashMap::new();
         for (name, definition) in &self.instance_definitions {
@@ -656,6 +724,8 @@ impl SceneBuilder {
                     named_materials,
                     named_media,
                     texture_lookup,
+                    displacement_textures,
+                    render_from_world,
                 )? {
                     definition_node.write().unwrap().add_child(child);
                 }
@@ -667,6 +737,8 @@ impl SceneBuilder {
                     named_materials,
                     named_media,
                     texture_lookup,
+                    displacement_textures,
+                    render_from_world,
                 )? {
                     definition_node.write().unwrap().add_child(child);
                 }

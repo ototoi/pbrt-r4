@@ -3,7 +3,7 @@ use super::types::Vec3f;
 use crate::base::shape::Shape as CpuShape;
 use crate::gpu::flat::{CurveKind, CurveSegment};
 use crate::paramdict::ParameterDictionary;
-use crate::shapes::LoopSubdiv;
+use crate::shapes::{read_displaced_ply_mesh, FloatTextureMap, LoopSubdiv};
 use crate::util::error::PbrtError;
 use crate::util::mesh::TriQuadMesh;
 use crate::util::transform::Transform as CpuTransform;
@@ -96,24 +96,26 @@ pub enum Shape {
     Curves(Box<CurvesShape>),
 }
 
+pub fn ply_mesh_from_params(
+    render_from_object: &CpuTransform,
+    params: &ParameterDictionary,
+    float_textures: &FloatTextureMap,
+) -> Result<Option<TriangleMeshShape>, PbrtError> {
+    let mut mesh = read_displaced_ply_mesh(render_from_object, params, float_textures)?;
+    let triangles = mesh.tri_indices.len() as u32 / 3;
+    let quads = mesh.quad_indices.len() as u32 / 4;
+    mesh.convert_to_only_triangles();
+    let mut shape = tri_quad_mesh_to_node_mesh(&mesh);
+    if let Some(shape) = shape.as_mut().filter(|_| quads > 0) {
+        let quad_faces = (triangles..triangles + quads).flat_map(|face| [face; 2]);
+        shape.faces = Some((0..triangles).chain(quad_faces).collect());
+    }
+    Ok(shape)
+}
+
 pub fn triangle_mesh_from_params(
-    shape_name: &str,
     params: &ParameterDictionary,
 ) -> Result<Option<TriangleMeshShape>, PbrtError> {
-    if shape_name == "plymesh" {
-        let filename = params.get_one_string("filename", "");
-        let mut mesh = TriQuadMesh::read_ply(&filename)?;
-        let triangles = mesh.tri_indices.len() as u32 / 3;
-        let quads = mesh.quad_indices.len() as u32 / 4;
-        mesh.convert_to_only_triangles();
-        let mut shape = tri_quad_mesh_to_node_mesh(&mesh);
-        if let Some(shape) = shape.as_mut().filter(|_| quads > 0) {
-            let quad_faces = (triangles..triangles + quads).flat_map(|face| [face; 2]);
-            shape.faces = Some((0..triangles).chain(quad_faces).collect());
-        }
-        return Ok(shape);
-    }
-
     let points = params.get_points("P");
     if points.len() < 9 || points.len() % 3 != 0 {
         return Ok(None);

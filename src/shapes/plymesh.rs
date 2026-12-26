@@ -17,17 +17,16 @@ use log::warn;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-type FloatTextureMap = HashMap<String, Arc<FloatTexture>>;
+pub type FloatTextureMap = HashMap<String, Arc<FloatTexture>>;
 
 pub struct PlyMesh;
 
-pub fn create_ply_mesh_unmasked(
+/// Reads the file of a "plymesh" and applies its "displacement" texture.
+pub fn read_displaced_ply_mesh(
     o2w: &Transform,
-    w2o: &Transform,
-    reverse_orientation: bool,
     params: &ParameterDictionary,
     float_textures: &FloatTextureMap,
-) -> Result<Vec<Shape>, PbrtError> {
+) -> Result<TriQuadMesh, PbrtError> {
     let filename = params.get_one_string("filename", "");
     let mut tri_quad_mesh = TriQuadMesh::read_ply(&filename)?;
 
@@ -60,6 +59,18 @@ pub fn create_ply_mesh_unmasked(
             },
         )?;
     }
+    Ok(tri_quad_mesh)
+}
+
+pub fn create_ply_mesh_unmasked(
+    o2w: &Transform,
+    w2o: &Transform,
+    reverse_orientation: bool,
+    params: &ParameterDictionary,
+    float_textures: &FloatTextureMap,
+) -> Result<Vec<Shape>, PbrtError> {
+    let filename = params.get_one_string("filename", "");
+    let tri_quad_mesh = read_displaced_ply_mesh(o2w, params, float_textures)?;
 
     let mut mesh: Vec<Shape> = Vec::new();
     if !tri_quad_mesh.tri_indices.is_empty() {
