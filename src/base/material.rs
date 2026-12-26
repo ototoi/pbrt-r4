@@ -48,6 +48,16 @@ pub enum Material {
 }
 
 impl Material {
+    /// Also true if the material mixes in one with subsurface scattering.
+    pub fn uses_subsurface(&self) -> bool {
+        match self {
+            Self::Subsurface(_) => true,
+            Self::Mix(m) => m.materials().iter().any(|m| m.uses_subsurface()),
+            Self::Add(m) => m.scatter().is_some_and(|m| m.uses_subsurface()),
+            _ => false,
+        }
+    }
+
     pub fn diagnostic_id(&self) -> Float {
         match self {
             Self::Diffuse(_) => 1.0,
