@@ -268,13 +268,15 @@ fn evaluate_attributes(@builtin(global_invocation_id) id: vec3<u32>) {
     if (surface.material_root >= arrayLength(&material_roots)) { set_render_error(); return; }
     let material_root = material_roots[surface.material_root];
     if (material_root.node_count == 0u || material_root.node_count > material_table.attributes_eval_stride || material_root.node_offset + material_root.node_count > arrayLength(&material_nodes)) { set_render_error(); return; }
-    let base = queue_index * material_table.attributes_eval_stride; let lambda = load_sample_lambda(pixel); let samples = load_ray_samples(pixel); var node_index = material_root.node_offset;
+    let base = queue_index * material_table.attributes_eval_stride; let lambda = load_sample_lambda(pixel); var node_index = material_root.node_offset;
     for (var visited = 0u; visited < material_root.node_count; visited++) {
         let node = material_nodes[node_index]; var e = evaluate_material_attributes(node_index, lambda);
         if (node.parent != 0xffffffffu) { let pk = load_material_kind(node.parent); if (pk == MATERIAL_KIND_COATED_DIFFUSE || pk == MATERIAL_KIND_COATED_CONDUCTOR) { e = evaluate_coated_child(node.parent, pk, node.parent_slot, e, lambda); } }
         if (node.child0 != 0xffffffffu) { e.child_work_item0 = base + node.child0 - material_root.node_offset; }
         if (node.child1 != 0xffffffffu) { e.child_work_item1 = base + node.child1 - material_root.node_offset; }
-        if (e.bxdf_kind == MATERIAL_KIND_MIX) { if (node.child0 == 0xffffffffu || node.child1 == 0xffffffffu) { set_render_error(); return; } let amount = clamp(e.values[0].x, 0.0, 1.0); e.selected_child_work_item = select(e.child_work_item1, e.child_work_item0, samples.indirect.x < amount); }
+        if (e.bxdf_kind == MATERIAL_KIND_MIX) { if (node.child0 == 0xffffffffu || node.child1 == 0xffffffffu) { set_render_error(); return; } let amount = clamp(e.values[0].x, 0.0, 1.0);
+            // Its own random number: nested mixes and the chosen BSDF must not reuse it.
+            let u = random01_stream(pixel, 32768u, ray.depth, node_index); e.selected_child_work_item = select(e.child_work_item0, e.child_work_item1, u < amount); }
         if (e.bxdf_kind == MATERIAL_KIND_ADD) { if (e.values[0].x == 0.0) { e.selected_child_work_item = e.child_work_item0; } else if (e.values[0].x == 1.0) { e.selected_child_work_item = e.child_work_item1; } }
         store_attributes_eval_work_item(base + node_index - material_root.node_offset, e); node_index = next_material_node(material_root, node_index);
     }

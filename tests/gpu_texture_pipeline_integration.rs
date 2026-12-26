@@ -238,7 +238,7 @@ MakeNamedMaterial "bumped" "string type" [ "diffuse" ]
     "rgb reflectance" [ 0.8 0.7 0.6 ] "texture displacement" [ "height" ]
 MakeNamedMaterial "plain" "string type" [ "diffuse" ] "rgb reflectance" [ 0.8 0.7 0.6 ]
 MakeNamedMaterial "mixed" "string type" [ "mix" ] "float amount" [ {amount} ]
-    "string namedmaterial1" [ "bumped" ] "string namedmaterial2" [ "plain" ]
+    "string materials" [ "plain" "bumped" ]
 NamedMaterial "mixed"
 "#
     );
