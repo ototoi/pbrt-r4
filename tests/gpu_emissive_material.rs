@@ -137,6 +137,55 @@ MakeNamedMaterial "target" "string type" "mix" "string materials" ["base" "lit"]
 
 #[test]
 #[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn gpu_mix_chooses_materials_as_often_as_the_cpu() {
+    let materials = r#"MakeNamedMaterial "red" "string type" "diffuse" "rgb reflectance" [0.8 0.1 0.1]
+MakeNamedMaterial "green" "string type" "diffuse" "rgb reflectance" [0.1 0.8 0.1]
+MakeNamedMaterial "blue" "string type" "diffuse" "rgb reflectance" [0.1 0.1 0.8]
+MakeNamedMaterial "glass" "string type" "dielectric" "float eta" 2.5
+MakeNamedMaterial "inner" "string type" "mix" "string materials" ["red" "green"] "float amount" 0.3
+Texture "fifth" "float" "constant" "float value" 0.2"#;
+    for (name, mix) in [
+        (
+            "amount",
+            r#""string materials" ["red" "blue"] "float amount" 0.2"#,
+        ),
+        (
+            "first only",
+            r#""string materials" ["red" "blue"] "float amount" 0"#,
+        ),
+        (
+            "second only",
+            r#""string materials" ["red" "blue"] "float amount" 1"#,
+        ),
+        (
+            "texture",
+            r#""string materials" ["red" "blue"] "texture amount" "fifth""#,
+        ),
+        (
+            "nested",
+            r#""string materials" ["inner" "blue"] "float amount" 0.4"#,
+        ),
+        (
+            "glass",
+            r#""string materials" ["glass" "blue"] "float amount" 0.5"#,
+        ),
+    ] {
+        assert_gpu_matches_cpu(
+            name,
+            &format!(
+                r#"LightSource "infinite" "rgb L" [1 1 1]
+{materials}
+MakeNamedMaterial "target" "string type" "mix" {mix}
+NamedMaterial "target"
+{QUAD}"#
+            ),
+            0.05,
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
 fn gpu_emissive_in_instances_and_indirect_light_match_cpu() {
     assert_gpu_matches_cpu(
         "instance",
