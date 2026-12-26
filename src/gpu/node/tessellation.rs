@@ -18,10 +18,11 @@ use crate::util::vecmath::{angle_between, coordinate_system};
 pub const DEFAULT_SPHERE_PHI_SEGMENTS: usize = 32;
 pub const DEFAULT_SPHERE_THETA_SEGMENTS: usize = 16;
 
-/// Default WebGPU curve dicing resolution per logical curve segment.
-pub const DEFAULT_CURVE_DICE_NU: usize = 1;
+/// Default WebGPU curve dicing resolution per logical curve segment. Only the
+/// few curves that need triangles are diced; hair is not.
+pub const DEFAULT_CURVE_DICE_NU: usize = 16;
 /// Default WebGPU curve dicing resolution around a tube's circumference.
-pub const DEFAULT_CURVE_DICE_NV: usize = 4;
+pub const DEFAULT_CURVE_DICE_NV: usize = 16;
 /// Default WebGPU curve dicing resolution across a ribbon's width.
 pub const DEFAULT_RIBBON_DICE_NV: usize = 1;
 /// pbrt-v4 OptiX dicing reference resolution along and around a curve.
@@ -477,8 +478,8 @@ fn curves_to_segments(curves: &CurvesShape) -> Result<CurveSegmentsShape, PbrtEr
 /// (gpu/optix/aggregate.cpp) with r4's per-curve `nu`/`nv` resolutions:
 /// ribbons subdivide across their width and interpolate shading normals from
 /// the `N` endpoint normals, and flat/cylinder curves both become
-/// radial-normal tubes, as in pbrt-v4. Defaults are nu=1 per logical curve
-/// segment, nv=4 around tubes, and nv=1 across ribbons.
+/// radial-normal tubes, as in pbrt-v4. Defaults are nu=16 per logical curve
+/// segment, nv=16 around tubes, and nv=1 across ribbons.
 /// The triangle representation also splits quads and bakes ribbon vertex
 /// normals, since the triangle pipeline interpolates vertex normals where a
 /// bilinear patch derives its face normal (docs/webgpu-curve-dicing-design_ja.md §2.2).
