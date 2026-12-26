@@ -812,5 +812,18 @@ fn primary_nanovdb_temperature_emission_precedes_each_event() {
             );
             assert_eq!(result.pixel.radiance, [0.0; 4]);
         }
+        // Too cold to see: the exponential in Planck's law overflows.
+        for temperature in [101.0, 130.0, 176.0] {
+            let cold = ProbeInput {
+                emission_temperature: temperature,
+                ..input
+            };
+            let result = run_stage(&context, &layouts, &pipeline, &bindings, &cold);
+            assert!(
+                result.pixel.radiance.iter().all(|&value| value < 1e-20),
+                "{temperature} K: {:?}",
+                result.pixel.radiance
+            );
+        }
     }
 }
