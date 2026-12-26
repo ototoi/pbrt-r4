@@ -305,6 +305,23 @@ impl Sphere {
         return self.phi_max * self.radius * (self.z_max - self.z_min);
     }
 
+    fn is_whole(&self) -> bool {
+        self.z_min <= -self.radius && self.z_max >= self.radius && self.phi_max >= 2.0 * PI
+    }
+
+    /// Whether the cone that the whole sphere subtends is sampled from
+    /// `p_origin`. The cone only fits a world-space sphere from outside, and
+    /// unlike in pbrt-v4 it does not stand in for the parts that a partial
+    /// sphere lacks.
+    fn samples_cone(&self, p_origin: &Point3f, p_center: &Point3f) -> bool {
+        self.is_whole()
+            && self.base.uniform_scale.is_some_and(|scale| {
+                let radius = self.radius * scale;
+                Vector3f::distance_squared(p_origin, p_center) > radius * radius
+            })
+    }
+
+    /// Samples the surface uniformly by area.
     pub fn sample(&self, u: &Point2f) -> Option<(Interaction, Float)> {
         // pbrt-v4 `Sphere::Sample(Point2f)` (shapes.cpp:38-58). The order is
         // (i) sample a unit vector and scale to radius, (ii) reproject to
@@ -313,7 +330,15 @@ impl Sphere {
         // *SurfaceInteraction* (not a bare Interaction) so downstream
         // consumers (DiffuseAreaLight::SampleLe, image-textured area lights)
         // see the populated `uv` field.
-        let mut p_obj = Point3f::zero() + self.radius * uniform_sample_sphere(u);
+        let mut p_obj = if self.is_whole() {
+            Point3f::zero() + self.radius * uniform_sample_sphere(u)
+        } else {
+            // Equal steps in z have equal areas.
+            let z = lerp(u[0], self.z_min, self.z_max);
+            let r = Float::sqrt(Float::max(0.0, self.radius * self.radius - z * z));
+            let phi = u[1] * self.phi_max;
+            Point3f::new(r * Float::cos(phi), r * Float::sin(phi), z)
+        };
         p_obj *= self.radius / Point3f::distance(&p_obj, &Point3f::zero());
         let p_obj_error = GAMMA5 * p_obj.abs();
         let mut n = self
@@ -351,16 +376,14 @@ impl Sphere {
 
     pub fn sample_from(&self, inter: &Interaction, u: &Point2f) -> Option<(Interaction, Float)> {
         let p_center = self.base.object_to_world.transform_point(&Point3f::zero());
-        // Sample uniformly on sphere if $\pt{}$ is inside it
         let p_origin = offset_ray_origin(
             &inter.get_p(),
             &inter.get_p_error(),
             &inter.get_n(),
             &(p_center - inter.get_p()),
         );
-        // The cone only fits a world-space sphere; sample ellipsoids by area.
         let radius = self.radius * self.base.uniform_scale.unwrap_or(Float::INFINITY);
-        if Vector3f::distance_squared(&p_origin, &p_center) <= radius * radius {
+        if !self.samples_cone(&p_origin, &p_center) {
             let (intr, pdf) = self.sample(u)?;
             let wi = intr.get_p() - inter.get_p();
             if wi.length_squared() == 0.0 {
@@ -469,8 +492,8 @@ impl Sphere {
         );
         let radius = self.radius * self.base.uniform_scale.unwrap_or(Float::INFINITY);
         let radius2 = radius * radius;
-        if Vector3f::distance_squared(&p_origin, &p_center) <= radius2 {
-            // Inside the sphere or on an ellipsoid: area sampling, convert to solid-angle measure.
+        if !self.samples_cone(&p_origin, &p_center) {
+            // Area sampling, convert to solid-angle measure.
             let ray = inter.spawn_ray(wi);
             if let Some(si) = self.intersect(&ray, Float::INFINITY) {
                 let isect_light = si.intr;

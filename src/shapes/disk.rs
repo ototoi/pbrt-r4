@@ -213,8 +213,16 @@ impl Disk {
     pub fn sample(&self, u: &Point2f) -> Option<(Interaction, Float)> {
         let radius = self.radius;
         let height = self.height;
-        let pd = concentric_sample_disk(u);
-        let p_obj = Point3f::new(pd.x * radius, pd.y * radius, height);
+        let inner_radius = self.inner_radius;
+        let pd = if inner_radius <= 0.0 && self.phi_max >= 2.0 * PI {
+            concentric_sample_disk(u) * radius
+        } else {
+            // pbrt-v4 also samples the parts that a partial disk lacks.
+            let r = Float::sqrt(lerp(u[0], inner_radius * inner_radius, radius * radius));
+            let phi = u[1] * self.phi_max;
+            Point2f::new(r * Float::cos(phi), r * Float::sin(phi))
+        };
+        let p_obj = Point3f::new(pd.x, pd.y, height);
         let mut n = self
             .base
             .object_to_world
