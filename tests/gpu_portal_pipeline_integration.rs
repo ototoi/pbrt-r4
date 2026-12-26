@@ -105,6 +105,45 @@ fn multiple_portals_preserve_direct_and_secondary_escape_mis_energy() {
     assert_rgb_close(multiple[0], left[0] + right[0], 0.05);
 }
 
+/// The camera is away from the world's origin and turned, so that a portal in
+/// the wrong space lets in a different amount of light.
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn portals_let_in_the_same_light_as_on_the_cpu_wherever_the_camera_is() {
+    let directory = tempfile::tempdir().unwrap();
+    let image = write_image(directory.path(), "white", [255, 255, 255]);
+    let light = portal_light(&image, "-1 2 -1  1 2 -1  1 2 1  -1 2 1");
+    for (name, camera) in [
+        ("plain", "LookAt 3 1.5 -4  0 0 0  0 1 0"),
+        ("mirrored", "Scale -1 1 1  LookAt 3 1.5 -4  0 0 0  0 1 0"),
+    ] {
+        let source = format!(
+            r#"{camera}
+Camera "perspective" "float fov" [40]
+Film "rgb" "integer xresolution" [16] "integer yresolution" [16]
+Sampler "independent" "integer pixelsamples" [256]
+Integrator "path" "integer maxdepth" [2]
+WorldBegin
+AttributeBegin
+Translate 4 0 0  Rotate 30 0 1 0
+{light}
+AttributeEnd
+Material "diffuse" "rgb reflectance" [0.5 0.5 0.5]
+Shape "bilinearmesh" "point3 P" [-3 0 -3  3 0 -3  -3 0 3  3 0 3]
+"#
+        );
+        let [cpu, gpu] = [&[][..], &["--gpu"]].map(|renderer| {
+            let pixels = render_scene_with(renderer, directory.path(), name, &source, [16, 16]);
+            let sum = pixels
+                .into_iter()
+                .fold(RGBSpectrum::zero(), |sum, pixel| sum + pixel);
+            assert!(!sum.is_black(), "{name}");
+            sum
+        });
+        assert_rgb_close(gpu, cpu, 0.02);
+    }
+}
+
 fn write_image(directory: &Path, name: &str, rgb: [u8; 3]) -> std::path::PathBuf {
     let path = directory.join(format!("{name}.png"));
     ImageBuffer::<Rgb<u8>, _>::from_pixel(3, 3, Rgb(rgb))
@@ -181,19 +220,29 @@ fn render_scene(
     source: &str,
     expected_resolution: [i32; 2],
 ) -> Vec<RGBSpectrum> {
+    render_scene_with(&["--gpu"], directory, name, source, expected_resolution)
+}
+
+fn render_scene_with(
+    renderer: &[&str],
+    directory: &Path,
+    name: &str,
+    source: &str,
+    expected_resolution: [i32; 2],
+) -> Vec<RGBSpectrum> {
     let scene = directory.join(format!("{name}.pbrt"));
     std::fs::write(&scene, source).unwrap();
     let output = directory.join(format!("{name}.exr"));
     let status = Command::new(env!("CARGO_BIN_EXE_pbrt-r4"))
+        .args(renderer)
         .args([
-            "--gpu",
             "--outfile",
             output.to_str().unwrap(),
             scene.to_str().unwrap(),
         ])
         .status()
         .unwrap();
-    assert!(status.success(), "GPU Portal render failed for {name}");
+    assert!(status.success(), "Portal render failed for {name}");
 
     let (pixels, resolution) = read_image(output.to_str().unwrap()).unwrap();
     assert_eq!([resolution.x, resolution.y], expected_resolution);

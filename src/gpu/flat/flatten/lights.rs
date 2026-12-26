@@ -587,14 +587,17 @@ pub fn flatten_light(
                         "Portal image infinite light requires four portal points.",
                     ));
                 }
-                // Portal parameters have already been converted to render/world space by
-                // Node IR construction. The light transform only orients the source map.
+                // As in v4, portal points are in world space and ignore the light's own
+                // transform, which only orients the image.
                 let portal = std::array::from_fn(|i| {
-                    [
-                        points[3 * i] as f32,
-                        points[3 * i + 1] as f32,
-                        points[3 * i + 2] as f32,
-                    ]
+                    transform_point(
+                        world_transform,
+                        [
+                            points[3 * i] as f32,
+                            points[3 * i + 1] as f32,
+                            points[3 * i + 2] as f32,
+                        ],
+                    )
                 });
                 let prepared = prepare_portal_image(&mipmap, portal, world_to_light)?;
                 let geometry_index = builder.lights.infinite_resources.append_portal(&prepared)?;
