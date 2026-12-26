@@ -290,7 +290,8 @@ include partial GPU feature support, PTex, and photometric film calibration.
 | `measured` | `MeasuredBxDF` | RGL `.bsdf` tensor format reader (`PiecewiseLinear2D` NDF/VNDF/sigma/spectra). |
 | `hair` | `HairBxDF` | Marschner three-lobe hair scattering. |
 | `mix` | composite | Mix material via index/probability. |
-| `add` / `emissive` | — | r4 extensions: the sum of two materials, and a material that emits light. |
+| `add` | — | r4 extension: the sum of the materials named in `materials`. |
+| `emissive` | — | r4 extension: a material that emits light and reflects none. |
 | `subsurface` | `SubsurfaceMaterial` | `NormalizedFresnelBxDF` surface + tabulated BSSRDF. |
 | `interface` | — | r4 helper material that exposes a stored `BxDF`. |
 
