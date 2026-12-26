@@ -224,10 +224,8 @@ fn white_balance_matrix(
     ];
     let rgb_to_xyz = rgb_to_xyz_matrix(color_space);
     let xyz_to_rgb = invert_3x3(rgb_to_xyz);
-    multiply_matrix(
-        &xyz_to_rgb,
-        &multiply_matrix(&XYZ_FROM_LMS, &multiply_matrix(&adaptation, &LMS_FROM_XYZ)),
-    )
+    let balance = multiply_matrix(&XYZ_FROM_LMS, &multiply_matrix(&adaptation, &LMS_FROM_XYZ));
+    multiply_matrix(&xyz_to_rgb, &multiply_matrix(&balance, &rgb_to_xyz))
 }
 
 pub fn convert_rgb_values(

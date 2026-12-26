@@ -579,6 +579,36 @@ fn whitebalance_accepts_explicit_source_primaries() {
 }
 
 #[test]
+fn whitebalance_turns_the_source_white_into_the_white_of_the_image() {
+    let directory = tempdir().unwrap();
+    let input_path = directory.path().join("input.exr");
+    let output_path = directory.path().join("balanced.exr");
+    // sRGB of the white with the chromaticity (0.29377, 0.30922), and a grey.
+    let pixels = [[0.9013_f32, 1.0085, 1.2062], [0.5, 0.5, 0.5]];
+    image::Rgb32FImage::from_raw(2, 1, pixels.concat())
+        .unwrap()
+        .save(&input_path)
+        .unwrap();
+    for (primaries, pixel, expected) in [("0.29377,0.30922", 0, 1.0), ("0.3127,0.3290", 1, 0.5)] {
+        let output = imgtool()
+            .args(["whitebalance", "--primaries", primaries, "--outfile"])
+            .args([&output_path, &input_path])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let (balanced, _) =
+            pbrt_r4::util::imageio::read_image::read_image(output_path.to_str().unwrap()).unwrap();
+        for value in balanced[pixel].to_rgb() {
+            assert!(
+                (value - expected).abs() < 0.01,
+                "{primaries}: {:?}",
+                balanced[pixel].to_rgb()
+            );
+        }
+    }
+}
+
+#[test]
 fn makeequiarea_writes_square_environment_map() {
     let directory = tempdir().unwrap();
     let input_path = directory.path().join("latlong.png");
