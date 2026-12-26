@@ -112,9 +112,9 @@ impl PathIntegrator {
         let mut ctx = LightSampleContext::from(&Interaction::from(intr));
         let flags = bsdf.flags();
         if is_reflective(flags) && !is_transmissive(flags) {
-            ctx.p = offset_ray_origin(&intr.p, &intr.p_error, &intr.n, &intr.wo);
+            ctx.offset_origin(&intr.wo);
         } else if is_transmissive(flags) && !is_reflective(flags) {
-            ctx.p = offset_ray_origin(&intr.p, &intr.p_error, &intr.n, &(-intr.wo));
+            ctx.offset_origin(&(-intr.wo));
         }
 
         // Choose a light source for the direct lighting calculation

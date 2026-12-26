@@ -21,6 +21,8 @@ pub struct MeshGrouping {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ShapeSampleContext {
     pub p: Point3f,
+    /// Error bound of `p`, which moves the origin of rays off the surface.
+    pub p_error: Vector3f,
     pub n: Normal3f,
     pub ns: Normal3f,
     pub time: Float,
@@ -45,6 +47,7 @@ impl ShapeSampleContext {
         }
         let mut si = SurfaceInteraction::default();
         si.p = self.p;
+        si.p_error = self.p_error;
         si.n = self.n;
         si.time = self.time;
         si.shading.n = self.ns;
@@ -57,6 +60,7 @@ impl From<&Interaction> for ShapeSampleContext {
         if let Some(si) = value.as_surface_interaction() {
             Self {
                 p: si.p,
+                p_error: si.p_error,
                 n: si.n,
                 ns: si.shading.n,
                 time: si.time,
@@ -64,6 +68,7 @@ impl From<&Interaction> for ShapeSampleContext {
         } else {
             Self {
                 p: value.get_p(),
+                p_error: value.get_p_error(),
                 n: value.get_n(),
                 ns: value.get_n(),
                 time: value.get_time(),
@@ -603,6 +608,7 @@ impl Shape {
     ) -> Option<(Interaction, Float)> {
         let mut si = SurfaceInteraction::default();
         si.p = ctx.p;
+        si.p_error = ctx.p_error;
         si.n = ctx.n;
         si.time = ctx.time;
         si.shading.n = ctx.ns;
@@ -630,6 +636,7 @@ impl Shape {
     pub fn pdf_from(&self, ctx: &ShapeSampleContext, wi: &Vector3f) -> Float {
         let mut si = SurfaceInteraction::default();
         si.p = ctx.p;
+        si.p_error = ctx.p_error;
         si.n = ctx.n;
         si.time = ctx.time;
         si.shading.n = ctx.ns;

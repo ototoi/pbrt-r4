@@ -97,6 +97,7 @@ fn rectangular_patch_cosine_warp_sample_and_pdf_agree() {
         n: normal,
         ns: normal,
         time: 0.5,
+        ..Default::default()
     };
 
     for u in [Point2f::new(0.17, 0.31), Point2f::new(0.73, 0.89)] {

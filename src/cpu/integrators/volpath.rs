@@ -96,9 +96,9 @@ impl VolPathIntegrator {
             ctx = LightSampleContext::from(intr);
             let flags = bsdf.flags();
             if is_reflective(flags) && !is_transmissive(flags) {
-                ctx.p = offset_ray_origin(&si.p, &si.p_error, &si.n, &si.wo);
+                ctx.offset_origin(&si.wo);
             } else if is_transmissive(flags) && !is_reflective(flags) {
-                ctx.p = offset_ray_origin(&si.p, &si.p_error, &si.n, &(-si.wo));
+                ctx.offset_origin(&(-si.wo));
             }
         } else {
             // Medium interaction.
