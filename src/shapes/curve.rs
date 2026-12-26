@@ -778,6 +778,53 @@ impl Curve {
         Some((it, pdf))
     }
 
+    /// Moves a point from [`Self::sample`] to the strip that is seen from the
+    /// direction `w`, where a ray against `w` would hit the curve. Also returns
+    /// the origin of the ray that leaves along `w`.
+    pub fn leave_along(&self, inter: &Interaction, w: &Vector3f) -> (Interaction, Point3f) {
+        let common = self.common.as_ref();
+        let base = &common.curves.base;
+        let uv = inter.get_uv();
+        let width = lerp(uv.x, common.width[0], common.width[1]);
+        let (p_center, dpdu) = eval_bezier(&common.cp_obj, uv.x);
+        let tangent = dpdu.normalize();
+        let d = base.world_to_object.transform_vector(w).normalize();
+        let facing = (d - Vector3f::dot(&d, &tangent) * tangent).normalize();
+        let across = Vector3f::cross(&tangent, &facing);
+        let (offset, n) = match self.ribbon_normal(uv.x, &tangent) {
+            Some(n) => {
+                // Each half of `uv.y` covers the width on one side.
+                let v = (2.0 * uv.y).fract() - 0.5;
+                (v * width * Vector3f::cross(&tangent, &n), inter.get_n())
+            }
+            None => {
+                let p = base.world_to_object.transform_point(&inter.get_p());
+                let offset = p - p_center;
+                let n = if common.curves.curve_type == CurveType::Cylinder {
+                    // Match the rounding of intersection tests, which leans
+                    // toward the center line.
+                    let theta = PI * Vector3f::dot(&offset, &across) / width;
+                    Float::cos(theta) * facing - Float::sin(theta) * across
+                } else {
+                    facing
+                };
+                let n = base.object_to_world.transform_normal(&n);
+                (offset, n.normalize())
+            }
+        };
+        let p_obj = p_center + Vector3f::dot(&offset, &across) * across;
+        let p_obj_error = GAMMA3 * Vector3f::new(p_obj.x, p_obj.y, p_obj.z).abs();
+        let (p, p_error) = base
+            .object_to_world
+            .transform_point_with_abs_error(&p_obj, &p_obj_error);
+        let it = Interaction::from_surface_sample_with_uv(&p, &p_error, &n, &uv);
+        // Where the curve bends, the strip may lie a little in front of `p`.
+        let origin = base
+            .object_to_world
+            .transform_point(&(p_obj + 0.05 * width * d));
+        (it, origin)
+    }
+
     pub fn pdf(&self, inter: &Interaction) -> Float {
         let common = self.common.as_ref();
         let u = inter.get_uv().x;
@@ -849,7 +896,7 @@ impl Curve {
         // The hit's own error bound spans the whole width, which would move the
         // end of shadow rays far off the curve.
         let p_error = GAMMA3 * Vector3f::new(hit.p.x, hit.p.y, hit.p.z).abs();
-        let it = Interaction::from_surface_sample_with_uv(&hit.p, &p_error, &n, &hit.uv);
+        let it = Interaction::from_surface_sample_with_uv(&hit.p, &p_error, &hit.n, &hit.uv);
         Some((it, pdf))
     }
 
@@ -867,14 +914,22 @@ impl Curve {
             return None;
         }
         let width = lerp(u_curve, common.width[0], common.width[1]);
-        let mut wi = d + (u.y - 0.5) * width * across.normalize();
-        if ribbon_normal.is_some() {
-            // Turn the ray along the curve so that it hits the strip that faces
-            // it at `u_curve`. Else it may miss this part of the curve.
-            let along = Vector3f::dot(&d, &tangent);
-            let v = (wi - along * tangent).normalize();
-            wi = along * tangent + Vector3f::dot(&d, &v) * v;
+        let mut offset = (u.y - 0.5) * width;
+        if ribbon_normal.is_none() {
+            // The ray should pass the center line at this distance.
+            let distance2 = across.length_squared() / dpdu.length_squared();
+            let cos2 = 1.0 - offset * offset / distance2;
+            if cos2 <= 0.0 {
+                return None;
+            }
+            offset /= Float::sqrt(cos2);
         }
+        // Turn the ray along the curve so that it hits the strip that faces it
+        // at `u_curve`. Else it may miss this part of the curve.
+        let along = Vector3f::dot(&d, &tangent);
+        let v = d + offset * across.normalize() - along * tangent;
+        let v = v.normalize();
+        let wi = along * tangent + Vector3f::dot(&d, &v) * v;
         let wi = base.object_to_world.transform_vector(&wi);
         if wi.length_squared() == 0.0 {
             return None;

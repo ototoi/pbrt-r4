@@ -579,6 +579,17 @@ impl Shape {
         }
     }
 
+    /// Curves look like strips that face the viewer, so light that leaves a
+    /// sampled point along `w` comes from another point. Returns that point and
+    /// the origin of the ray, or `None` for shapes with a fixed surface.
+    pub fn leave_along(&self, inter: &Interaction, w: &Vector3f) -> Option<(Interaction, Point3f)> {
+        match self {
+            Shape::Curve(s) => Some(s.leave_along(inter, w)),
+            Shape::AlphaMask(s) => s.leave_along(inter, w),
+            _ => None,
+        }
+    }
+
     /// Probability density function for sampling
     pub fn pdf(&self, inter: &Interaction) -> Float {
         match self {
