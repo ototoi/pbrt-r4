@@ -4,13 +4,15 @@ use pbrt_r4::gpu::flat::flatten_node;
 use pbrt_r4::gpu::flat::{CurveSegment, SourceShape};
 use pbrt_r4::gpu::node::{
     prepare_triangle_meshes, tessellate_shapes, AreaLight, AreaLightComponent, Component,
-    CurvesShape, Node, Shape, ShapeComponent, TriangleMeshShape, DEFAULT_CURVE_DICE_NU,
-    DEFAULT_CURVE_DICE_NV, DEFAULT_RIBBON_DICE_NV,
+    CurvesShape, Node, Shape, ShapeComponent, TriangleMeshShape,
 };
 use pbrt_r4::paramdict::ParameterDictionary;
 use pbrt_r4::parser::parse_string;
 use pbrt_r4::parser::scene_builder::SceneBuilder;
 use pbrt_r4::shapes::curve::curve_geometry_from_params;
+use pbrt_r4::shapes::curve_mesh::{
+    DEFAULT_CURVE_DICE_NU, DEFAULT_CURVE_DICE_NV, DEFAULT_RIBBON_DICE_NV,
+};
 use pbrt_r4::util::base::Float;
 
 const PREFIX: &str = r#"

@@ -59,6 +59,7 @@ use crate::media::medium_interface::MediumInterface;
 use crate::options::pbrt_options::{PbrtOptions, RenderingCoordinateSystem};
 use crate::paramdict::{ParameterDictionary, TextureParameterDictionary};
 use crate::scene::Scene;
+use crate::shapes::curve_mesh::curve_mesh_params;
 #[cfg(feature = "curves-accel")]
 use crate::shapes::curves::CurvesShape;
 use crate::textures::{
@@ -1046,6 +1047,42 @@ impl SceneBuilder {
             return Err(PbrtError::error(
                 "Shape \"curves\" is reserved for SceneBuilder's internal representation.",
             ));
+        }
+
+        // Subsurface scattering looks for points around the hit. Curves have
+        // no far side to find, and turn towards every ray, so use tubes.
+        let is_curve = ["curve", CURVES_SHAPE_NAME].contains(&shape.base.name.as_str());
+        if is_curve
+            && shape.area_light_index.is_none()
+            && self
+                .shape_material(shape, materials, named_materials, default_material)?
+                .is_some_and(|material| material.uses_subsurface())
+        {
+            let curves = match &shape.child_params[..] {
+                [] => std::slice::from_ref(&shape.base.params),
+                curves => curves,
+            };
+            for params in curves {
+                let mut mesh = shape.clone();
+                mesh.base.name = "trianglemesh".to_owned();
+                mesh.base.params = curve_mesh_params(params)?;
+                mesh.child_params.clear();
+                self.realize_shape(
+                    &mesh,
+                    float_tex,
+                    spectrum_tex,
+                    materials,
+                    named_materials,
+                    default_material,
+                    named_media,
+                    #[cfg(feature = "mesh-accel")]
+                    mesh_grouping,
+                    render_from_world,
+                    out_prims,
+                    out_area_lights,
+                )?;
+            }
+            return Ok(());
         }
 
         if shape.base.name == CURVES_SHAPE_NAME {

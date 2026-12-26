@@ -3,6 +3,7 @@ pub mod base_shape;
 pub mod bilinearmesh;
 pub mod cone;
 pub mod curve;
+pub mod curve_mesh;
 #[cfg(feature = "curves-accel")]
 pub mod curves;
 pub mod cylinder;
@@ -23,6 +24,7 @@ pub use base_shape::*;
 pub use bilinearmesh::*;
 pub use cone::*;
 pub use curve::*;
+pub use curve_mesh::*;
 #[cfg(feature = "curves-accel")]
 pub use curves::*;
 pub use cylinder::*;
