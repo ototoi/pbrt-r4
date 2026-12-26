@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use pbrt_r4::gpu::flat::texture::{
-    ColorSpace, ImageCompiler, ImageDecoder, ImageValueType, Mipmap, MipmapEncoding, MipmapLevel,
-    MipmapLevelData,
+    ColorSpace, ImageCompiler, ImageDecoder, ImageValueType, ImageWrapMode, Mipmap, MipmapEncoding,
+    MipmapLevel, MipmapLevelData,
 };
 use pbrt_r4::gpu::webgpu::scene::upload::{pack_image_level, ImageUploadFormat};
 use pbrt_r4::util::base::inverse_gamma_correct;
@@ -172,7 +172,9 @@ fn srgb_mips_average_linear_values_and_keep_color_bytes() {
         .unwrap()
         .save(&path)
         .unwrap();
-    let source = ImageDecoder::default().decode(&path, "sRGB").unwrap();
+    let source = ImageDecoder::default()
+        .decode(&path, "sRGB", [ImageWrapMode::Repeat; 2])
+        .unwrap();
     let compiled = ImageCompiler::default()
         .compile(&source, ImageValueType::LinearRgb)
         .unwrap();
@@ -208,7 +210,9 @@ fn source_byte_levels_survive_decode_and_projection_exactly() {
         .save(&path)
         .unwrap();
     for encoding in ["linear", "sRGB"] {
-        let source = ImageDecoder::default().decode(&path, encoding).unwrap();
+        let source = ImageDecoder::default()
+            .decode(&path, encoding, [ImageWrapMode::Repeat; 2])
+            .unwrap();
         let rgb = ImageCompiler::default()
             .compile(&source, ImageValueType::LinearRgb)
             .unwrap();
@@ -220,6 +224,37 @@ fn source_byte_levels_survive_decode_and_projection_exactly() {
     }
 }
 
+/// The number of levels decides how much a texture is blurred, so it must be the
+/// same as on the CPU, which scales images up to powers of two first.
+#[test]
+fn texture_images_are_scaled_up_to_powers_of_two() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("odd.png");
+    image::GrayImage::from_pixel(5, 3, image::Luma([128]))
+        .save(&path)
+        .unwrap();
+    let mut decoder = ImageDecoder::default();
+    let repeat = decoder
+        .decode(&path, "linear", [ImageWrapMode::Repeat; 2])
+        .unwrap();
+    let sizes: Vec<_> = repeat.levels.iter().map(|level| level.resolution).collect();
+    assert_eq!(sizes, [[8, 4], [4, 2], [2, 1], [1, 1]]);
+    for level in &repeat.levels {
+        assert!(matches!(&level.data, MipmapLevelData::U8(v) if v.iter().all(|&v| v == 128)));
+    }
+    // Outside a "black" image there is nothing, so its border gets darker.
+    let black = decoder
+        .decode(&path, "linear", [ImageWrapMode::Black; 2])
+        .unwrap();
+    assert_ne!(black.levels[0].data, repeat.levels[0].data);
+    // Lights read the image itself, not a texture of it.
+    image::RgbImage::from_pixel(5, 3, image::Rgb([128; 3]))
+        .save(&path)
+        .unwrap();
+    let light = decoder.decode_rgb_storage(&path, "linear").unwrap();
+    assert_eq!(light.levels[0].resolution, [5, 3]);
+}
+
 #[test]
 fn alpha_keeps_v4_encoding_and_scalar_gamma_images_use_float_storage() {
     let directory = tempfile::tempdir().unwrap();
@@ -228,7 +263,9 @@ fn alpha_keeps_v4_encoding_and_scalar_gamma_images_use_float_storage() {
         .unwrap()
         .save(&path)
         .unwrap();
-    let source = ImageDecoder::default().decode(&path, "sRGB").unwrap();
+    let source = ImageDecoder::default()
+        .decode(&path, "sRGB", [ImageWrapMode::Repeat; 2])
+        .unwrap();
     let alpha = ImageCompiler::default()
         .compile(&source, ImageValueType::Float)
         .unwrap();
@@ -245,7 +282,9 @@ fn alpha_keeps_v4_encoding_and_scalar_gamma_images_use_float_storage() {
         .save(&gray)
         .unwrap();
     for encoding in ["sRGB", "gamma 2.2"] {
-        let source = ImageDecoder::default().decode(&gray, encoding).unwrap();
+        let source = ImageDecoder::default()
+            .decode(&gray, encoding, [ImageWrapMode::Repeat; 2])
+            .unwrap();
         let scalar = ImageCompiler::default()
             .compile(&source, ImageValueType::Float)
             .unwrap();
@@ -283,7 +322,7 @@ fn exr_half_storage_is_preserved_and_mixed_channels_stay_float() {
         RawImageData::F32(_)
     ));
     let source = ImageDecoder::default()
-        .decode(&half_path, "linear")
+        .decode(&half_path, "linear", [ImageWrapMode::Repeat; 2])
         .unwrap();
     let result = ImageCompiler::new(ImageOptimizationPolicy {
         allow_f16: false,
@@ -306,7 +345,7 @@ fn exr_half_storage_is_preserved_and_mixed_channels_stay_float() {
         RawImageData::F32(_)
     ));
     let source = ImageDecoder::default()
-        .decode(&mixed_path, "linear")
+        .decode(&mixed_path, "linear", [ImageWrapMode::Repeat; 2])
         .unwrap();
     let result = ImageCompiler::default()
         .compile(&source, ImageValueType::LinearRgb)
@@ -317,7 +356,7 @@ fn exr_half_storage_is_preserved_and_mixed_channels_stay_float() {
 #[test]
 #[ignore = "requires a WebGPU adapter with filterable F32 and texture binding arrays"]
 fn mixed_formats_sample_and_load_through_one_binding_array() {
-    use pbrt_r4::gpu::flat::texture::{ImageFilterMode, ImageView, ImageWrapMode};
+    use pbrt_r4::gpu::flat::texture::{ImageFilterMode, ImageView};
     use pbrt_r4::gpu::webgpu::{context::Context, scene::upload::upload_texture_images};
     use wgpu::util::DeviceExt;
 
