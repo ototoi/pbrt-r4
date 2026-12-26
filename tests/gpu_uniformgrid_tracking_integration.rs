@@ -163,6 +163,31 @@ fn primary_uniform_grid_events_match_v4_spectral_weights() {
     }
 }
 
+/// Where the density equals the majorant there are no null collisions, but the
+/// other two probabilities can round to a sum below one. v4 ends such a path.
+#[test]
+#[ignore = "requires a WebGPU adapter"]
+fn a_null_collision_that_only_rounding_allows_ends_the_path() {
+    let source = fixed_random_source(&primary_stage());
+    let bindings = probe_bindings(&source);
+    let context = Context::new(RequiredLimits::from_bindings(&bindings).unwrap(), 0, 0).unwrap();
+    let (layouts, pipeline) = probe_pipeline(&context.device, &source, &bindings, "sample_medium");
+    let input = ProbeInput {
+        a: [0.01; 4],
+        s: [10.0; 4],
+        majorant: 1.0,
+        draws: [0.5, 1.0 - f32::EPSILON / 2.0, 0.9, 0.9],
+        ..Default::default()
+    };
+    for ProbeResult { ray, counters, .. } in [
+        run_stage(&context, &layouts, &pipeline, &bindings, &input),
+        run_nanovdb_stage(&context, &layouts, &pipeline, &bindings, input),
+    ] {
+        assert_eq!(ray.beta, [0.0; 4]);
+        assert_eq!(counters.medium_scatter.count, 0);
+    }
+}
+
 #[test]
 #[ignore = "requires a WebGPU adapter"]
 fn shadow_uniform_grid_ratio_tracking_and_roulette_match_v4() {
