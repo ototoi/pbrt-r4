@@ -25,6 +25,8 @@ fn blackbody(wavelength_nm: f32, temperature: f32) -> f32 {
     let wavelength2 = wavelength * wavelength;
     let wavelength5 = wavelength2 * wavelength2 * wavelength;
     let exponent = (h * c) / (wavelength * kb * temperature);
+    // fast_exp would return infinity, which some drivers do not divide by correctly.
+    if (exponent * 1.442695041 >= 128.0) { return 0.0; }
     return (2.0 * h * c * c) / (wavelength5 * (fast_exp(exponent) - 1.0));
 }
 
