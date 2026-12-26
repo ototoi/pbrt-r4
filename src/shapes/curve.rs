@@ -439,7 +439,14 @@ fn recursive_intersect(
 
             let dpdv; // = Vector3f::zero();
             if t == CurveType::Ribbon {
-                dpdv = Vector3f::normalize(&Vector3f::cross(&n_hit, &dpdu)) * hit_width;
+                // `v` runs the other way when the ribbon is seen from behind.
+                let across = Vector3f::normalize(&Vector3f::cross(&n_hit, &dpdu)) * hit_width;
+                let v_direction = Vector3f::cross(&ray.d, &dpdu);
+                dpdv = if Vector3f::dot(&across, &v_direction) < 0.0 {
+                    -across
+                } else {
+                    across
+                };
             } else {
                 let object_to_ray = ray_to_object.inverse();
                 // Compute curve $\dpdv$ for flat and cylinder curves

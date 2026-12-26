@@ -57,7 +57,10 @@ pub struct Instance {
     pub alpha_value: u32,
     /// Index into the instance motion records; `INVALID_INDEX` when static.
     pub motion: u32,
-    pub motion_padding: [u32; 3],
+    /// For hair on tubes, the distance of the sides from the center relative
+    /// to that of the corners; 0 for everything else.
+    pub hair_tube_apothem: f32,
+    pub padding: [u32; 2],
     pub world_from_object: [[f32; 4]; 4],
     pub normal_from_object: [[f32; 4]; 4],
 }

@@ -1283,6 +1283,7 @@ fn node_ir_preparation_removes_invalid_triangles_before_attribute_completion() {
         tangents: None,
         uvs: None,
         faces: None,
+        tube_sides: 0,
     };
     let mut node = Node::new("mixed-triangles");
     node.add_component(Component::Shape(ShapeComponent {
@@ -1322,6 +1323,7 @@ fn vertices_only_used_by_invalid_triangles_are_removed_with_their_attributes() {
         tangents: None,
         uvs: None,
         faces: None,
+        tube_sides: 0,
     };
 
     let filtered = remove_invalid_triangles(shape).unwrap();
@@ -1359,6 +1361,7 @@ fn zero_normals_are_repaired_and_a_partially_invalid_tangent_is_dropped() {
             Vec2f([0.0, 1.0]),
         ]),
         faces: None,
+        tube_sides: 0,
     };
 
     let completed = complete_triangle_attributes(shape, "repairable").unwrap();
@@ -1392,6 +1395,7 @@ fn a_partially_invalid_tangent_is_dropped_when_normals_are_also_missing() {
             Vec2f([0.0, 1.0]),
         ]),
         faces: None,
+        tube_sides: 0,
     };
 
     let completed = complete_triangle_attributes(shape, "flat-repairable").unwrap();
@@ -1421,6 +1425,7 @@ fn missing_tangents_are_left_for_shade_surface_even_with_smooth_normals() {
             Vec2f([1.0, 1.0]),
         ]),
         faces: None,
+        tube_sides: 0,
     };
 
     let completed = complete_triangle_attributes(shape, "shared-smooth").unwrap();
@@ -1450,6 +1455,7 @@ fn complete_triangle_attributes_preserves_shading_normal_orientation() {
             Vec2f([0.0, 1.0]),
         ]),
         faces: None,
+        tube_sides: 0,
     };
 
     let completed = complete_triangle_attributes(shape, "opposed-shading-normal").unwrap();
@@ -1478,6 +1484,7 @@ fn triangles_with_irreparable_zero_normals_are_removed() {
         tangents: None,
         uvs: None,
         faces: None,
+        tube_sides: 0,
     };
     let mut node = Node::new("opposite-winding");
     node.add_component(Component::Shape(ShapeComponent {
@@ -1508,6 +1515,7 @@ fn an_entirely_invalid_triangle_mesh_is_removed() {
         tangents: None,
         uvs: None,
         faces: None,
+        tube_sides: 0,
     };
 
     assert!(remove_invalid_triangles(shape).unwrap().indices.is_empty());

@@ -252,3 +252,24 @@ WorldEnd
         "constant reflectance must win over the textured legacy color"
     );
 }
+
+#[test]
+fn curves_with_different_tubes_get_their_own_geometry() {
+    let curve = |kind: &str, sides: u32| {
+        format!(
+            r#"
+Shape "curve" "string type" "{kind}" "integer nv" {sides} "float width" [0.2]
+    "point3 P" [0 0 0 0.3 0 0 0.7 0 0 1 0 0] "normal N" [0 0 1 0 0 1]"#
+        )
+    };
+    let shapes = [("flat", 3), ("flat", 6), ("flat", 6), ("ribbon", 2)];
+    let scene = hair_flat_scene(&shapes.map(|(kind, sides)| curve(kind, sides)).concat());
+    let sides: Vec<_> = scene
+        .geometry
+        .geometries
+        .iter()
+        .map(|geometry| geometry.tube_sides)
+        .collect();
+    // The last one is the cylinder curve of the scene itself.
+    assert_eq!(sides, [3, 6, 0, 4]);
+}

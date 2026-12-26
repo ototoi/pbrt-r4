@@ -8,6 +8,7 @@ pub struct MaterialEvalContext {
     pub wo: Vector3f,
     pub ns: Normal3f,
     pub dpdus: Vector3f,
+    pub dpdvs: Vector3f,
 }
 
 impl MaterialEvalContext {
@@ -16,12 +17,14 @@ impl MaterialEvalContext {
         wo: Vector3f,
         ns: Normal3f,
         dpdus: Vector3f,
+        dpdvs: Vector3f,
     ) -> Self {
         Self {
             texture_ctx,
             wo,
             ns,
             dpdus,
+            dpdvs,
         }
     }
 
@@ -31,6 +34,7 @@ impl MaterialEvalContext {
             si.wo,
             si.shading.n,
             si.shading.dpdu,
+            si.shading.dpdv,
         )
     }
 

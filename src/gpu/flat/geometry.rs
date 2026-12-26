@@ -62,6 +62,9 @@ pub struct Geometry {
     /// Range in `GeometryResources::indices`; each index addresses the full vertex array.
     pub first_index: u32,
     pub index_count: u32,
+    /// Sides of the closed tubes that flat and cylinder curves become; 0 for
+    /// other shapes.
+    pub tube_sides: u32,
 }
 
 /// Packed vertex and index arrays with ranges describing each geometry.

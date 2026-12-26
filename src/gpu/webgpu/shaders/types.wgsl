@@ -345,9 +345,9 @@ struct Instance {
     alpha_kind: u32,
     alpha_value: u32,
     motion: u32,
-    _motion_padding0: u32,
-    _motion_padding1: u32,
-    _motion_padding2: u32,
+    hair_tube_apothem: f32,
+    padding0: u32,
+    padding1: u32,
     world_from_object: mat4x4<f32>,
     normal_from_object: mat4x4<f32>,
 };

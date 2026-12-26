@@ -20,6 +20,9 @@ pub struct TriangleMeshShape {
     pub uvs: Option<Vec<Vec2f>>,
     /// The quad each triangle came from, for shapes that pbrt keeps as quads.
     pub faces: Option<Vec<u32>>,
+    /// Sides of the closed tubes that flat and cylinder curves become; 0 for
+    /// other shapes.
+    pub tube_sides: u32,
 }
 
 #[derive(Clone)]
@@ -144,6 +147,7 @@ pub fn triangle_mesh_from_params(
             None => node_vec2_attribute(params, "st", vertex_count)?,
         },
         faces: None,
+        tube_sides: 0,
     }))
 }
 
@@ -199,6 +203,7 @@ pub fn loop_subdiv_mesh_from_params(
         tangents,
         uvs,
         faces: None,
+        tube_sides: 0,
     }))
 }
 
@@ -317,6 +322,7 @@ pub fn complete_triangle_attributes(
         tangents,
         uvs: Some(uvs),
         faces: shape.faces,
+        tube_sides: shape.tube_sides,
     })
 }
 
@@ -593,6 +599,7 @@ fn tri_quad_mesh_to_node_mesh(mesh: &TriQuadMesh) -> Option<TriangleMeshShape> {
         tangents: None,
         uvs,
         faces: None,
+        tube_sides: 0,
     })
 }
 

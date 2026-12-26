@@ -1,3 +1,20 @@
+// The offset of the ray from the center of the hair, from -1 to 1.
+fn hair_offset(surface: SurfaceWorkItem, wo: vec3<f32>) -> f32 {
+    let across = cross(wo, surface.tangent.xyz);
+    let apothem = instances[surface.instance_custom_data].hair_tube_apothem;
+    if (apothem > 0.0) {
+        // On tubes, uv.y runs around the hair. The shading normal points from
+        // the center to the hit; its angle to the side gives the distance.
+        let side = surface.geometric_normal.xyz;
+        let outward = select(-1.0, 1.0, dot(side, wo) >= 0.0);
+        let cosine = max(dot(surface.normal.xyz, side), 1e-3);
+        let offset = outward * dot(surface.normal.xyz, normalize(across)) * apothem / cosine;
+        return clamp(offset, -1.0, 1.0);
+    }
+    let h = -1.0 + 2.0 * surface.uv.y;
+    return select(h, -h, dot(surface.dpdv.xyz, across) < 0.0);
+}
+
 @compute @workgroup_size(64, 1, 1)
 fn scatter_hair(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let queue_index = global_id.y * INDIRECT_ROW_ITEMS + global_id.x;
@@ -14,11 +31,9 @@ fn scatter_hair(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // follows the fiber because dice UVs run u along the curve.
     let normal = normalize(surface.normal.xyz);
     let tangent = normalize(surface.tangent.xyz);
-    // HairMaterial::GetBxDF: h = -1 + 2 * uv.y across the curve width.
-    let h = -1.0 + 2.0 * surface.uv.y;
-    let bxdf = hair_bxdf_make(evaluated, h);
-
     let wo = -ray.direction.xyz;
+    let bxdf = hair_bxdf_make(evaluated, hair_offset(surface, wo));
+
     let wo_local = frame_to_local(wo, tangent, normal);
     if (needs_visible_surface(ray.depth)) {
         var albedo = vec4<f32>(0.0);

@@ -116,6 +116,7 @@ pub fn geometry_index(
         vertex_count,
         first_index,
         index_count,
+        tube_sides: shape.tube_sides,
     });
     builder.object_bounds.push(shape.object_bounds);
     builder.geometries_by_shape.insert(key, geometry);
