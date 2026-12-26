@@ -252,6 +252,10 @@ impl AlphaMaskShape {
         return shape.area();
     }
 
+    pub fn leave_along(&self, inter: &Interaction, w: &Vector3f) -> Option<(Interaction, Point3f)> {
+        self.shape.leave_along(inter, w)
+    }
+
     pub fn pdf(&self, inter: &Interaction) -> Float {
         // Ignore any alpha textures used for trimming the shape when performing
         // this intersection. Hack for the "San Miguel" scene, where this is used

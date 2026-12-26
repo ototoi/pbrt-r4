@@ -341,7 +341,7 @@ impl DiffuseAreaLight {
         let n = intr.get_n();
         let uv = intr.get_uv();
 
-        let (w_local, pdf_dir) = self.sample_wo(&u1, &u2);
+        let (w_local, mut pdf_dir) = self.sample_wo(&u1, &u2);
         if pdf_dir == 0.0 {
             return None;
         }
@@ -349,8 +349,15 @@ impl DiffuseAreaLight {
         let (v1, v2) = coordinate_system(&n);
         let w = w_local.x * v1 + w_local.y * v2 + w_local.z * n;
         let mut ray = intr.spawn_ray(&w);
+        if let Some((visible, origin)) = shape.leave_along(&intr, &w) {
+            intr = visible;
+            intr.set_time(time);
+            intr.set_medium_interface(&self.base.medium_interface);
+            ray.o = origin;
+            pdf_dir = self.pdf_le_interaction(&intr, w).1;
+        }
         ray.time = time;
-        let le = self.l(intr.get_p(), n, uv, w, lambda);
+        let le = self.l(intr.get_p(), intr.get_n(), uv, w, lambda);
         Some(LightLeSample::with_intr(le, ray, intr, pdf_pos, pdf_dir))
     }
 
