@@ -373,11 +373,9 @@ fn sample_medium(@builtin(global_invocation_id) global_id: vec3<u32>) {
 
         if (surface.hit == 1u
             && instances[surface.instance_custom_data].material_root == 0xffffffffu) {
-            let triangle = reconstruct_triangle_surface(
-                surface.instance_custom_data,
-                surface.primitive_index,
-                vec3<f32>(1.0 - surface.barycentric.x - surface.barycentric.y,
-                          surface.barycentric.x, surface.barycentric.y),
+            let triangle = reconstruct_hit_surface(
+                surface.instance_custom_data, surface.primitive_index, surface.barycentric.xy,
+                ray.origin.xyz, ray.direction.xyz, surface.t,
                 pixel_sample_states[pixel_index].time,
             );
             if (triangle.valid == 0u) { return; }

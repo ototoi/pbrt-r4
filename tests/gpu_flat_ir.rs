@@ -225,6 +225,7 @@ fn flatten_node_packs_mesh_ranges_and_instances() {
         vec![
             pbrt_r4::gpu::flat::Geometry {
                 source_shape: SourceShape::TriangleMesh,
+                curve_kind: None,
                 first_vertex: 0,
                 vertex_count: 3,
                 first_index: 0,
@@ -233,6 +234,7 @@ fn flatten_node_packs_mesh_ranges_and_instances() {
             },
             pbrt_r4::gpu::flat::Geometry {
                 source_shape: SourceShape::TriangleMesh,
+                curve_kind: None,
                 first_vertex: 3,
                 vertex_count: 3,
                 first_index: 3,

@@ -31,7 +31,9 @@ fn sample_subsurface_probe(@builtin(global_invocation_id) id: vec3<u32>) {
         let hit = trace_closest(origin, direction, 1.0 - 0.0001, time);
         if (hit.hit == 0u) { break; }
         let bary = vec3<f32>(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
-        let surface = reconstruct_triangle_surface(hit.instance, hit.primitive, bary, time);
+        let surface = reconstruct_hit_surface(
+            hit.instance, hit.primitive, hit.barycentrics, origin, direction, hit.t, time,
+        );
         if (surface.valid == 0u) { break; }
         if (instances[hit.instance].material_root == work.material_root) {
             result.candidate_count += 1u;

@@ -4,11 +4,12 @@ use super::{
     build_light_bounds, build_light_bvh, build_triangle_bvhs, identity_transform,
     inverse_linear_transform, multiply_transform, transform_swaps_handedness, AreaTriangleInput,
     AttributeKind, AttributeRef, AttributeResources, Camera, CameraKind, CameraMotion,
-    DenseSpectrumBuilder, Film, Geometry, GeometryResources, ImageInfiniteSamplingRecord,
-    InfiniteLightResources, Instance, InstanceMotion, Light, LightBoundInput, LightGeometryKind,
-    LightKind, LightResources, LightSamplingModel, MaterialKind, MaterialResources, Medium, Output,
-    PrimitiveDistributionMap, Scene, TabulatedBSSRDFTable, Transform, TriangleDistributionEntry,
-    UnsupportedTexturePolicy, Vertex, Viewport, BSSRDF, INVALID_INDEX,
+    CurveSegment, DenseSpectrumBuilder, Film, Geometry, GeometryResources,
+    ImageInfiniteSamplingRecord, InfiniteLightResources, Instance, InstanceMotion, Light,
+    LightBoundInput, LightGeometryKind, LightKind, LightResources, LightSamplingModel,
+    MaterialKind, MaterialResources, Medium, Output, PrimitiveDistributionMap, Scene,
+    TabulatedBSSRDFTable, Transform, TriangleDistributionEntry, UnsupportedTexturePolicy, Vertex,
+    Viewport, BSSRDF, INVALID_INDEX,
 };
 use crate::gpu::node::{
     Component, Integrator as NodeIntegrator, Material as NodeMaterial, Medium as NodeMedium,
@@ -55,7 +56,7 @@ use power::{scene_radius_squared, PowerInput};
 use scene_settings::{
     region_bounds, register_root_component, render_settings, screen_window, viewport_resolution,
 };
-use shape::geometry_index;
+use shape::{curve_geometry_index, geometry_index};
 
 const MAX_LAYER_DEPTH: i32 = 32;
 const MAX_LAYER_SAMPLES: i32 = 32;
@@ -209,6 +210,7 @@ pub fn flatten_node_with_material_override(
         geometry: GeometryResources {
             vertices: builder.geometry.vertices,
             indices: builder.geometry.indices,
+            curves: builder.geometry.curves,
             geometries: builder.geometry.geometries,
         },
         instances: builder.instances,
@@ -372,6 +374,7 @@ impl FlatBuilder {
 struct GeometryBuilder {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
+    curves: Vec<CurveSegment>,
     geometries: Vec<Geometry>,
     object_bounds: Vec<Option<[[f32; 3]; 2]>>,
     geometries_by_shape: HashMap<(usize, usize), u32>,

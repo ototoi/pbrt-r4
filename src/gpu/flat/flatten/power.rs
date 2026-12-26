@@ -205,10 +205,15 @@ pub fn scene_radius_squared(
         let Some(range) = geometry.geometries.get(index) else {
             continue;
         };
-        let vertices = &geometry.vertices
-            [range.first_vertex as usize..(range.first_vertex + range.vertex_count) as usize];
+        let is_curve = range.curve_kind.is_some();
+        let vertices = if is_curve {
+            &[]
+        } else {
+            &geometry.vertices
+                [range.first_vertex as usize..(range.first_vertex + range.vertex_count) as usize]
+        };
         let quadric = range.source_shape.is_quadric();
-        if !in_object && !quadric && instance.motion.is_none() {
+        if !in_object && !quadric && !is_curve && instance.motion.is_none() {
             for vertex in vertices {
                 include(transform_point(&instance.transform, vertex.position));
             }

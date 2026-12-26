@@ -43,7 +43,9 @@ pub use texture::{
     texture_binding_counts,
 };
 
-use geometry::{convert_geometry_page, validate_geometry_page_plan, GeometryPagePlan};
+use geometry::{
+    convert_geometry_page, intersection_normal_kind, validate_geometry_page_plan, GeometryPagePlan,
+};
 use instance::convert_instances;
 use light::{convert_lights, LightSamplingData};
 use medium::{convert_media, validate_storage_array_size};
@@ -188,12 +190,7 @@ impl Scene {
                 vertex_count: source.vertex_count,
                 index_offset: placement.index_offset,
                 index_count: source.index_count,
-                intersection_normal_kind: match source.source_shape {
-                    crate::gpu::flat::SourceShape::Disk | crate::gpu::flat::SourceShape::Sphere => {
-                        super::abi::INTERSECTION_NORMAL_KIND_QUADRIC
-                    }
-                    _ => super::abi::INTERSECTION_NORMAL_KIND_TRIANGLE,
-                },
+                intersection_normal_kind: intersection_normal_kind(source),
                 page: placement.page,
                 padding: [0; 2],
             })
@@ -683,6 +680,7 @@ impl Scene {
             &vertex_buffers,
             &index_buffers,
             &geometries,
+            &flat.geometry,
             &instances,
             &flat.instances,
             &flat.lights.lights,

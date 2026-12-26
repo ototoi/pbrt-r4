@@ -9,9 +9,53 @@ use pbrt_r4::util::imageio::read_image::read_image;
 
 const SIZE: usize = 24;
 
-/// Renders one thick, horizontal hair that fills most of the image. Returns the
-/// mean of the lower and the upper half of the hair.
-fn render(directory: &Path, shape: &str, light: &str, gpu: bool) -> [f64; 2] {
+/// Curves with tight bends, which straight tubes cannot follow.
+fn bent_curves() -> [(&'static str, String); 9] {
+    let shape = |kind: &str| {
+        format!(
+            r#"Shape "curve" "string type" "{kind}" "float width0" .5 "float width1" .2
+    "point3 P" [-.5 -.3 0  -.1 1 .3  .1 -1 -.3  .5 .3 0]"#
+        )
+    };
+    let cylinder = shape("cylinder");
+    let spline = r#"Shape "curve" "string type" "cylinder" "string basis" "bspline" "float width" .2
+    "point3 P" [-1 0 0  -.5 -.5 0  -.2 .5 0  .2 -.5 0  .5 .5 0  1 0 0]"#;
+    let checkerboard = r#"Texture "c" "spectrum" "checkerboard" "float uscale" 4 "float vscale" 2
+Material "diffuse" "texture reflectance" "c""#;
+    let moving = "ActiveTransform EndTime Translate .2 .1 0 Rotate 40 0 1 0 ActiveTransform All";
+    [
+        ("flat", format!("Material \"diffuse\" {}", shape("flat"))),
+        ("cylinder", format!("Material \"diffuse\" {cylinder}")),
+        ("spline", format!("{checkerboard} {spline}")),
+        ("glass", format!("Material \"dielectric\" {cylinder}")),
+        ("hair", format!("Scale -1 1 1 {}", shape("flat"))),
+        (
+            "moving",
+            format!("Material \"diffuse\" {moving} {cylinder}"),
+        ),
+        (
+            "scaled",
+            format!("Material \"diffuse\" Rotate 30 0 0 1 Scale 1.2 .6 2 {cylinder}"),
+        ),
+        (
+            "instances",
+            format!(
+                "Material \"diffuse\" ObjectBegin \"o\" {cylinder} ObjectEnd Scale .6 .6 .6
+Translate 0 .5 0 ObjectInstance \"o\" Translate 0 -1 0 ObjectInstance \"o\""
+            ),
+        ),
+        (
+            "with a mesh",
+            format!(
+                "Material \"diffuse\" {cylinder}
+Shape \"trianglemesh\" \"point3 P\" [-2 -2 -.1  2 -2 -.1  0 2 -.1] \"integer indices\" [0 1 2]"
+            ),
+        ),
+    ]
+}
+
+/// The sum of the channels of each pixel; hair is the default material.
+fn render_pixels(directory: &Path, shape: &str, light: &str, gpu: bool) -> Vec<f64> {
     let source = format!(
         r#"
 LookAt 0 0 5  0 0 0  0 1 0
@@ -45,16 +89,19 @@ Material "hair" "rgb reflectance" [.5 .3 .2]
     );
     let (pixels, resolution) = read_image(output.to_str().unwrap()).unwrap();
     assert_eq!(resolution.x as usize, SIZE);
-    let mean = |rows: std::ops::Range<usize>| {
-        let count = rows.len() * SIZE;
-        let pixels = &pixels[rows.start * SIZE..rows.end * SIZE];
-        let sum: f64 = pixels
-            .iter()
-            .map(|p| p.to_rgb().iter().map(|&v| v as f64).sum::<f64>())
-            .sum();
-        sum / (3 * count) as f64
-    };
-    [mean(SIZE / 2..SIZE), mean(0..SIZE / 2)]
+    pixels
+        .iter()
+        .map(|pixel| pixel.to_rgb().iter().map(|&v| v as f64).sum())
+        .collect()
+}
+
+/// Renders one thick, horizontal hair that fills most of the image. Returns the
+/// mean of the lower and the upper half of the hair.
+fn render(directory: &Path, shape: &str, light: &str, gpu: bool) -> [f64; 2] {
+    let pixels = render_pixels(directory, shape, light, gpu);
+    let mean = |rows: &[f64]| rows.iter().sum::<f64>() / rows.len() as f64;
+    let (upper, lower) = pixels.split_at(pixels.len() / 2);
+    [mean(lower), mean(upper)]
 }
 
 fn curve(kind: &str, normal: &str) -> String {
@@ -106,5 +153,27 @@ fn hair_on_curves_matches_the_cpu() {
                 "{name}, light from {from}: {gpu} instead of {cpu}"
             );
         }
+    }
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn bent_curves_match_the_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let light = format!(
+        "{}\nLightSource \"infinite\" \"rgb L\" [.3 .3 .3]",
+        light("0 1 .5")
+    );
+    for (name, shape) in bent_curves() {
+        let [cpu, gpu] =
+            [false, true].map(|gpu| render_pixels(directory.path(), &shape, &light, gpu));
+        let mean = cpu.iter().sum::<f64>() / cpu.len() as f64;
+        let difference = cpu
+            .iter()
+            .zip(&gpu)
+            .map(|(a, b)| (a - b).abs())
+            .sum::<f64>();
+        let difference = difference / cpu.len() as f64 / mean;
+        assert!(difference < 0.02, "{name}: {difference}");
     }
 }

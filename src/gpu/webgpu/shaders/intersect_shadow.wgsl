@@ -257,12 +257,9 @@ fn intersect_shadow(@builtin(global_invocation_id) global_id: vec3<u32>) {
                 return;
             }
 
-            let triangle = reconstruct_triangle_surface(
-                intersection.instance,
-                intersection.primitive,
-                vec3<f32>(1.0 - intersection.barycentrics.x - intersection.barycentrics.y,
-                          intersection.barycentrics.x, intersection.barycentrics.y),
-                time,
+            let triangle = reconstruct_hit_surface(
+                intersection.instance, intersection.primitive, intersection.barycentrics,
+                shadow_origin, shadow_direction, intersection.t, time,
             );
             if (triangle.valid == 0u) {
                 return;

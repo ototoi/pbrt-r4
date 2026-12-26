@@ -1,6 +1,7 @@
 use super::types::Vec2f;
 use super::types::Vec3f;
 use crate::base::shape::Shape as CpuShape;
+use crate::gpu::flat::{CurveKind, CurveSegment};
 use crate::paramdict::ParameterDictionary;
 use crate::shapes::LoopSubdiv;
 use crate::util::error::PbrtError;
@@ -64,6 +65,13 @@ pub struct HyperboloidShape {
 pub struct NurbsShape {
     pub params: ParameterDictionary,
 }
+/// Flat or cylinder curves that the GPU intersects without triangles.
+#[derive(Clone)]
+pub struct CurveSegmentsShape {
+    pub kind: CurveKind,
+    pub segments: Vec<CurveSegment>,
+}
+
 #[derive(Clone)]
 pub struct CurvesShape {
     /// Parameter dictionaries of the logical curves grouped into one
@@ -75,6 +83,7 @@ pub struct CurvesShape {
 #[derive(Clone)]
 pub enum Shape {
     TriangleMesh(Box<TriangleMeshShape>),
+    CurveSegments(Box<CurveSegmentsShape>),
     Sphere(Box<SphereShape>),
     Disk(Box<DiskShape>),
     Cylinder(Box<CylinderShape>),
