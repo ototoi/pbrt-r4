@@ -193,9 +193,11 @@ fn sample_medium(@builtin(global_invocation_id) global_id: vec3<u32>) {
                                 scattered = true;
                                 break;
                             }
-                            if (!(local_sigma_n.x > 0.0) || p_null <= 0.0) {
-                                set_render_error();
-                                return;
+                            // Rounding can pick a null collision where there are none.
+                            // Like v4, end the path.
+                            if (!(local_sigma_n.x > 0.0)) {
+                                absorbed = true;
+                                break;
                             }
                             ray.beta *= transmittance_ratio * local_sigma_n / local_sigma_n.x;
                             ray.r_u *= transmittance_ratio * local_sigma_n / local_sigma_n.x;
