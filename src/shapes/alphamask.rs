@@ -112,7 +112,7 @@ impl AlphaMaskTest {
         if alpha >= 1.0 {
             return true;
         }
-        hash_float_ray(ray) <= alpha
+        hash_float_hit(ray, &intr.p) <= alpha
     }
 }
 
@@ -289,19 +289,20 @@ impl AlphaMaskShape {
     }
 }
 
-fn hash_float_ray(ray: &Ray) -> Float {
-    let mut bytes = Vec::with_capacity(6 * std::mem::size_of::<Float>());
-    for value in [ray.o.x, ray.o.y, ray.o.z, ray.d.x, ray.d.y, ray.d.z] {
-        bytes.extend_from_slice(&value.to_ne_bytes());
-    }
-    (murmur_hash_64a(&bytes, 0) as u32) as Float * (1.0 / 4_294_967_296.0)
+/// Every layer along a ray needs its own random value. With one value for the whole
+/// ray, light would pass all layers whenever it passes the most opaque one.
+fn hash_float_hit(ray: &Ray, p: &Point3f) -> Float {
+    hash_float(&[
+        ray.o.x, ray.o.y, ray.o.z, ray.d.x, ray.d.y, ray.d.z, p.x, p.y, p.z,
+    ])
 }
 
 fn hash_float_point(point: &Point3f) -> Float {
-    let mut bytes = Vec::with_capacity(3 * std::mem::size_of::<Float>());
-    for value in [point.x, point.y, point.z] {
-        bytes.extend_from_slice(&value.to_ne_bytes());
-    }
+    hash_float(&[point.x, point.y, point.z])
+}
+
+fn hash_float(values: &[Float]) -> Float {
+    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_ne_bytes()).collect();
     (murmur_hash_64a(&bytes, 0) as u32) as Float * (1.0 / 4_294_967_296.0)
 }
 

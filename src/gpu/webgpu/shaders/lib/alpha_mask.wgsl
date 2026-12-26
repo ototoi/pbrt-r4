@@ -1,9 +1,12 @@
-fn alpha_mask_hash(origin: vec3<f32>, direction: vec3<f32>) -> f32 {
-    let hash = murmur_hash_64a_24(
+// Every layer along a ray needs its own random value. With one value for the
+// whole ray, light would pass all layers whenever it passes the most opaque one.
+fn alpha_mask_hash(origin: vec3<f32>, direction: vec3<f32>, instance: u32, primitive: u32) -> f32 {
+    let ray_hash = murmur_hash_64a_24(
         vec2<u32>(bitcast<u32>(origin.x), bitcast<u32>(origin.y)),
         vec2<u32>(bitcast<u32>(origin.z), bitcast<u32>(direction.x)),
         vec2<u32>(bitcast<u32>(direction.y), bitcast<u32>(direction.z)),
     );
+    let hash = murmur_hash_64a_12(vec2<u32>(instance, primitive), ray_hash.x);
     return f32(hash.x) * (1.0 / 4294967296.0);
 }
 
@@ -77,7 +80,7 @@ fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: Ray
     );
     if (alpha >= 1.0) { return true; }
     if (alpha <= 0.0) { return false; }
-    return alpha_mask_hash(origin, direction) <= alpha;
+    return alpha_mask_hash(origin, direction, hit.instance_index, hit.primitive_index) <= alpha;
 }
 
 // Intersects the curve in a candidate box, before what the query has found.
