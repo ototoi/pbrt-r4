@@ -116,7 +116,8 @@ integrator, such as `bdpt`, `mlt`, or `sppm`, the GPU renderer warns and uses
 `volpath`, retaining the scene's `maxdepth` and `lightsampler` settings. This
 matches pbrt-v4's GPU integrator selection behavior.
 
-`--gpu-tile-size` controls the square tile size and defaults to 512 pixels.
+`--gpu-tile-size` controls the square tile size and defaults to 512 pixels;
+`auto` picks the largest tile that fits a 2 GiB budget for these buffers.
 Reduce it to limit memory used by per-pixel rendering buffers, at some cost in
 rendering speed. Scene geometry,
 textures, and acceleration structures must still fit in available GPU memory.
@@ -127,6 +128,20 @@ Linux, Direct3D 12 or Vulkan on Windows, and Metal on macOS. Project CI currentl
 runs build and test checks on Linux and release builds on Windows x86_64,
 macOS Apple Silicon, and macOS Intel. GPU runtime checks have been performed
 on Linux/Vulkan and Windows; CI builds do not validate rendering on GPU devices.
+
+### What the GPU renderer does not support
+
+These stop with an error:
+
+- `alpha` / `shadowalpha` on curves
+- `Film "spectral"`
+
+These render with a warning:
+
+- Animated lights and media use their start transform.
+- `Film "gbuffer"` writes only the `R,G,B`, `Albedo` and `Ns` channels.
+
+Area lights inside `ObjectBegin` are an error on both the CPU and the GPU.
 
 ### Large scenes
 
@@ -275,7 +290,8 @@ include partial GPU feature support, PTex, and photometric film calibration.
 | `measured` | `MeasuredBxDF` | RGL `.bsdf` tensor format reader (`PiecewiseLinear2D` NDF/VNDF/sigma/spectra). |
 | `hair` | `HairBxDF` | Marschner three-lobe hair scattering. |
 | `mix` | composite | Mix material via index/probability. |
-| `subsurface` / `kdsubsurface` | `SubsurfaceMaterial` | `NormalizedFresnelBxDF` surface + tabulated BSSRDF. |
+| `add` / `emissive` | — | r4 extensions: the sum of two materials, and a material that emits light. |
+| `subsurface` | `SubsurfaceMaterial` | `NormalizedFresnelBxDF` surface + tabulated BSSRDF. |
 | `interface` | — | r4 helper material that exposes a stored `BxDF`. |
 
 ### Lights
@@ -283,7 +299,7 @@ include partial GPU feature support, PTex, and photometric film calibration.
 
 ### Films / Samplers / Accelerators
 - **Films**: `rgb` (`RGBFilm`), `gbuffer` (`GBufferFilm`), `spectral` (`SpectralFilm` with Fichet et al. spectral-EXR layout).
-- **Samplers**: `independent`, `stratified`, `halton`, `02sequence`, `sobol`, `zsobol`, `paddedsobol`, `pmj02bn`, plus the internal `MLTSampler` driven by the `mlt` integrator.
+- **Samplers**: `independent`, `stratified`, `halton`, `sobol`, `zsobol`, `paddedsobol`, `pmj02bn`, plus the internal `MLTSampler` driven by the `mlt` integrator.
 - **Accelerators**: `bvh` (default; r4-specific QBVH SIMD aggregator), `kdtree`, `exhaustive`.
 
 ## Differences from pbrt-v4
@@ -292,12 +308,12 @@ include partial GPU feature support, PTex, and photometric film calibration.
 pbrt-r4 began as a Rust port of pbrt-v3 (pbrt-r3) and has been progressively rewritten so its public class structure now matches pbrt-v4. Code paths are translated from pbrt-v4 line-by-line wherever practical; remaining compatibility differences are documented in source or project documentation.
 
 ### Implementation choices
-- **Language**: Rust instead of C++. Ownership / lifetimes replace manual memory management. No `unsafe` outside SIMD intrinsics and a small set of FFI / raw-pointer helpers.
+- **Language**: Rust instead of C++. Ownership / lifetimes replace manual memory management. `unsafe` is limited to SIMD intrinsics, `Send` / `Sync` markers, and a few low-level helpers.
 - **Class inheritance**: pbrt-v4 inheritance becomes composition — a Rust struct holds the parent struct as a `base` field. pbrt-v4 `TaggedPointer<...>` polymorphism becomes Rust `enum`s with the same variant names.
 - **Parallel execution**: pbrt-v4's `ParallelFor` / hand-rolled thread pool becomes [`rayon`](https://crates.io/crates/rayon). The QBVH aggregator uses SSE / NEON intrinsics directly.
 - **Parser**: pbrt-v4's hand-written recursive-descent parser becomes the [`nom`](https://crates.io/crates/nom) crate.
 - **Progress / CLI / logging**: [`indicatif`](https://crates.io/crates/indicatif), [`clap`](https://crates.io/crates/clap), [`log`](https://crates.io/crates/log) + [`env_logger`](https://crates.io/crates/env_logger).
-- **Other crates**: `image` (EXR/PNG/etc.), `ply-rs` (PLY mesh I/O), `rust-crypto` (hashing), `serde` + `serde_json` (scene JSON), `flate2` (`.ply.gz` decompression).
+- **Other crates**: `image` (EXR/PNG/etc.), `ply-rs` (PLY mesh I/O), `md-5` (hashing), `serde` + `serde_json` (scene JSON), `flate2` (`.ply.gz` decompression).
 - **Splat accumulation**: `RGBFilm`, `GBufferFilm`, and `SpectralFilm` use per-pixel `AtomicDouble` splat buffers, corresponding to pbrt-v4's film splat accumulators. The Rust implementation stores `f64` bits in an `AtomicU64` and adds contributions with a compare-and-exchange loop. SPPM photon contributions currently use Mutex-protected accumulators.
 
 ### Additional features
@@ -317,6 +333,19 @@ The following features and tools remain unimplemented or are not shipped:
 - Negative `pdf` from numerical drift is clamped (`pdf.max(0.0)`).
 - `shading.dpdu` / `shading.dpdv` orientation fix (see [#97](https://github.com/ototoi/pbrt-r4/issues/97)).
 - QBVH SIMD aggregator: pass the original `t_max` (not the bbox-clamped one) to per-primitive intersect, fixing a 20% hit-loss for flat AABB area lights (see [#29](https://github.com/ototoi/pbrt-r4/pull/29)).
+
+### Deliberate differences in rendering
+
+Scenes with these features look different from pbrt-v4's CPU renderer on purpose:
+
+- **Partial sphere and disk lights** (`phimax`, `zmin`, `zmax`, `innerradius`) are only sampled where the surface exists.
+- **Scaled sphere, cylinder and disk lights** are sampled by their size after scaling.
+- **Ribbon curves** keep their width when seen along their length.
+- **Cylinder curves** are shaded like cylinders, and hair on curves by where the ray passes the hair.
+- **Curves with a subsurface material** are rendered as tubes.
+- **Subsurface materials inside a medium** keep the medium around them.
+
+Curves can also be area lights, which pbrt-v4 does not support.
 
 ## Development and compatibility
 
