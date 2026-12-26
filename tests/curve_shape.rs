@@ -172,6 +172,39 @@ fn grouped_curves_match_standalone_intersections_for_types_and_transforms() {
 }
 
 #[test]
+fn rays_leaving_a_curve_do_not_skip_near_objects() {
+    let identity = Transform::identity();
+    let width = 0.1;
+    for curve_type in ["flat", "cylinder", "ribbon"] {
+        let mut params = ParameterDictionary::new();
+        params.add_string("type", curve_type);
+        params.add_point(
+            "P",
+            &[-1.5, 0.0, 0.0, -0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.5, 0.0, 0.0],
+        );
+        params.add_float("width", width);
+        if curve_type == "ribbon" {
+            params.add_point("normal N", &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+        }
+        let curve = create_curve_shape(&identity, &identity, false, &params).unwrap();
+        let down = Vector3f::new(0.0, 0.0, -1.0);
+        let ray = Ray::new(&Point3f::new(0.1, 0.0, 3.0), &down, Float::INFINITY, 0.0);
+        let hit = curve
+            .iter()
+            .find_map(|s| s.intersect(&ray, Float::INFINITY))
+            .unwrap();
+        // Through the curve, as hair does, and back from it.
+        for d in [down, -down] {
+            let distance = Vector3f::distance(&hit.intr.spawn_ray(&d).o, &hit.intr.p);
+            assert!(
+                distance < 1.01 * width,
+                "{curve_type}: rays start {distance} away from a curve of width {width}"
+            );
+        }
+    }
+}
+
+#[test]
 fn splitdepth_preserves_grouped_curve_intersections() {
     let transform = Transform::identity();
     let params = intersectable_curve_params("flat", 2);
