@@ -1663,7 +1663,7 @@ fn malformed_mesh_attribute_is_rejected_in_node_ir() {
     params.add_int("indices", 2);
     params.add_point("N", &[0.0, 0.0, 1.0]);
 
-    let error = triangle_mesh_from_params("trianglemesh", &params).unwrap_err();
+    let error = triangle_mesh_from_params(&params).unwrap_err();
     assert!(error.to_string().contains("attribute \"N\""));
 }
 
@@ -1674,9 +1674,7 @@ fn triangle_mesh_uses_st_when_uv_is_absent() {
     params.add_ints("indices", &[0, 1, 2]);
     params.add_owned_points_typed("point2", "st", vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
 
-    let mesh = triangle_mesh_from_params("trianglemesh", &params)
-        .unwrap()
-        .unwrap();
+    let mesh = triangle_mesh_from_params(&params).unwrap().unwrap();
     let uvs = mesh
         .uvs
         .expect("st should be preserved as texture coordinates");
@@ -1721,9 +1719,7 @@ fn triangle_mesh_accepts_empty_normals_in_cpu_and_gpu() {
     .unwrap();
     assert_eq!(cpu_triangles.len(), 1);
 
-    let gpu_mesh = triangle_mesh_from_params("trianglemesh", &params)
-        .unwrap()
-        .unwrap();
+    let gpu_mesh = triangle_mesh_from_params(&params).unwrap().unwrap();
     assert!(gpu_mesh.normals.is_none());
     assert!(complete_triangle_attributes(gpu_mesh, "triangle")
         .unwrap()
