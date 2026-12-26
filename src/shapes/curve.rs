@@ -452,9 +452,12 @@ fn recursive_intersect(
                 let p_plane = Vector3f::new(0.0, 0.0, 1.0);
                 let mut dpdv_plane = Vector3f::cross(&p_plane, &dpdu_plane);
                 if t == CurveType::Cylinder {
-                    // Rotate _dpdvPlane_ to give cylindrical appearance
-                    let theta = lerp(v, -90.0, 90.0);
-                    let rot = Transform::rotate(-theta, dpdu_plane.x, dpdu_plane.y, dpdu_plane.z);
+                    // Rotate _dpdvPlane_ to give cylindrical appearance. pbrt-v4
+                    // rotates the other way, which looks like a groove, and by an
+                    // angle that is proportional to the distance from the center.
+                    let sin_theta = Float::clamp(2.0 * v - 1.0, -1.0, 1.0);
+                    let theta = Float::asin(sin_theta).to_degrees();
+                    let rot = Transform::rotate(theta, dpdu_plane.x, dpdu_plane.y, dpdu_plane.z);
                     dpdv_plane = rot.transform_vector(&dpdv_plane);
                 }
                 dpdv = ray_to_object.transform_vector(&dpdv_plane).normalize(); //object space
@@ -799,17 +802,12 @@ impl Curve {
             }
             None => {
                 let p = base.world_to_object.transform_point(&inter.get_p());
-                let offset = p - p_center;
                 let n = if common.curves.curve_type == CurveType::Cylinder {
-                    // Match the rounding of intersection tests, which leans
-                    // toward the center line.
-                    let theta = PI * Vector3f::dot(&offset, &across) / width;
-                    Float::cos(theta) * facing - Float::sin(theta) * across
+                    inter.get_n()
                 } else {
-                    facing
+                    base.object_to_world.transform_normal(&facing).normalize()
                 };
-                let n = base.object_to_world.transform_normal(&n);
-                (offset, n.normalize())
+                (p - p_center, n)
             }
         };
         let p_obj = p_center + Vector3f::dot(&offset, &across) * across;
