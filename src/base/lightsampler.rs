@@ -11,7 +11,6 @@ use crate::util::base::*;
 use crate::util::error::PbrtError;
 use crate::util::geometry::{max_component, offset_ray_origin, Bounds3f};
 use crate::util::sampling::Distribution1D;
-use crate::util::spectrum::SampledWavelengths;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -564,19 +563,27 @@ pub struct ExhaustiveLightSampler {
     light_to_index: HashMap<usize, usize>,
     infinite_indices: Vec<usize>,
     bounded_indices: Vec<usize>,
+    /// Bounds of the lights in `bounded_indices`.
+    bounds: Vec<LightBounds>,
 }
 
 impl ExhaustiveLightSampler {
     pub fn new(base: &IntegratorBase) -> Self {
-        let lights = base.lights.clone();
+        Self::from_lights(base.lights.clone())
+    }
+
+    pub fn from_lights(lights: Vec<Arc<Light>>) -> Self {
         let light_to_index = build_light_index_map(&lights);
         let mut infinite_indices = Vec::new();
         let mut bounded_indices = Vec::new();
+        let mut bounds = Vec::new();
         for (i, light) in lights.iter().enumerate() {
-            if light.is_infinite() {
-                infinite_indices.push(i);
-            } else {
-                bounded_indices.push(i);
+            match light.bounds() {
+                Some(light_bounds) => {
+                    bounded_indices.push(i);
+                    bounds.push(light_bounds);
+                }
+                None => infinite_indices.push(i),
             }
         }
         Self {
@@ -584,6 +591,7 @@ impl ExhaustiveLightSampler {
             light_to_index,
             infinite_indices,
             bounded_indices,
+            bounds,
         }
     }
 
@@ -598,21 +606,6 @@ impl ExhaustiveLightSampler {
             1
         };
         (n_infinite as Float) / ((n_infinite + bounded_bucket) as Float)
-    }
-
-    fn bounded_importance(&self, light_index: usize, ctx: &LightSampleContext) -> Float {
-        let light = &self.lights[light_index];
-        let u = Point2f::new(0.5, 0.5);
-        // Materialize a default lambda for the importance probe; the
-        // result is averaged before being compared so wavelength choice
-        // only matters when the light has strong spectral variation.
-        let lambda = SampledWavelengths::sample_visible(0.5);
-        if let Some(s) = light.sample_li(ctx, u, &lambda, false) {
-            if s.pdf > 0.0 && !s.l.is_black() {
-                return Float::max(0.0, s.l.average() / s.pdf);
-            }
-        }
-        Float::max(0.0, light.phi(&lambda).average())
     }
 
     pub fn sample(&self, ctx: &LightSampleContext, u: Float) -> Option<SampledLight> {
@@ -643,44 +636,34 @@ impl ExhaustiveLightSampler {
 
         let mut weights = Vec::with_capacity(self.bounded_indices.len());
         let mut sum = 0.0;
-        for &idx in self.bounded_indices.iter() {
-            let w = self.bounded_importance(idx, ctx);
+        for bounds in self.bounds.iter() {
+            let w = bounds.importance(ctx.p, ctx.n);
             weights.push(w);
             sum += w;
         }
 
+        // No light reaches the point.
         if sum <= 0.0 {
-            let i = usize::min(
-                (u_bounded * self.bounded_indices.len() as Float) as usize,
-                self.bounded_indices.len() - 1,
-            );
-            let light_index = self.bounded_indices[i];
-            let p = (1.0 - p_infinite) / self.bounded_indices.len() as Float;
-            return Some(SampledLight {
-                light: self.lights[light_index].clone(),
-                p,
-            });
+            return None;
         }
 
+        // Rounding may leave the target at the sum: take the last light then
+        // that can be sampled at all.
         let target = u_bounded * sum;
         let mut accum = 0.0;
+        let mut selected = 0;
         for (i, &w) in weights.iter().enumerate() {
-            accum += w;
-            if target <= accum {
-                let light_index = self.bounded_indices[i];
-                let p = (1.0 - p_infinite) * w / sum;
-                return Some(SampledLight {
-                    light: self.lights[light_index].clone(),
-                    p,
-                });
+            if w > 0.0 {
+                selected = i;
+                accum += w;
+                if target < accum {
+                    break;
+                }
             }
         }
-
-        let light_index = *self.bounded_indices.last().unwrap();
-        let w = *weights.last().unwrap();
         Some(SampledLight {
-            light: self.lights[light_index].clone(),
-            p: (1.0 - p_infinite) * w / sum,
+            light: self.lights[self.bounded_indices[selected]].clone(),
+            p: (1.0 - p_infinite) * weights[selected] / sum,
         })
     }
 
@@ -694,28 +677,21 @@ impl ExhaustiveLightSampler {
         };
         let p_infinite = self.p_infinite();
 
-        if self.lights[idx].is_infinite() {
-            if self.infinite_indices.is_empty() {
-                return 0.0;
-            }
+        if self.infinite_indices.contains(&idx) {
             return p_infinite / self.infinite_indices.len() as Float;
-        }
-
-        if self.bounded_indices.is_empty() {
-            return 0.0;
         }
 
         let mut sum = 0.0;
         let mut w_light = 0.0;
-        for &j in self.bounded_indices.iter() {
-            let w = self.bounded_importance(j, ctx);
+        for (&j, bounds) in self.bounded_indices.iter().zip(&self.bounds) {
+            let w = bounds.importance(ctx.p, ctx.n);
             if j == idx {
                 w_light = w;
             }
             sum += w;
         }
         if sum <= 0.0 {
-            return (1.0 - p_infinite) / self.bounded_indices.len() as Float;
+            return 0.0;
         }
         (1.0 - p_infinite) * w_light / sum
     }
