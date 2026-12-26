@@ -196,3 +196,74 @@ fn two_sided_curve_lights_emit_no_extra_light() {
         assert!((two / one - 1.0).abs() < 1e-3, "{kind}: {two} and {one}");
     }
 }
+
+/// Near a wide ribbon, the width that rays see changes across the ribbon.
+#[test]
+fn light_sampling_covers_a_near_ribbon() {
+    let mut params = ParameterDictionary::new();
+    params.add_string("type", "ribbon");
+    params.add_point(
+        "P",
+        &[-1.5, 0.0, 0.0, -0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.5, 0.0, 0.0],
+    );
+    params.add_float("width", 0.5);
+    params.add_point("normal N", &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+    let identity = Transform::identity();
+    let textures = HashMap::new();
+    let segments = Shape::create("curve", &identity, &identity, false, &params, &textures).unwrap();
+
+    let p = Point3f::new(1.0, 0.8, 0.3);
+    let from = ShapeSampleContext {
+        p,
+        ..Default::default()
+    };
+    let count = 20_000;
+    let (mut expected, mut actual, mut from_hits, mut missed) = (0.0, 0.0, 0.0, 0);
+    for segment in &segments {
+        expected += solid_angle_by_rays(segment, &p);
+        for u in samples(count) {
+            let Some((light, pdf)) = segment.sample_from(&from, &u) else {
+                missed += 1;
+                continue;
+            };
+            actual += 1.0 / pdf as f64 / count as f64;
+            let hit_pdf = segment.pdf_from(&from, &(light.get_p() - p).normalize());
+            if hit_pdf > 0.0 {
+                from_hits += 1.0 / hit_pdf as f64 / count as f64;
+            }
+        }
+    }
+    for actual in [actual, from_hits] {
+        assert!(
+            (actual / expected - 1.0).abs() < 0.01,
+            "{actual} instead of {expected}, {missed} missed"
+        );
+    }
+    let total = segments.len() * count as usize;
+    assert!(missed < total / 500, "{missed} of {total} missed");
+}
+
+/// Bidirectional methods derive densities from the normal, so it must not
+/// depend on how a path found the light.
+#[test]
+fn ribbon_samples_have_the_normal_of_hits() {
+    let p = Point3f::new(1.8, -3.0, 2.0);
+    let from = ShapeSampleContext {
+        p,
+        ..Default::default()
+    };
+    for (name, transform) in transforms() {
+        for segment in create("ribbon", &transform) {
+            for u in samples(100) {
+                let Some((light, _)) = segment.sample_from(&from, &u) else {
+                    continue;
+                };
+                let ray = Ray::new(&p, &(light.get_p() - p), Float::INFINITY, 0.0);
+                if let Some(hit) = segment.intersect(&ray, Float::INFINITY) {
+                    let cos = Vector3f::dot(&light.get_n(), &hit.intr.n);
+                    assert!(cos > 0.9999, "{name}: {cos}");
+                }
+            }
+        }
+    }
+}
