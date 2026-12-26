@@ -1209,6 +1209,17 @@ fn texture_names_by_index(names: &HashMap<String, usize>) -> HashMap<usize, Stri
         .collect()
 }
 
+/// Float and spectrum textures may share a name, so the material's parameter
+/// tells which one is meant.
+fn takes_spectrum_texture(material: &str, parameter: &str) -> bool {
+    match parameter {
+        "eta" => material == "conductor",
+        "reflectance" | "transmittance" | "albedo" | "color" | "k" | "conductor.eta"
+        | "conductor.k" | "sigma_a" | "sigma_s" | "mfp" | "Kd" | "Kt" | "L" => true,
+        _ => false,
+    }
+}
+
 fn texture_attributes_for_material(
     material: &super::scene_entity::MaterialSceneEntity,
     texture_lookup: &HashMap<(NodeTextureKind, String), Arc<TextureNode>>,
@@ -1237,10 +1248,12 @@ fn texture_attributes_for_material(
         let node = match (float, spectrum) {
             (Some(node), None) => Arc::clone(node),
             (None, Some(node)) => Arc::clone(node),
-            (Some(_), Some(_)) => {
-                return Err(PbrtError::error(&format!(
-                "Texture parameter \"{key_name}\" references ambiguous texture \"{texture_name}\"."
-            )))
+            (Some(float), Some(spectrum)) => {
+                if takes_spectrum_texture(&material.base.name, &key_name) {
+                    Arc::clone(spectrum)
+                } else {
+                    Arc::clone(float)
+                }
             }
             (None, None) => {
                 return Err(PbrtError::error(&format!(
