@@ -230,6 +230,11 @@ fn shape_to_json(shape: &Shape) -> Value {
             // entry count preserves the grouping in diagnostics.
             json!({ "type": "Shape", "kind": "Curves", "curve_count": shape.params.len() })
         }
+        Shape::CurveSegments(shape) => json!({
+            "type": "Shape",
+            "kind": "CurveSegments",
+            "segment_count": shape.segments.len(),
+        }),
         Shape::TriangleMesh(mesh) => json!({
             "source_shape": mesh.source_shape,
             "type": "Shape",

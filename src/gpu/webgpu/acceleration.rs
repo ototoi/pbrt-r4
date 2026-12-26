@@ -1,3 +1,5 @@
+use wgpu::util::DeviceExt;
+
 use crate::gpu::flat;
 use crate::util::error::PbrtError;
 
@@ -17,6 +19,7 @@ pub fn build(
     vertex_buffers: &[wgpu::Buffer],
     index_buffers: &[wgpu::Buffer],
     geometries: &[Geometry],
+    flat_geometry: &flat::GeometryResources,
     instances: &[Instance],
     flat_instances: &[flat::Instance],
     lights: &[flat::Light],
@@ -62,24 +65,54 @@ pub fn build(
             },
         )
         .collect();
+    let box_sizes: Vec<_> = flat_geometry
+        .geometries
+        .iter()
+        .map(|geometry| {
+            geometry
+                .curve_kind
+                .map(|_| wgpu::BlasAABBGeometrySizeDescriptor {
+                    primitive_count: geometry.vertex_count * flat::CURVE_BOX_COUNT as u32,
+                    flags: wgpu::AccelerationStructureGeometryFlags::empty(),
+                })
+        })
+        .collect();
+    // Only the build reads these boxes.
+    let box_buffers = flat_geometry
+        .geometries
+        .iter()
+        .map(|geometry| {
+            geometry
+                .curve_kind
+                .map(|_| curve_box_buffer(device, flat_geometry, geometry))
+                .transpose()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let blases: Vec<_> = sizes
         .iter()
+        .zip(&box_sizes)
         .enumerate()
-        .map(|(index, size)| {
-            if size.vertex_count == 0 || size.index_count.unwrap_or(0) == 0 {
+        .map(|(index, (size, box_size))| {
+            let sizes = if let Some(box_size) = box_size {
+                wgpu::BlasGeometrySizeDescriptors::AABBs {
+                    descriptors: vec![box_size.clone()],
+                }
+            } else if size.vertex_count == 0 || size.index_count.unwrap_or(0) == 0 {
                 return Err(PbrtError::error(&format!(
                     "WebGPU geometry {index} is empty."
                 )));
-            }
+            } else {
+                wgpu::BlasGeometrySizeDescriptors::Triangles {
+                    descriptors: vec![size.clone()],
+                }
+            };
             Ok(device.create_blas(
                 &wgpu::CreateBlasDescriptor {
                     label: Some("pbrt-r4 geometry BLAS"),
                     flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
                     update_mode: wgpu::AccelerationStructureUpdateMode::Build,
                 },
-                wgpu::BlasGeometrySizeDescriptors::Triangles {
-                    descriptors: vec![size.clone()],
-                },
+                sizes,
             ))
         })
         .collect::<Result<_, _>>()?;
@@ -128,7 +161,19 @@ pub fn build(
         .iter()
         .zip(sizes.iter())
         .zip(blases.iter())
-        .map(|((geometry, size), blas)| {
+        .zip(box_sizes.iter().zip(&box_buffers))
+        .map(|(((geometry, size), blas), boxes)| {
+            if let (Some(size), Some(aabb_buffer)) = boxes {
+                return Ok(wgpu::BlasBuildEntry {
+                    blas,
+                    geometry: wgpu::BlasGeometries::AabbGeometries(vec![wgpu::BlasAabbGeometry {
+                        size,
+                        stride: wgpu::AABB_GEOMETRY_MIN_STRIDE,
+                        aabb_buffer,
+                        primitive_offset: 0,
+                    }]),
+                });
+            }
             let vertex_buffer = vertex_buffers.get(geometry.page as usize).ok_or_else(|| {
                 PbrtError::error(&format!(
                     "WebGPU geometry references missing vertex page {}.",
@@ -171,4 +216,29 @@ pub fn build(
             ))
         })?;
     Ok(Acceleration { blases, tlas })
+}
+
+fn curve_box_buffer(
+    device: &wgpu::Device,
+    resources: &flat::GeometryResources,
+    geometry: &flat::Geometry,
+) -> Result<wgpu::Buffer, PbrtError> {
+    let first = geometry.first_vertex as usize;
+    let curves = &resources.curves[first..first + geometry.vertex_count as usize];
+    let size = (curves.len() * flat::CURVE_BOX_COUNT) as u64 * wgpu::AABB_GEOMETRY_MIN_STRIDE;
+    let limit = device.limits().max_buffer_size;
+    if size > limit {
+        return Err(PbrtError::error(&format!(
+            "The boxes of {} curve segments need {size} bytes, exceeding the device limit {limit}.",
+            curves.len()
+        )));
+    }
+    let boxes: Vec<_> = curves.iter().flat_map(|curve| curve.boxes()).collect();
+    Ok(
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("pbrt-r4 curve boxes"),
+            contents: bytemuck::cast_slice(&boxes),
+            usage: wgpu::BufferUsages::BLAS_INPUT,
+        }),
+    )
 }

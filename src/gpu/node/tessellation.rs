@@ -1,11 +1,13 @@
 use super::component::Component;
+use super::material::Material;
 use super::node::Node;
 use super::shape::{
-    prepare_triangle_mesh, BilinearMeshShape, ConeShape, CurvesShape, CylinderShape, DiskShape,
-    HeightFieldShape, HyperboloidShape, NurbsShape, ParaboloidShape, Shape, SphereShape,
-    TriangleMeshShape,
+    prepare_triangle_mesh, BilinearMeshShape, ConeShape, CurveSegmentsShape, CurvesShape,
+    CylinderShape, DiskShape, HeightFieldShape, HyperboloidShape, NurbsShape, ParaboloidShape,
+    Shape, SphereShape, TriangleMeshShape,
 };
 use super::types::{Vec2f, Vec3f};
+use crate::gpu::flat::{CurveKind, CurveSegment};
 use crate::paramdict::ParameterDictionary;
 use crate::shapes::curve::{curve_geometry_from_params, eval_bezier, CurveType};
 use crate::shapes::Hyperboloid;
@@ -27,6 +29,12 @@ pub const DEFAULT_CURVE_DICE_SLICES: usize = 5;
 pub const DEFAULT_CURVE_DICE_VERTICES: usize = 5;
 
 pub fn tessellate_shapes(node: &mut Node) -> Result<(), PbrtError> {
+    // Sampling area lights and subsurface scattering need triangles.
+    let needs_triangles = node.components.iter().any(|component| match component {
+        Component::AreaLight(_) => true,
+        Component::Material(component) => uses_subsurface(&component.material),
+        _ => false,
+    });
     for component in &mut node.components {
         if let Component::Shape(shape_component) = component {
             if let Shape::Sphere(sphere) = &shape_component.shape {
@@ -48,7 +56,10 @@ pub fn tessellate_shapes(node: &mut Node) -> Result<(), PbrtError> {
             } else if let Shape::Nurbs(shape) = &shape_component.shape {
                 shape_component.shape = Shape::TriangleMesh(Box::new(nurbs_to_mesh(shape)?));
             } else if let Shape::Curves(shape) = &shape_component.shape {
-                shape_component.shape = Shape::TriangleMesh(Box::new(curves_to_mesh(shape)?));
+                shape_component.shape = match curves_to_segments(shape)? {
+                    Some(segments) if !needs_triangles => Shape::CurveSegments(Box::new(segments)),
+                    _ => Shape::TriangleMesh(Box::new(curves_to_mesh(shape)?)),
+                };
             }
         }
     }
@@ -426,6 +437,34 @@ fn nurbs_to_mesh(shape: &NurbsShape) -> Result<TriangleMeshShape, PbrtError> {
     })
 }
 
+fn uses_subsurface(material: &Material) -> bool {
+    material.kind == "subsurface"
+        || material
+            .material_attributes
+            .iter()
+            .any(|(_, material)| uses_subsurface(material))
+}
+
+/// The segments of flat and cylinder curves; `None` for ribbons.
+fn curves_to_segments(curves: &CurvesShape) -> Result<Option<CurveSegmentsShape>, PbrtError> {
+    let mut kind = CurveKind::Flat;
+    let mut segments = Vec::with_capacity(curves.params.len());
+    for params in &curves.params {
+        let geometry = curve_geometry_from_params(params)?;
+        // All curves of a group have the same type.
+        kind = match geometry.curve_type {
+            CurveType::Flat => CurveKind::Flat,
+            CurveType::Cylinder => CurveKind::Cylinder,
+            CurveType::Ribbon => return Ok(None),
+        };
+        segments.extend(geometry.segments().map(|(points, w0, w1)| CurveSegment {
+            points: points.map(|point| to_vec3f(point).0),
+            widths: [w0 as f32, w1 as f32],
+        }));
+    }
+    Ok(Some(CurveSegmentsShape { kind, segments }))
+}
+
 /// Dices grouped SceneBuilder "curves" entities into one triangle mesh.
 ///
 /// Direct port of pbrt-v4 `OptiXAggregate::diceCurveToBLP`
@@ -444,7 +483,7 @@ fn curves_to_mesh(curves: &CurvesShape) -> Result<TriangleMeshShape, PbrtError> 
     let mut indices: Vec<u32> = Vec::new();
     let mut tube_sides = 0;
     for params in &curves.params {
-        // Curves with another "nv" are in another group.
+        // Only the tubes of area lights use this; these are not grouped.
         tube_sides =
             dice_curve_to_mesh(params, &mut positions, &mut normals, &mut uvs, &mut indices)?;
     }

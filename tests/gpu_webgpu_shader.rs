@@ -757,7 +757,7 @@ fn triangle_area_fallback_uses_the_v4_folding_map() {
 
 #[test]
 fn triangle_hit_position_is_reconstructed_from_barycentrics() {
-    assert!(SHADE_SURFACE_SHADER.contains("let position = p0 * b0 + p1 * b1 + p2 * b2;"));
+    assert!(SHADE_SURFACE_SHADER.contains("position = p0 * b0 + p1 * b1 + p2 * b2;"));
     assert!(!SHADE_SURFACE_SHADER
         .contains("let position = ray.origin.xyz + ray.direction.xyz * surface.t;"));
 }

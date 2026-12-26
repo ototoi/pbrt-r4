@@ -75,7 +75,6 @@ impl SceneBuilder {
 
     fn curve_params_share_group(a: &ParameterDictionary, b: &ParameterDictionary) -> bool {
         a.get_one_string("type", "flat") == b.get_one_string("type", "flat")
-            && a.get_one_int("nv", 0) == b.get_one_int("nv", 0)
             && Self::same_curve_parameter(a, b, "alpha")
             && Self::same_curve_parameter(a, b, "shadowalpha")
     }

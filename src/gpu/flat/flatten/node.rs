@@ -2,11 +2,12 @@ use super::alpha::flatten_alpha;
 use super::filter::flatten_filter;
 use super::realistic_camera::flatten_lens_system;
 use super::{
-    append_area_light, flatten_light, geometry_index, identity_transform, multiply_transform,
-    region_bounds, register_material_source, register_medium, register_root_component,
-    resolve_medium_reference, screen_window, transform_swaps_handedness, viewport_resolution,
-    Camera, CameraKind, CameraMotion, Component, Film, FlatBuilder, Instance, InstanceMotion,
-    MaterialKind, NodeMotion, NodeRef, Output, Shape, Transform, Viewport, INVALID_INDEX,
+    append_area_light, curve_geometry_index, flatten_light, geometry_index, identity_transform,
+    multiply_transform, region_bounds, register_material_source, register_medium,
+    register_root_component, resolve_medium_reference, screen_window, transform_swaps_handedness,
+    viewport_resolution, Camera, CameraKind, CameraMotion, Component, Film, FlatBuilder, Instance,
+    InstanceMotion, MaterialKind, NodeMotion, NodeRef, Output, Shape, Transform, Viewport,
+    INVALID_INDEX,
 };
 use crate::film::PixelSensor;
 use crate::gpu::flat::GBufferCoordinateSystem;
@@ -166,7 +167,8 @@ pub fn flatten_node_ref(
             match component {
                 Component::Shape(component) => {
                     let shape = match &component.shape {
-                        Shape::TriangleMesh(mesh) => mesh.as_ref().clone(),
+                        Shape::TriangleMesh(mesh) if mesh.indices.is_empty() => continue,
+                        Shape::TriangleMesh(_) | Shape::CurveSegments(_) => component.shape.clone(),
                         Shape::Sphere(_) => {
                             return Err(PbrtError::error(&format!(
                                 "Shape node \"{}\" must be tessellated before flattening.",
@@ -222,9 +224,6 @@ pub fn flatten_node_ref(
                             ))
                         }
                     };
-                    if shape.indices.is_empty() {
-                        continue;
-                    }
                     shapes.push((
                         component_index,
                         shape,
@@ -502,14 +501,24 @@ pub fn flatten_node_ref(
         medium_interface,
     ) in shapes
     {
-        let geometry = geometry_index(
-            node_key,
-            component_index,
-            &name,
-            &shape,
-            reverse_orientation,
-            &mut builder.geometry,
-        )?;
+        let geometry = match &shape {
+            Shape::CurveSegments(curves) => curve_geometry_index(
+                node_key,
+                component_index,
+                &name,
+                curves,
+                &mut builder.geometry,
+            )?,
+            Shape::TriangleMesh(mesh) => geometry_index(
+                node_key,
+                component_index,
+                &name,
+                mesh,
+                reverse_orientation,
+                &mut builder.geometry,
+            )?,
+            _ => unreachable!("other shapes were rejected above"),
+        };
         let material_root = match &material {
             Some(material) => register_material_source(material, builder, material_kind)?,
             None => INVALID_INDEX,
@@ -524,9 +533,14 @@ pub fn flatten_node_ref(
                      GPU area lights require a surface material."
                 )));
             }
+            let Shape::TriangleMesh(mesh) = &shape else {
+                return Err(PbrtError::error(&format!(
+                    "The area light of shape node \"{name}\" needs triangles."
+                )));
+            };
             append_area_light(
                 area_light,
-                &shape,
+                mesh,
                 &name,
                 &world_transform,
                 instance_index,

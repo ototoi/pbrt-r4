@@ -1,9 +1,10 @@
 use crate::gpu::flat;
-use crate::gpu::flat::SourceShape;
+use crate::gpu::flat::{CurveKind, CurveSegment, SourceShape};
 use crate::util::error::PbrtError;
 
 use super::super::abi::{
-    Geometry, Vertex, INTERSECTION_NORMAL_KIND_QUADRIC, INTERSECTION_NORMAL_KIND_TRIANGLE,
+    Geometry, Vertex, INTERSECTION_NORMAL_KIND_CYLINDER_CURVE, INTERSECTION_NORMAL_KIND_FLAT_CURVE,
+    INTERSECTION_NORMAL_KIND_QUADRIC, INTERSECTION_NORMAL_KIND_TRIANGLE,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -50,7 +51,7 @@ impl GeometryPagePlan {
         };
         for (geometry_id, geometry) in geometries.iter().enumerate() {
             if geometry.vertex_count == 0
-                || geometry.index_count == 0
+                || (geometry.index_count == 0) != geometry.curve_kind.is_some()
                 || geometry.index_count % 3 != 0
             {
                 return Err(PbrtError::error(&format!(
@@ -112,6 +113,44 @@ impl GeometryPagePlan {
     }
 }
 
+pub fn intersection_normal_kind(geometry: &flat::Geometry) -> u32 {
+    match (geometry.curve_kind, geometry.source_shape) {
+        (Some(CurveKind::Cylinder), _) => INTERSECTION_NORMAL_KIND_CYLINDER_CURVE,
+        (Some(_), _) => INTERSECTION_NORMAL_KIND_FLAT_CURVE,
+        (None, SourceShape::Disk | SourceShape::Sphere) => INTERSECTION_NORMAL_KIND_QUADRIC,
+        (None, _) => INTERSECTION_NORMAL_KIND_TRIANGLE,
+    }
+}
+
+/// A curve segment takes the place of one vertex; `load_curve_segment` in the
+/// shaders reads it.
+fn curve_vertex(segment: &CurveSegment) -> Vertex {
+    let [p0, p1, p2, p3] = segment.points;
+    Vertex {
+        position: [p0[0], p0[1], p0[2], p3[0]],
+        normal: [p1[0], p1[1], p1[2], p3[1]],
+        tangent: [p2[0], p2[1], p2[2], p3[2]],
+        uv: segment.widths,
+        padding: [0; 2],
+    }
+}
+
+fn curve_segments<'a>(
+    flat: &'a flat::Scene,
+    geometry_id: usize,
+    geometry: &flat::Geometry,
+) -> Result<&'a [CurveSegment], PbrtError> {
+    let first = geometry.first_vertex as usize;
+    flat.geometry
+        .curves
+        .get(first..first + geometry.vertex_count as usize)
+        .ok_or_else(|| {
+            PbrtError::error(&format!(
+                "Flat geometry {geometry_id} curve range is out of bounds."
+            ))
+        })
+}
+
 pub fn convert_geometry_page(
     flat: &flat::Scene,
     plan: &GeometryPagePlan,
@@ -153,15 +192,18 @@ pub fn convert_geometry_page(
                     "Flat geometry {geometry_id} index range overflowed."
                 ))
             })?;
-        let source_vertices = flat
-            .geometry
-            .vertices
-            .get(source.first_vertex as usize..vertex_end as usize)
-            .ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "Flat geometry {geometry_id} vertex range is out of bounds."
-                ))
-            })?;
+        let source_vertices = if source.curve_kind.is_some() {
+            Some(&[][..])
+        } else {
+            flat.geometry
+                .vertices
+                .get(source.first_vertex as usize..vertex_end as usize)
+        }
+        .ok_or_else(|| {
+            PbrtError::error(&format!(
+                "Flat geometry {geometry_id} vertex range is out of bounds."
+            ))
+        })?;
         let source_indices = flat
             .geometry
             .indices
@@ -185,6 +227,13 @@ pub fn convert_geometry_page(
             return Err(PbrtError::error(&format!(
                 "WebGPU geometry {geometry_id} page plan is inconsistent."
             )));
+        }
+        if source.curve_kind.is_some() {
+            vertices.extend(
+                curve_segments(flat, geometry_id, source)?
+                    .iter()
+                    .map(curve_vertex),
+            );
         }
         for vertex in source_vertices {
             if !vertex.position.iter().all(|value| value.is_finite())
@@ -243,10 +292,7 @@ pub fn convert_geometry_page(
             vertex_count: source.vertex_count,
             index_offset: placement.index_offset,
             index_count: source.index_count,
-            intersection_normal_kind: match source.source_shape {
-                SourceShape::Disk | SourceShape::Sphere => INTERSECTION_NORMAL_KIND_QUADRIC,
-                _ => INTERSECTION_NORMAL_KIND_TRIANGLE,
-            },
+            intersection_normal_kind: intersection_normal_kind(source),
             page: placement.page,
             padding: [0; 2],
         });
@@ -308,15 +354,19 @@ pub fn validate_geometry_page_plan(
                         "Flat geometry {geometry_id} index range overflowed."
                     ))
                 })?;
-            let vertices = flat
-                .geometry
-                .vertices
-                .get(geometry.first_vertex as usize..vertex_end as usize)
-                .ok_or_else(|| {
-                    PbrtError::error(&format!(
-                        "Flat geometry {geometry_id} vertex range is out of bounds."
-                    ))
-                })?;
+            let vertices = if geometry.curve_kind.is_some() {
+                curve_segments(flat, geometry_id, geometry)?;
+                Some(&[][..])
+            } else {
+                flat.geometry
+                    .vertices
+                    .get(geometry.first_vertex as usize..vertex_end as usize)
+            }
+            .ok_or_else(|| {
+                PbrtError::error(&format!(
+                    "Flat geometry {geometry_id} vertex range is out of bounds."
+                ))
+            })?;
             let indices = flat
                 .geometry
                 .indices

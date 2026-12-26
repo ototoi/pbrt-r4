@@ -1,6 +1,7 @@
+use super::super::geometry::{curve_bounds, CurveSegment};
 use super::super::SourceShape;
 use super::{Geometry, GeometryBuilder, Vertex};
-use crate::gpu::node::{TriangleMeshShape, Vec3f};
+use crate::gpu::node::{CurveSegmentsShape, TriangleMeshShape, Vec3f};
 use crate::shapes::TriangleMesh;
 use crate::util::base::Normal3f;
 use crate::util::error::PbrtError;
@@ -112,6 +113,7 @@ pub fn geometry_index(
     })?;
     builder.geometries.push(Geometry {
         source_shape: SourceShape::from_name(&shape.source_shape)?,
+        curve_kind: None,
         first_vertex,
         vertex_count,
         first_index,
@@ -119,6 +121,43 @@ pub fn geometry_index(
         tube_sides: shape.tube_sides,
     });
     builder.object_bounds.push(shape.object_bounds);
+    builder.geometries_by_shape.insert(key, geometry);
+    Ok(geometry)
+}
+
+pub fn curve_geometry_index(
+    node_key: usize,
+    component_index: usize,
+    node_name: &str,
+    shape: &CurveSegmentsShape,
+    builder: &mut GeometryBuilder,
+) -> Result<u32, PbrtError> {
+    let key = (node_key, component_index);
+    if let Some(&geometry) = builder.geometries_by_shape.get(&key) {
+        return Ok(geometry);
+    }
+    let finite = |segment: &CurveSegment| {
+        segment.points.iter().flatten().all(|v| v.is_finite())
+            && segment.widths.iter().all(|v| v.is_finite())
+    };
+    if !shape.segments.iter().all(finite) {
+        return Err(PbrtError::error(&format!(
+            "Shape node \"{node_name}\" contains a non-finite curve."
+        )));
+    }
+    let too_many = |_| PbrtError::error("The flattened GPU curves exceed the u32 index range.");
+    let geometry = u32::try_from(builder.geometries.len()).map_err(too_many)?;
+    builder.geometries.push(Geometry {
+        source_shape: SourceShape::Curves,
+        curve_kind: Some(shape.kind),
+        first_vertex: u32::try_from(builder.curves.len()).map_err(too_many)?,
+        vertex_count: u32::try_from(shape.segments.len()).map_err(too_many)?,
+        ..Default::default()
+    });
+    builder
+        .object_bounds
+        .push(Some(curve_bounds(&shape.segments)));
+    builder.curves.extend_from_slice(&shape.segments);
     builder.geometries_by_shape.insert(key, geometry);
     Ok(geometry)
 }

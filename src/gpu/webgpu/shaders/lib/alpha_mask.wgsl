@@ -80,6 +80,20 @@ fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: Ray
     return alpha_mask_hash(origin, direction) <= alpha;
 }
 
+// Intersects the curve in a candidate box, before what the query has found.
+// Queries cannot be passed to functions, so this takes the committed hit.
+fn curve_candidate_hit(
+    candidate: RayIntersection, committed: RayIntersection,
+    origin: vec3<f32>, direction: vec3<f32>, t_max: f32,
+) -> vec3<f32> {
+    return intersect_curve(
+        geometries[instances[candidate.instance_custom_data].geometry], candidate.primitive_index,
+        candidate.world_to_object * vec4<f32>(origin, 1.0),
+        candidate.world_to_object * vec4<f32>(direction, 0.0),
+        select(committed.t, t_max, committed.kind == RAY_QUERY_INTERSECTION_NONE),
+    );
+}
+
 // Animated instances sit untransformed under TLAS_MASK_ANIMATED; each is
 // traced with the ray moved into its object space at `time`. Affine maps keep
 // the ray parameter, so hit distances compare directly.
@@ -88,19 +102,28 @@ fn trace_closest(
 ) -> TraceHit {
     var result = TraceHit(t_max, 0u, 0u, 0u, vec2<f32>(0.0));
     var query: ray_query;
+    var curve_uv = vec2<f32>(0.0);
     rayQueryInitialize(&query, tlas, RayDesc(0u, TLAS_MASK_STATIC, 0.0, t_max, origin, direction));
     while (rayQueryProceed(&query)) {
         let candidate = rayQueryGetCandidateIntersection(&query);
         if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE
             && alpha_mask_candidate_accept(origin, direction, candidate, time)) {
             rayQueryConfirmIntersection(&query);
+        } else if (candidate.kind == RAY_QUERY_INTERSECTION_AABB) {
+            let curve = curve_candidate_hit(
+                candidate, rayQueryGetCommittedIntersection(&query), origin, direction, t_max,
+            );
+            if (curve.x >= 0.0) {
+                curve_uv = curve.yz;
+                rayQueryGenerateIntersection(&query, curve.x);
+            }
         }
     }
     let static_hit = rayQueryGetCommittedIntersection(&query);
     if (static_hit.kind != RAY_QUERY_INTERSECTION_NONE) {
         result = TraceHit(
             static_hit.t, static_hit.instance_custom_data, static_hit.primitive_index, 1u,
-            static_hit.barycentrics,
+            select(static_hit.barycentrics, curve_uv, static_hit.kind == RAY_QUERY_INTERSECTION_GENERATED),
         );
     }
     for (var index = 0u; index < arrayLength(&instance_motions); index += 1u) {
@@ -123,13 +146,23 @@ fn trace_closest(
                 && candidate.instance_custom_data == motion.instance
                 && alpha_mask_candidate_accept(origin, direction, candidate, time)) {
                 rayQueryConfirmIntersection(&query);
+            } else if (candidate.kind == RAY_QUERY_INTERSECTION_AABB
+                && candidate.instance_custom_data == motion.instance) {
+                let curve = curve_candidate_hit(
+                    candidate, rayQueryGetCommittedIntersection(&query),
+                    object_origin, object_direction, result.t,
+                );
+                if (curve.x >= 0.0) {
+                    curve_uv = curve.yz;
+                    rayQueryGenerateIntersection(&query, curve.x);
+                }
             }
         }
         let animated_hit = rayQueryGetCommittedIntersection(&query);
         if (animated_hit.kind != RAY_QUERY_INTERSECTION_NONE) {
             result = TraceHit(
                 animated_hit.t, animated_hit.instance_custom_data, animated_hit.primitive_index,
-                1u, animated_hit.barycentrics,
+                1u, select(animated_hit.barycentrics, curve_uv, animated_hit.kind == RAY_QUERY_INTERSECTION_GENERATED),
             );
         }
     }

@@ -136,6 +136,7 @@ fn probe_shader_source() -> String {
         include_str!("../src/gpu/webgpu/shaders/lib/vecmath.wgsl"),
         include_str!("../src/gpu/webgpu/shaders/lib/animated_transform.wgsl"),
         include_str!("../src/gpu/webgpu/shaders/lib/interaction.wgsl"),
+        include_str!("../src/gpu/webgpu/shaders/lib/curves.wgsl"),
         include_str!("../src/gpu/webgpu/shaders/lib/bssrdf.wgsl"),
         include_str!("../src/gpu/webgpu/shaders/sample_subsurface_probe.wgsl"),
     ]

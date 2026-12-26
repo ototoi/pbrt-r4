@@ -1,11 +1,11 @@
 #![cfg(feature = "webgpu")]
 
 use pbrt_r4::gpu::flat::flatten_node;
-use pbrt_r4::gpu::flat::SourceShape;
+use pbrt_r4::gpu::flat::{CurveSegment, SourceShape};
 use pbrt_r4::gpu::node::{
-    prepare_triangle_meshes, tessellate_shapes, Component, CurvesShape, Node, Shape,
-    ShapeComponent, TriangleMeshShape, DEFAULT_CURVE_DICE_NU, DEFAULT_CURVE_DICE_NV,
-    DEFAULT_RIBBON_DICE_NV,
+    prepare_triangle_meshes, tessellate_shapes, AreaLight, AreaLightComponent, Component,
+    CurvesShape, Node, Shape, ShapeComponent, TriangleMeshShape, DEFAULT_CURVE_DICE_NU,
+    DEFAULT_CURVE_DICE_NV, DEFAULT_RIBBON_DICE_NV,
 };
 use pbrt_r4::paramdict::ParameterDictionary;
 use pbrt_r4::parser::parse_string;
@@ -41,8 +41,31 @@ fn curve_params(curve_type: &str) -> ParameterDictionary {
     params
 }
 
-fn curves_node(curve_type: &str) -> Node {
+/// Curves only become triangles if they need them, such as area lights.
+fn node_with_area_light() -> Node {
     let mut node = Node::new("curve-node");
+    node.add_component(Component::AreaLight(AreaLightComponent {
+        area_light: AreaLight {
+            name: "diffuse".to_owned(),
+            params: ParameterDictionary::new(),
+            curve: None,
+        },
+    }));
+    node
+}
+
+fn shape(node: &Node) -> &Shape {
+    node.components
+        .iter()
+        .find_map(|component| match component {
+            Component::Shape(component) => Some(&component.shape),
+            _ => None,
+        })
+        .expect("the node has a shape")
+}
+
+fn curves_node(curve_type: &str) -> Node {
+    let mut node = node_with_area_light();
     node.add_component(Component::Shape(ShapeComponent {
         shape: Shape::Curves(Box::new(CurvesShape {
             params: vec![curve_params(curve_type)],
@@ -55,10 +78,7 @@ fn curves_node(curve_type: &str) -> Node {
 fn tessellated_mesh(curve_type: &str) -> TriangleMeshShape {
     let mut node = curves_node(curve_type);
     tessellate_shapes(&mut node).expect("curve dicing should succeed");
-    let Some(Component::Shape(component)) = node.components.first() else {
-        panic!("diced node lost its shape component");
-    };
-    let Shape::TriangleMesh(mesh) = &component.shape else {
+    let Shape::TriangleMesh(mesh) = shape(&node) else {
         panic!("curve should be tessellated to a triangle mesh");
     };
     (**mesh).clone()
@@ -334,7 +354,7 @@ fn flat_curves_scene(extra: &str) -> pbrt_r4::gpu::flat::Scene {
 }
 
 #[test]
-fn consecutive_curve_statements_dice_into_one_grouped_geometry() {
+fn consecutive_curve_statements_form_one_geometry_without_triangles() {
     let scene = flat_curves_scene(
         r#"Shape "curve" "string type" "cylinder" "float width" [0.2]
     "point3 P" [0 0 0 0.3 0 0 0.7 0 0 1 0 0]
@@ -347,10 +367,9 @@ Shape "curve" "string type" "cylinder" "float width" [0.2]
         scene.geometry.geometries[0].source_shape,
         SourceShape::Curves
     );
-    let (n_dice_u, n_dice_v) = dicing_resolution("cylinder");
-    let tube_vertices = (n_dice_v + 1) * (n_dice_u + 1);
-    assert_eq!(scene.geometry.vertices.len(), 2 * tube_vertices);
-    assert_eq!(scene.geometry.indices.len(), 2 * n_dice_u * n_dice_v * 6);
+    assert_eq!(scene.geometry.geometries[0].vertex_count, 2);
+    assert_eq!(scene.geometry.curves.len(), 2);
+    assert!(scene.geometry.vertices.is_empty() && scene.geometry.indices.is_empty());
 }
 
 #[test]
@@ -408,7 +427,7 @@ fn ribbon_interpolation_keeps_obtuse_endpoint_normal_angles() {
     params.add_int("nu", 2);
     params.remove_parameter("N");
     params.add_point("N", &[0.0, 0.0, 1.0, 0.0, 0.8660254037844386, -0.5]);
-    let mut node = Node::new("obtuse-ribbon-node");
+    let mut node = node_with_area_light();
     node.add_component(Component::Shape(ShapeComponent {
         shape: Shape::Curves(Box::new(CurvesShape {
             params: vec![params],
@@ -416,10 +435,7 @@ fn ribbon_interpolation_keeps_obtuse_endpoint_normal_angles() {
         reverse_orientation: false,
     }));
     tessellate_shapes(&mut node).expect("ribbon dicing should succeed");
-    let Some(Component::Shape(component)) = node.components.first() else {
-        panic!("diced node lost its shape component");
-    };
-    let Shape::TriangleMesh(mesh) = &component.shape else {
+    let Shape::TriangleMesh(mesh) = shape(&node) else {
         panic!("curve should be tessellated to a triangle mesh");
     };
     let normals = mesh.normals.as_ref().expect("diced ribbon normals");
@@ -447,7 +463,7 @@ fn tapered_curve_tips_keep_finite_tube_normals() {
     let mut params = curve_params("cylinder");
     params.add_float("width0", 0.2);
     params.add_float("width1", 0.0);
-    let mut node = Node::new("tapered-curve-node");
+    let mut node = node_with_area_light();
     node.add_component(Component::Shape(ShapeComponent {
         shape: Shape::Curves(Box::new(CurvesShape {
             params: vec![params],
@@ -456,10 +472,7 @@ fn tapered_curve_tips_keep_finite_tube_normals() {
     }));
     tessellate_shapes(&mut node).expect("tapered curve dicing should succeed");
     prepare_triangle_meshes(&mut node).expect("tapered curve mesh should validate");
-    let Some(Component::Shape(component)) = node.components.first() else {
-        panic!("diced node lost its shape component");
-    };
-    let Shape::TriangleMesh(mesh) = &component.shape else {
+    let Shape::TriangleMesh(mesh) = shape(&node) else {
         panic!("curve should be tessellated to a triangle mesh");
     };
     let normals = mesh.normals.as_ref().expect("diced tube normals");
@@ -474,7 +487,7 @@ fn tapered_flat_curve_tips_keep_finite_tube_normals_too() {
     let mut params = curve_params("flat");
     params.add_float("width0", 0.2);
     params.add_float("width1", 0.0);
-    let mut node = Node::new("tapered-flat-curve-node");
+    let mut node = node_with_area_light();
     node.add_component(Component::Shape(ShapeComponent {
         shape: Shape::Curves(Box::new(CurvesShape {
             params: vec![params],
@@ -483,14 +496,83 @@ fn tapered_flat_curve_tips_keep_finite_tube_normals_too() {
     }));
     tessellate_shapes(&mut node).expect("tapered flat dicing should succeed");
     prepare_triangle_meshes(&mut node).expect("tapered flat mesh should validate");
-    let Some(Component::Shape(component)) = node.components.first() else {
-        panic!("diced node lost its shape component");
-    };
-    let Shape::TriangleMesh(mesh) = &component.shape else {
+    let Shape::TriangleMesh(mesh) = shape(&node) else {
         panic!("curve should be tessellated to a triangle mesh");
     };
     let normals = mesh.normals.as_ref().expect("diced tube normals");
     assert!(normals
         .iter()
         .all(|normal| normal.0.iter().all(|value| value.is_finite())));
+}
+
+#[test]
+fn only_curves_that_need_triangles_get_them() {
+    let curve = |kind: &str| {
+        format!(
+            r#"Shape "curve" "string type" "{kind}" "float width" .2
+    "point3 P" [0 0 0  .3 0 0  .7 0 0  1 0 0] "normal N" [0 0 1  0 0 1]
+"#
+        )
+    };
+    let mix = r#"MakeNamedMaterial "a" "string type" "subsurface"
+MakeNamedMaterial "b" "string type" "diffuse"
+Material "mix" "string materials" ["a" "b"]
+"#;
+    for (state, kind, triangles) in [
+        ("", "flat", false),
+        ("", "cylinder", false),
+        ("", "ribbon", true),
+        ("Material \"hair\"\n", "flat", false),
+        ("Material \"subsurface\"\n", "flat", true),
+        (mix, "flat", true),
+        ("AreaLightSource \"diffuse\"\n", "cylinder", true),
+    ] {
+        let mut builder = SceneBuilder::new();
+        let source = format!("{PREFIX}{state}{}{SUFFIX}", curve(kind));
+        parse_string(&source, &mut builder).unwrap();
+        let root = builder.build_gpu_ir_node().unwrap();
+        tessellate_shapes(&mut root.write().unwrap()).unwrap();
+        let root = root.read().unwrap();
+        let meshes = count_meshes(&root);
+        assert_eq!(meshes > 0, triangles, "{state}{kind}");
+    }
+}
+
+fn count_meshes(node: &Node) -> usize {
+    let own = node.components.iter().filter(|component| {
+        matches!(component, Component::Shape(component)
+            if matches!(component.shape, Shape::TriangleMesh(_)))
+    });
+    let children = node.children.iter();
+    own.count()
+        + children
+            .map(|child| count_meshes(&child.read().unwrap()))
+            .sum::<usize>()
+}
+
+#[test]
+fn curve_boxes_contain_the_curve_and_are_tight() {
+    let curve = CurveSegment {
+        points: [
+            [0.0, 0.0, 0.0],
+            [3.0, 4.0, 0.0],
+            [-2.0, 4.0, 1.0],
+            [1.0, 0.0, 9.0],
+        ],
+        widths: [0.4, 0.1],
+    };
+    let boxes = curve.boxes();
+    for step in 0..=800 {
+        let u = step as f32 / 800.0;
+        let v = 1.0 - u;
+        let weights = [v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u];
+        let radius = 0.5 * (v * 0.4 + u * 0.1);
+        let bounds = boxes[(step / 100).min(7)];
+        for axis in 0..3 {
+            let p: f32 = (0..4).map(|i| weights[i] * curve.points[i][axis]).sum();
+            assert!(bounds[0][axis] <= p - radius && p + radius <= bounds[1][axis]);
+        }
+    }
+    // The first part goes from (0, 0) to about (0.95, 1.31).
+    assert!(boxes[0][1][0] < 1.3 && boxes[0][1][1] < 1.8);
 }

@@ -117,13 +117,16 @@ fn instance_motion_record(
         ))
     })?;
     let range = &flat.geometry.geometries[instance.geometry as usize];
+    let elements = range.first_vertex as usize..(range.first_vertex + range.vertex_count) as usize;
     let mut bounds = [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]];
-    for vertex in &flat.geometry.vertices
-        [range.first_vertex as usize..(range.first_vertex + range.vertex_count) as usize]
-    {
-        for axis in 0..3 {
-            bounds[0][axis] = bounds[0][axis].min(vertex.position[axis]);
-            bounds[1][axis] = bounds[1][axis].max(vertex.position[axis]);
+    if range.curve_kind.is_some() {
+        bounds = flat::curve_bounds(&flat.geometry.curves[elements]);
+    } else {
+        for vertex in &flat.geometry.vertices[elements] {
+            for axis in 0..3 {
+                bounds[0][axis] = bounds[0][axis].min(vertex.position[axis]);
+                bounds[1][axis] = bounds[1][axis].max(vertex.position[axis]);
+            }
         }
     }
     let [bounds_min, bounds_max] = motion.bounds(bounds);
