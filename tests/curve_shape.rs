@@ -323,3 +323,52 @@ fn ribbons_are_as_wide_as_a_flat_strip_from_every_direction() {
         }
     }
 }
+
+#[test]
+fn cylinder_curves_have_the_normals_of_cylinders() {
+    let identity = Transform::identity();
+    let textures = Default::default();
+    let mut params = ParameterDictionary::new();
+    params.add_string("type", "cylinder");
+    params.add_point(
+        "P",
+        &[0.0, 0.0, -1.5, 0.0, 0.0, -0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.5],
+    );
+    params.add_float("width", 1.0);
+    let curve = Shape::create("curve", &identity, &identity, false, &params, &textures).unwrap();
+    let mut params = ParameterDictionary::new();
+    params.add_float("radius", 0.5);
+    params.add_float("zmin", -1.5);
+    params.add_float("zmax", 1.5);
+    let cylinder =
+        Shape::create("cylinder", &identity, &identity, false, &params, &textures).unwrap();
+
+    for y in [-0.49, -0.3, -0.1, 0.0, 0.2, 0.45] {
+        // Straight at the curve and at an angle along it, from both sides.
+        for d in [
+            Vector3f::new(1.0, 0.0, 0.0),
+            Vector3f::new(-1.0, 0.0, 0.0),
+            Vector3f::new(0.8, 0.0, 0.6),
+        ] {
+            let origin = Point3f::new(0.0, y, 0.1) - 3.0 * d;
+            let ray = Ray::new(&origin, &d, Float::INFINITY, 0.0);
+            let normal = |shapes: &[Shape]| {
+                let hit = shapes
+                    .iter()
+                    .find_map(|s| s.intersect(&ray, Float::INFINITY));
+                let n = hit.unwrap().intr.n;
+                // Both sides of a cylinder can be hit; its normal has a fixed side.
+                if Vector3f::dot(&n, &d) > 0.0 {
+                    -n
+                } else {
+                    n
+                }
+            };
+            let (actual, expected) = (normal(&curve), normal(&cylinder));
+            assert!(
+                Vector3f::dot(&actual, &expected) > 0.9999,
+                "{y} {d:?}: {actual:?} instead of {expected:?}"
+            );
+        }
+    }
+}
