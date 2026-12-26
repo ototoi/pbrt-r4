@@ -432,12 +432,7 @@ fn recursive_intersect(
 
         if !is_shadow {
             // Compute error bounds for curve intersection
-            let p_error_coef = 2.0;
-            let p_error = Vector3f::new(
-                p_error_coef * hit_width,
-                p_error_coef * hit_width,
-                p_error_coef * hit_width,
-            );
+            let p_error = Vector3f::new(hit_width, hit_width, hit_width);
 
             // Compute $\dpdu$ and $\dpdv$ for curve intersection
             let (_, dpdu) = eval_bezier(&common.cp_obj, u); //object space
