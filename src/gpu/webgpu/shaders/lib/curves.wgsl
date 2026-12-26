@@ -8,6 +8,8 @@ const CURVE_MAX_PIECES: f32 = 32.0;
 struct CurveSegment {
     points: mat4x3<f32>,
     widths: vec2<f32>,
+    // Ribbons only.
+    normals: mat2x3<f32>,
 };
 
 struct CurveSurface {
@@ -20,7 +22,8 @@ struct CurveSurface {
 
 fn geometry_is_curve(geometry: Geometry) -> bool {
     return geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_FLAT_CURVE
-        || geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_CYLINDER_CURVE;
+        || geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_CYLINDER_CURVE
+        || geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_RIBBON_CURVE;
 }
 
 // A curve segment takes the place of one vertex.
@@ -32,7 +35,29 @@ fn load_curve_segment(geometry: Geometry, primitive: u32) -> CurveSegment {
             vec3<f32>(vertex.position.w, vertex.normal.w, vertex.tangent.w),
         ),
         vertex.uv,
+        mat2x3<f32>(
+            decode_octahedral(vertex._padding.x), decode_octahedral(vertex._padding.y),
+        ),
     );
+}
+
+fn ribbon_normal(normals: mat2x3<f32>, u: f32) -> vec3<f32> {
+    let chord = 0.5 * length(normals[1] - normals[0]);
+    var angle = 2.0 * asin(min(chord, 1.0));
+    if (dot(normals[0], normals[1]) < 0.0) {
+        angle = 3.14159265358979323846 - 2.0 * asin(min(0.5 * length(normals[0] + normals[1]), 1.0));
+    }
+    if (angle < 1e-4) { return normals[0]; }
+    return normalize(sin((1.0 - u) * angle) * normals[0] + sin(u * angle) * normals[1]);
+}
+
+// The part of a ribbon's width that a ray along `direction` sees.
+fn ribbon_narrowing(normal: vec3<f32>, dpdu: vec3<f32>, direction: vec3<f32>) -> f32 {
+    let across = cross(normal, dpdu);
+    let facing = cross(direction, dpdu);
+    let lengths = length(across) * length(facing);
+    if (!(lengths > 0.0)) { return 0.0; }
+    return abs(dot(across, facing)) / lengths;
 }
 
 fn curve_position(points: mat4x3<f32>, u: f32) -> vec3<f32> {
@@ -93,10 +118,15 @@ fn intersect_curve(
         // Between the lines through the ends, perpendicular to the curve.
         if (dot(d0.xy, p0.xy) <= 0.0 && dot(d1.xy, p1.xy) >= 0.0 && chord_length2 > 0.0) {
             let u = mix(u0, u1, clamp(-dot(p0.xy, chord) / chord_length2, 0.0, 1.0));
-            let width = mix(curve.widths.x, curve.widths.y, u);
+            var width = mix(curve.widths.x, curve.widths.y, u);
+            if (geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_RIBBON_CURVE) {
+                width *= ribbon_narrowing(
+                    ribbon_normal(curve.normals, u), curve_derivative(curve.points, u), z,
+                );
+            }
             let p = curve_position(points, u);
             let distance2 = dot(p.xy, p.xy);
-            if (distance2 <= 0.25 * width * width && p.z >= 0.0 && p.z < z_max) {
+            if (width > 0.0 && distance2 <= 0.25 * width * width && p.z >= 0.0 && p.z < z_max) {
                 let d = curve_derivative(points, u);
                 let side = select(-1.0, 1.0, d.y * p.x - d.x * p.y > 0.0);
                 z_max = p.z;
@@ -114,7 +144,7 @@ fn reconstruct_curve_surface(
     origin: vec3<f32>, direction: vec3<f32>, t: f32,
 ) -> CurveSurface {
     let curve = load_curve_segment(geometry, primitive);
-    let width = mix(curve.widths.x, curve.widths.y, uv.x);
+    var width = mix(curve.widths.x, curve.widths.y, uv.x);
     let object_from_world = affine_inverse(instance.world_from_object);
     let object_direction = normalize((object_from_world * vec4<f32>(direction, 0.0)).xyz);
     let object_dpdu = curve_derivative(curve.points, uv.x);
@@ -123,6 +153,12 @@ fn reconstruct_curve_surface(
     if (geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_CYLINDER_CURVE) {
         let sine = clamp(2.0 * uv.y - 1.0, -1.0, 1.0);
         object_dpdv = object_dpdv * sqrt(1.0 - sine * sine) + cross(axis, object_dpdv) * sine;
+    } else if (geometry.intersection_normal_kind == INTERSECTION_NORMAL_KIND_RIBBON_CURVE) {
+        let normal = ribbon_normal(curve.normals, uv.x);
+        width *= ribbon_narrowing(normal, object_dpdu, object_direction);
+        // `v` runs the other way when the ribbon is seen from behind.
+        let across = normalize(cross(normal, object_dpdu));
+        object_dpdv = select(across, -across, dot(across, object_dpdv) < 0.0);
     }
     object_dpdv *= width;
     let linear = mat3x3<f32>(

@@ -65,7 +65,7 @@ pub struct HyperboloidShape {
 pub struct NurbsShape {
     pub params: ParameterDictionary,
 }
-/// Flat or cylinder curves that the GPU intersects without triangles.
+/// Curves that the GPU intersects without triangles.
 #[derive(Clone)]
 pub struct CurveSegmentsShape {
     pub kind: CurveKind,

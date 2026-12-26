@@ -292,7 +292,8 @@ fn normalize(direction: [f32; 3]) -> Result<[f32; 3], PbrtError> {
     Ok(direction.map(|value| value / length))
 }
 
-fn encode_octahedral(mut direction: [f32; 3]) -> [u16; 2] {
+/// Packs a direction; `decode_octahedral` in the shaders unpacks it.
+pub fn encode_octahedral(mut direction: [f32; 3]) -> [u16; 2] {
     let sum = direction.into_iter().map(f32::abs).sum::<f32>();
     direction = direction.map(|value| value / sum);
     if direction[2] < 0.0 {

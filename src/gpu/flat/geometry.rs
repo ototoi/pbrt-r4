@@ -58,6 +58,7 @@ impl SourceShape {
 pub enum CurveKind {
     Flat,
     Cylinder,
+    Ribbon,
 }
 
 /// One cubic Bezier segment of a curve.
@@ -66,6 +67,8 @@ pub struct CurveSegment {
     pub points: [[f32; 3]; 4],
     /// Widths at both ends.
     pub widths: [f32; 2],
+    /// Unit normals of ribbons at both ends.
+    pub normals: [[f32; 3]; 2],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

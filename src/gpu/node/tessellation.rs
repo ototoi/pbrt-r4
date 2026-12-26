@@ -56,9 +56,10 @@ pub fn tessellate_shapes(node: &mut Node) -> Result<(), PbrtError> {
             } else if let Shape::Nurbs(shape) = &shape_component.shape {
                 shape_component.shape = Shape::TriangleMesh(Box::new(nurbs_to_mesh(shape)?));
             } else if let Shape::Curves(shape) = &shape_component.shape {
-                shape_component.shape = match curves_to_segments(shape)? {
-                    Some(segments) if !needs_triangles => Shape::CurveSegments(Box::new(segments)),
-                    _ => Shape::TriangleMesh(Box::new(curves_to_mesh(shape)?)),
+                shape_component.shape = if needs_triangles {
+                    Shape::TriangleMesh(Box::new(curves_to_mesh(shape)?))
+                } else {
+                    Shape::CurveSegments(Box::new(curves_to_segments(shape)?))
                 };
             }
         }
@@ -445,8 +446,7 @@ fn uses_subsurface(material: &Material) -> bool {
             .any(|(_, material)| uses_subsurface(material))
 }
 
-/// The segments of flat and cylinder curves; `None` for ribbons.
-fn curves_to_segments(curves: &CurvesShape) -> Result<Option<CurveSegmentsShape>, PbrtError> {
+fn curves_to_segments(curves: &CurvesShape) -> Result<CurveSegmentsShape, PbrtError> {
     let mut kind = CurveKind::Flat;
     let mut segments = Vec::with_capacity(curves.params.len());
     for params in &curves.params {
@@ -455,14 +455,20 @@ fn curves_to_segments(curves: &CurvesShape) -> Result<Option<CurveSegmentsShape>
         kind = match geometry.curve_type {
             CurveType::Flat => CurveKind::Flat,
             CurveType::Cylinder => CurveKind::Cylinder,
-            CurveType::Ribbon => return Ok(None),
+            CurveType::Ribbon => CurveKind::Ribbon,
         };
-        segments.extend(geometry.segments().map(|(points, w0, w1)| CurveSegment {
-            points: points.map(|point| to_vec3f(point).0),
-            widths: [w0 as f32, w1 as f32],
-        }));
+        for (index, (points, w0, w1)) in geometry.segments().enumerate() {
+            let normals = geometry.normals.as_ref().map_or([[0.0; 3]; 2], |normals| {
+                [index, index + 1].map(|end| to_vec3f(normals[end].normalize()).0)
+            });
+            segments.push(CurveSegment {
+                points: points.map(|point| to_vec3f(point).0),
+                widths: [w0 as f32, w1 as f32],
+                normals,
+            });
+        }
     }
-    Ok(Some(CurveSegmentsShape { kind, segments }))
+    Ok(CurveSegmentsShape { kind, segments })
 }
 
 /// Dices grouped SceneBuilder "curves" entities into one triangle mesh.

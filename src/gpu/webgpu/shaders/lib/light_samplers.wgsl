@@ -36,20 +36,7 @@ fn decode_light_bvh_node(node_index: u32) -> DecodedLightBVHNode {
     let extent = all_max - all_min;
     let bounds_min = all_min + vec3<f32>(q_min) / 65535.0 * extent;
     let bounds_max = all_min + vec3<f32>(q_max) / 65535.0 * extent;
-    let direction_word = light_bvh_word(node_index, 3u);
-    let encoded = vec2<f32>(
-        f32(direction_word & 0xffffu) / 65535.0 * 2.0 - 1.0,
-        f32(direction_word >> 16u) / 65535.0 * 2.0 - 1.0,
-    );
-    var direction = vec3<f32>(encoded.x, encoded.y, 1.0 - abs(encoded.x) - abs(encoded.y));
-    if (direction.z < 0.0) {
-        direction = vec3<f32>(
-            (1.0 - abs(direction.y)) * select(-1.0, 1.0, direction.x >= 0.0),
-            (1.0 - abs(direction.x)) * select(-1.0, 1.0, direction.y >= 0.0),
-            direction.z,
-        );
-    }
-    direction = normalize(direction);
+    let direction = decode_octahedral(light_bvh_word(node_index, 3u));
     let cosine_word = light_bvh_word(node_index, 5u);
     let cosine_o = f32(cosine_word & 0x7fffu) / 32767.0 * 2.0 - 1.0;
     let cosine_e = f32((cosine_word >> 15u) & 0x7fffu) / 32767.0 * 2.0 - 1.0;

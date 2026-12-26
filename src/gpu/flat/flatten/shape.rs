@@ -139,6 +139,7 @@ pub fn curve_geometry_index(
     let finite = |segment: &CurveSegment| {
         segment.points.iter().flatten().all(|v| v.is_finite())
             && segment.widths.iter().all(|v| v.is_finite())
+            && segment.normals.iter().flatten().all(|v| v.is_finite())
     };
     if !shape.segments.iter().all(finite) {
         return Err(PbrtError::error(&format!(
