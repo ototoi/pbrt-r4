@@ -57,6 +57,7 @@ impl Probe {
             source.push_str(shader_definition(sampler, &format!("fn {name}(")));
             source.push('\n');
         }
+        source.push_str(include_str!("../src/gpu/webgpu/shaders/lib/vecmath.wgsl"));
         source.push_str(include_str!(
             "../src/gpu/webgpu/shaders/lib/light_samplers.wgsl"
         ));

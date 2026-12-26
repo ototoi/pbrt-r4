@@ -4,8 +4,10 @@ use crate::util::error::PbrtError;
 
 use super::super::abi::{
     Geometry, Vertex, INTERSECTION_NORMAL_KIND_CYLINDER_CURVE, INTERSECTION_NORMAL_KIND_FLAT_CURVE,
-    INTERSECTION_NORMAL_KIND_QUADRIC, INTERSECTION_NORMAL_KIND_TRIANGLE,
+    INTERSECTION_NORMAL_KIND_QUADRIC, INTERSECTION_NORMAL_KIND_RIBBON_CURVE,
+    INTERSECTION_NORMAL_KIND_TRIANGLE,
 };
+use super::super::light_bvh::encode_octahedral;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GeometryPlacement {
@@ -115,8 +117,9 @@ impl GeometryPagePlan {
 
 pub fn intersection_normal_kind(geometry: &flat::Geometry) -> u32 {
     match (geometry.curve_kind, geometry.source_shape) {
+        (Some(CurveKind::Flat), _) => INTERSECTION_NORMAL_KIND_FLAT_CURVE,
         (Some(CurveKind::Cylinder), _) => INTERSECTION_NORMAL_KIND_CYLINDER_CURVE,
-        (Some(_), _) => INTERSECTION_NORMAL_KIND_FLAT_CURVE,
+        (Some(CurveKind::Ribbon), _) => INTERSECTION_NORMAL_KIND_RIBBON_CURVE,
         (None, SourceShape::Disk | SourceShape::Sphere) => INTERSECTION_NORMAL_KIND_QUADRIC,
         (None, _) => INTERSECTION_NORMAL_KIND_TRIANGLE,
     }
@@ -124,14 +127,20 @@ pub fn intersection_normal_kind(geometry: &flat::Geometry) -> u32 {
 
 /// A curve segment takes the place of one vertex; `load_curve_segment` in the
 /// shaders reads it.
-fn curve_vertex(segment: &CurveSegment) -> Vertex {
+fn curve_vertex(segment: &CurveSegment, kind: CurveKind) -> Vertex {
     let [p0, p1, p2, p3] = segment.points;
     Vertex {
         position: [p0[0], p0[1], p0[2], p3[0]],
         normal: [p1[0], p1[1], p1[2], p3[1]],
         tangent: [p2[0], p2[1], p2[2], p3[2]],
         uv: segment.widths,
-        padding: [0; 2],
+        padding: match kind {
+            CurveKind::Ribbon => segment.normals.map(|normal| {
+                let [x, y] = encode_octahedral(normal);
+                u32::from(x) | u32::from(y) << 16
+            }),
+            CurveKind::Flat | CurveKind::Cylinder => [0; 2],
+        },
     }
 }
 
@@ -228,11 +237,11 @@ pub fn convert_geometry_page(
                 "WebGPU geometry {geometry_id} page plan is inconsistent."
             )));
         }
-        if source.curve_kind.is_some() {
+        if let Some(kind) = source.curve_kind {
             vertices.extend(
                 curve_segments(flat, geometry_id, source)?
                     .iter()
-                    .map(curve_vertex),
+                    .map(|segment| curve_vertex(segment, kind)),
             );
         }
         for vertex in source_vertices {

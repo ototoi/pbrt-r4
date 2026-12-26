@@ -521,11 +521,12 @@ Material "mix" "string materials" ["a" "b"]
     for (state, kind, triangles) in [
         ("", "flat", false),
         ("", "cylinder", false),
-        ("", "ribbon", true),
+        ("", "ribbon", false),
         ("Material \"hair\"\n", "flat", false),
         ("Material \"subsurface\"\n", "flat", true),
         (mix, "flat", true),
         ("AreaLightSource \"diffuse\"\n", "cylinder", true),
+        ("AreaLightSource \"diffuse\"\n", "ribbon", true),
     ] {
         let mut builder = SceneBuilder::new();
         let source = format!("{PREFIX}{state}{}{SUFFIX}", curve(kind));
@@ -560,6 +561,7 @@ fn curve_boxes_contain_the_curve_and_are_tight() {
             [1.0, 0.0, 9.0],
         ],
         widths: [0.4, 0.1],
+        normals: [[0.0; 3]; 2],
     };
     let boxes = curve.boxes();
     for step in 0..=800 {

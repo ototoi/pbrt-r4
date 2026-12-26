@@ -32,3 +32,17 @@ fn coordinate_system_y(z: vec3<f32>) -> vec3<f32> {
     let b = z.x * z.y * a;
     return vec3<f32>(b, sign + z.y * z.y * a, -z.y);
 }
+
+// The unit vector packed by `encode_octahedral`, with 16 bits per component.
+fn decode_octahedral(word: u32) -> vec3<f32> {
+    let encoded = vec2<f32>(f32(word & 0xffffu), f32(word >> 16u)) / 65535.0 * 2.0 - 1.0;
+    var direction = vec3<f32>(encoded, 1.0 - abs(encoded.x) - abs(encoded.y));
+    if (direction.z < 0.0) {
+        direction = vec3<f32>(
+            (1.0 - abs(direction.y)) * select(-1.0, 1.0, direction.x >= 0.0),
+            (1.0 - abs(direction.x)) * select(-1.0, 1.0, direction.y >= 0.0),
+            direction.z,
+        );
+    }
+    return normalize(direction);
+}

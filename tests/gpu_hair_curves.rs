@@ -10,7 +10,7 @@ use pbrt_r4::util::imageio::read_image::read_image;
 const SIZE: usize = 24;
 
 /// Curves with tight bends, which straight tubes cannot follow.
-fn bent_curves() -> [(&'static str, String); 9] {
+fn bent_curves() -> [(&'static str, String); 14] {
     let shape = |kind: &str| {
         format!(
             r#"Shape "curve" "string type" "{kind}" "float width0" .5 "float width1" .2
@@ -20,8 +20,12 @@ fn bent_curves() -> [(&'static str, String); 9] {
     let cylinder = shape("cylinder");
     let spline = r#"Shape "curve" "string type" "cylinder" "string basis" "bspline" "float width" .2
     "point3 P" [-1 0 0  -.5 -.5 0  -.2 .5 0  .2 -.5 0  .5 .5 0  1 0 0]"#;
+    let ribbon = |normals: &str| format!("{} \"normal N\" [{normals}]", shape("ribbon"));
+    let twisted = ribbon("0 0 1  0 .8 -.6");
     let checkerboard = r#"Texture "c" "spectrum" "checkerboard" "float uscale" 4 "float vscale" 2
 Material "diffuse" "texture reflectance" "c""#;
+    // Split along the curve, to check on which side `v` starts.
+    let stripes = checkerboard.replace("uscale\" 4", "uscale\" 1");
     let moving = "ActiveTransform EndTime Translate .2 .1 0 Rotate 40 0 1 0 ActiveTransform All";
     [
         ("flat", format!("Material \"diffuse\" {}", shape("flat"))),
@@ -44,6 +48,20 @@ Material "diffuse" "texture reflectance" "c""#;
 Translate 0 .5 0 ObjectInstance \"o\" Translate 0 -1 0 ObjectInstance \"o\""
             ),
         ),
+        (
+            "ribbon",
+            format!("Material \"diffuse\" {}", ribbon("0 .3 1  0 .3 1")),
+        ),
+        ("twisted ribbon", format!("{stripes} {twisted}")),
+        (
+            "ribbon from behind",
+            format!("Scale 1 1 -1 Rotate 160 0 1 0 {stripes} {twisted}"),
+        ),
+        (
+            "moving ribbon",
+            format!("Material \"diffuse\" {moving} {twisted}"),
+        ),
+        ("glass ribbon", format!("Material \"dielectric\" {twisted}")),
         (
             "with a mesh",
             format!(
