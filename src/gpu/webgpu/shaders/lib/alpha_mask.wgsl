@@ -62,6 +62,9 @@ fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: Ray
         return false;
     }
     let instance = instances[hit.instance_custom_data];
+    // The hair BxDF covers all paths through the fiber, so light that passes it
+    // must not hit the other side of the tube from the inside.
+    if (instance.hair_tube_apothem > 0.0 && !hit.front_face) { return false; }
     if (instance.alpha_kind == ALPHA_MASK_OPAQUE) { return true; }
     let b1 = hit.barycentrics.x;
     let b2 = hit.barycentrics.y;

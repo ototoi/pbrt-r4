@@ -159,6 +159,7 @@ fn paraboloid_to_mesh(shape: &ParaboloidShape) -> Result<TriangleMeshShape, Pbrt
         tangents: Some(tangents),
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -204,6 +205,7 @@ fn heightfield_to_mesh(shape: &HeightFieldShape) -> Result<TriangleMeshShape, Pb
         tangents: None,
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -309,6 +311,7 @@ fn bilinear_to_mesh(shape: &BilinearMeshShape) -> Result<TriangleMeshShape, Pbrt
         tangents: Some(tessellated_tangents),
         uvs: Some(tessellated_uvs),
         faces: Some(faces),
+        tube_sides: 0,
     })
 }
 
@@ -375,6 +378,7 @@ fn hyperboloid_to_mesh(shape: &HyperboloidShape) -> Result<TriangleMeshShape, Pb
         tangents: Some(tangents),
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -418,6 +422,7 @@ fn nurbs_to_mesh(shape: &NurbsShape) -> Result<TriangleMeshShape, PbrtError> {
         tangents,
         uvs,
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -437,8 +442,11 @@ fn curves_to_mesh(curves: &CurvesShape) -> Result<TriangleMeshShape, PbrtError> 
     let mut normals: Vec<Vec3f> = Vec::new();
     let mut uvs: Vec<Vec2f> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
+    let mut tube_sides = 0;
     for params in &curves.params {
-        dice_curve_to_mesh(params, &mut positions, &mut normals, &mut uvs, &mut indices)?;
+        // Curves with another "nv" are in another group.
+        tube_sides =
+            dice_curve_to_mesh(params, &mut positions, &mut normals, &mut uvs, &mut indices)?;
     }
     Ok(TriangleMeshShape {
         source_shape: "curves".to_string(),
@@ -449,16 +457,18 @@ fn curves_to_mesh(curves: &CurvesShape) -> Result<TriangleMeshShape, PbrtError> 
         tangents: None,
         uvs: Some(uvs),
         faces: None,
+        tube_sides,
     })
 }
 
+/// Returns the sides of the tube, or 0 for a ribbon.
 fn dice_curve_to_mesh(
     params: &ParameterDictionary,
     positions: &mut Vec<Vec3f>,
     normals: &mut Vec<Vec3f>,
     uvs: &mut Vec<Vec2f>,
     indices: &mut Vec<u32>,
-) -> Result<(), PbrtError> {
+) -> Result<u32, PbrtError> {
     // Shared with the CPU path: parameter validation and the cubic Bezier
     // control points of every logical segment.
     let geometry = curve_geometry_from_params(params)?;
@@ -614,7 +624,10 @@ fn dice_curve_to_mesh(
             }
         }
     }
-    Ok(())
+    Ok(match geometry.curve_type {
+        CurveType::Ribbon => 0,
+        CurveType::Flat | CurveType::Cylinder => nv as u32,
+    })
 }
 
 fn to_vec3f(v: Vector3f) -> Vec3f {
@@ -672,6 +685,7 @@ fn cylinder_to_mesh(cylinder: &CylinderShape) -> Result<TriangleMeshShape, PbrtE
         tangents: Some(tangents),
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -723,6 +737,7 @@ fn cone_to_mesh(cone: &ConeShape) -> Result<TriangleMeshShape, PbrtError> {
         tangents: Some(tangents),
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -844,6 +859,7 @@ fn disk_to_mesh(disk: &DiskShape) -> Result<TriangleMeshShape, PbrtError> {
         tangents: Some(tangents),
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     })
 }
 
@@ -947,5 +963,6 @@ fn sphere_to_mesh(sphere: &SphereShape) -> TriangleMeshShape {
         tangents: Some(tangents),
         uvs: Some(uvs),
         faces: None,
+        tube_sides: 0,
     }
 }

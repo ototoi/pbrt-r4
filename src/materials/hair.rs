@@ -63,7 +63,16 @@ impl HairMaterial {
             .clamp(1e-2, 1.0);
         let alpha = tex_eval.evaluate_float(self.alpha.as_ref(), texture_ctx);
         let sigma_a = self.eval_sigma_a(tex_eval, ctx, beta_n, lambda);
+        // `h` grows toward `cross(wo, dpdu)` in the hair's frame. pbrt-v4 ignores
+        // which way `v` runs, so on its curves light from above lights the
+        // lower half.
         let h = -1.0 + 2.0 * ctx.texture_ctx.uv[1];
+        let across = Vector3f::cross(&ctx.wo, &ctx.dpdus);
+        let h = if Vector3f::dot(&ctx.dpdvs, &across) < 0.0 {
+            -h
+        } else {
+            h
+        };
         HairBxDF::new(h, eta, sigma_a, beta_m, beta_n, alpha)
     }
 

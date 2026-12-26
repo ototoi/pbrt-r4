@@ -66,6 +66,17 @@ pub fn convert_instances(
                 }
                 None => INVALID_INDEX,
             };
+            let is_hair = flat
+                .materials
+                .roots
+                .get(instance.material_root as usize)
+                .and_then(|root| flat.materials.nodes.get(root.node_offset as usize))
+                .is_some_and(|node| node.kind == flat::MaterialKind::Hair);
+            let hair_tube_apothem = match flat.geometry.geometries[instance.geometry as usize].tube_sides {
+                0 => 0.0,
+                sides if is_hair => (std::f32::consts::PI / sides as f32).cos(),
+                _ => 0.0,
+            };
             Ok(Instance {
                 geometry: instance.geometry,
                 material_root: instance.material_root,
@@ -83,7 +94,8 @@ pub fn convert_instances(
                 alpha_kind,
                 alpha_value,
                 motion,
-                motion_padding: [0; 3],
+                hair_tube_apothem,
+                padding: [0; 2],
                 world_from_object: row_major_to_columns(instance.transform),
                 normal_from_object: inverse_transpose_linear(instance.transform, &label)?,
             })

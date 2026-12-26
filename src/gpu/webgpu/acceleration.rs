@@ -32,17 +32,17 @@ pub fn build(
             "WebGPU instance count exceeds the TLAS custom-data range.",
         ));
     }
-    let mut geometry_has_alpha_mask = vec![false; geometries.len()];
-    for (index, instance) in flat_instances.iter().enumerate() {
-        if instance.alpha != flat::AlphaMask::Opaque {
-            let has_mask = geometry_has_alpha_mask
+    let mut geometry_filters_hits = vec![false; geometries.len()];
+    for (index, (instance, record)) in flat_instances.iter().zip(instances).enumerate() {
+        if instance.alpha != flat::AlphaMask::Opaque || record.hair_tube_apothem > 0.0 {
+            let filters_hits = geometry_filters_hits
                 .get_mut(instance.geometry as usize)
                 .ok_or_else(|| {
                     PbrtError::error(&format!(
                         "Flat instance {index} references an invalid geometry."
                     ))
                 })?;
-            *has_mask = true;
+            *filters_hits = true;
         }
     }
     let sizes: Vec<_> = geometries
@@ -54,7 +54,7 @@ pub fn build(
                 vertex_count: geometry.vertex_count,
                 index_format: Some(wgpu::IndexFormat::Uint32),
                 index_count: Some(geometry.index_count),
-                flags: if geometry_has_alpha_mask[index] {
+                flags: if geometry_filters_hits[index] {
                     wgpu::AccelerationStructureGeometryFlags::empty()
                 } else {
                     wgpu::AccelerationStructureGeometryFlags::OPAQUE

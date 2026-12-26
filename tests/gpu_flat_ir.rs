@@ -68,6 +68,7 @@ fn triangle_node(name: &str, material: &str, offset: [f32; 3]) -> Arc<RwLock<Nod
                 Vec2f([0.0, 1.0]),
             ]),
             faces: None,
+            tube_sides: 0,
         })),
         reverse_orientation: false,
     }));
@@ -228,6 +229,7 @@ fn flatten_node_packs_mesh_ranges_and_instances() {
                 vertex_count: 3,
                 first_index: 0,
                 index_count: 3,
+                tube_sides: 0,
             },
             pbrt_r4::gpu::flat::Geometry {
                 source_shape: SourceShape::TriangleMesh,
@@ -235,6 +237,7 @@ fn flatten_node_packs_mesh_ranges_and_instances() {
                 vertex_count: 3,
                 first_index: 3,
                 index_count: 3,
+                tube_sides: 0,
             },
         ]
     );
@@ -314,6 +317,7 @@ fn flatten_node_resolves_medium_interface_and_camera_medium() {
                 Vec2f([0.0, 1.0]),
             ]),
             faces: None,
+            tube_sides: 0,
         })),
         reverse_orientation: false,
     }));
@@ -680,6 +684,7 @@ fn flatten_node_allows_a_medium_interface_shape_with_no_material() {
                 Vec2f([0.0, 1.0]),
             ]),
             faces: None,
+            tube_sides: 0,
         })),
         reverse_orientation: false,
     }));
@@ -724,6 +729,7 @@ fn flatten_node_rejects_an_area_light_on_a_shape_with_no_material() {
                 Vec2f([0.0, 1.0]),
             ]),
             faces: None,
+            tube_sides: 0,
         })),
         reverse_orientation: false,
     }));
@@ -2637,6 +2643,7 @@ fn missing_normals_are_left_for_shade_surface_to_recompute() {
         tangents: None,
         uvs: None,
         faces: None,
+        tube_sides: 0,
     };
 
     let completed = complete_triangle_attributes(mesh, "shared").unwrap();
