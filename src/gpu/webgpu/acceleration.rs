@@ -8,6 +8,9 @@ use super::abi::{row_major_to_tlas_transform, validate_affine, Geometry, Instanc
 pub const TLAS_MASK_STATIC: u8 = 0x01;
 pub const TLAS_MASK_ANIMATED: u8 = 0x02;
 
+/// Triangles or boxes that are built before the next submission starts.
+pub const BLAS_BATCH_PRIMITIVES: u64 = 1 << 20;
+
 pub struct Acceleration {
     pub blases: Vec<wgpu::Blas>,
     pub tlas: wgpu::Tlas,
@@ -88,34 +91,58 @@ pub fn build(
                 .transpose()
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let blases: Vec<_> = sizes
-        .iter()
-        .zip(&box_sizes)
-        .enumerate()
-        .map(|(index, (size, box_size))| {
-            let sizes = if let Some(box_size) = box_size {
-                wgpu::BlasGeometrySizeDescriptors::AABBs {
-                    descriptors: vec![box_size.clone()],
-                }
-            } else if size.vertex_count == 0 || size.index_count.unwrap_or(0) == 0 {
-                return Err(PbrtError::error(&format!(
-                    "WebGPU geometry {index} is empty."
-                )));
-            } else {
-                wgpu::BlasGeometrySizeDescriptors::Triangles {
-                    descriptors: vec![size.clone()],
-                }
+    let mut blases = Vec::with_capacity(geometries.len());
+    while blases.len() < geometries.len() {
+        // Builds in one submission need memory for all their results before
+        // compaction, and for all their scratch data, at the same time.
+        let start = blases.len();
+        let mut end = start;
+        let mut primitives = 0u64;
+        while end < geometries.len() && (end == start || primitives < BLAS_BATCH_PRIMITIVES) {
+            primitives += match &box_sizes[end] {
+                Some(size) => u64::from(size.primitive_count),
+                None => u64::from(sizes[end].index_count.unwrap_or(0) / 3),
             };
-            Ok(device.create_blas(
-                &wgpu::CreateBlasDescriptor {
-                    label: Some("pbrt-r4 geometry BLAS"),
-                    flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
-                    update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-                },
-                sizes,
-            ))
-        })
-        .collect::<Result<_, _>>()?;
+            end += 1;
+        }
+        let built = (start..end)
+            .map(|index| create_blas(device, index, &sizes[index], box_sizes[index].as_ref()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let entries = built
+            .iter()
+            .zip(start..end)
+            .map(|(blas, index)| {
+                blas_build_entry(
+                    blas,
+                    &geometries[index],
+                    &sizes[index],
+                    box_sizes[index].as_ref().zip(box_buffers[index].as_ref()),
+                    vertex_buffers,
+                    index_buffers,
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("pbrt-r4 BLAS encoder"),
+        });
+        encoder.build_acceleration_structures(entries.iter(), std::iter::empty());
+        queue.submit(Some(encoder.finish()));
+        for blas in &built {
+            blas.prepare_compaction_async(|_| {});
+        }
+        wait(device)?;
+        for blas in &built {
+            // Without a size there is nothing to compact; the BLAS works as it is.
+            blases.push(if blas.ready_for_compaction() {
+                queue.compact_blas(blas)
+            } else {
+                blas.clone()
+            });
+        }
+        queue.submit(None);
+        drop(built);
+        wait(device)?;
+    }
 
     if flat_instances.len() != instances.len() {
         return Err(PbrtError::error(
@@ -157,65 +184,100 @@ pub fn build(
         ));
     }
 
-    let entries: Vec<_> = geometries
-        .iter()
-        .zip(sizes.iter())
-        .zip(blases.iter())
-        .zip(box_sizes.iter().zip(&box_buffers))
-        .map(|(((geometry, size), blas), boxes)| {
-            if let (Some(size), Some(aabb_buffer)) = boxes {
-                return Ok(wgpu::BlasBuildEntry {
-                    blas,
-                    geometry: wgpu::BlasGeometries::AabbGeometries(vec![wgpu::BlasAabbGeometry {
-                        size,
-                        stride: wgpu::AABB_GEOMETRY_MIN_STRIDE,
-                        aabb_buffer,
-                        primitive_offset: 0,
-                    }]),
-                });
-            }
-            let vertex_buffer = vertex_buffers.get(geometry.page as usize).ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "WebGPU geometry references missing vertex page {}.",
-                    geometry.page
-                ))
-            })?;
-            let index_buffer = index_buffers.get(geometry.page as usize).ok_or_else(|| {
-                PbrtError::error(&format!(
-                    "WebGPU geometry references missing index page {}.",
-                    geometry.page
-                ))
-            })?;
-            Ok(wgpu::BlasBuildEntry {
-                blas,
-                geometry: wgpu::BlasGeometries::TriangleGeometries(vec![
-                    wgpu::BlasTriangleGeometry {
-                        size,
-                        vertex_buffer,
-                        first_vertex: geometry.vertex_offset,
-                        vertex_stride: std::mem::size_of::<Vertex>() as u64,
-                        index_buffer: Some(index_buffer),
-                        first_index: Some(geometry.index_offset),
-                        transform_buffer: None,
-                        transform_buffer_offset: None,
-                    },
-                ]),
-            })
-        })
-        .collect::<Result<_, PbrtError>>()?;
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("pbrt-r4 acceleration structure encoder"),
     });
-    encoder.build_acceleration_structures(entries.iter(), std::iter::once(&tlas));
+    encoder.build_acceleration_structures(std::iter::empty(), std::iter::once(&tlas));
     queue.submit(Some(encoder.finish()));
+    wait(device)?;
+    Ok(Acceleration { blases, tlas })
+}
+
+fn wait(device: &wgpu::Device) -> Result<(), PbrtError> {
     device
         .poll(wgpu::PollType::wait_indefinitely())
+        .map(|_| ())
         .map_err(|error| {
             PbrtError::error(&format!(
                 "WebGPU acceleration structure build failed: {error}"
             ))
-        })?;
-    Ok(Acceleration { blases, tlas })
+        })
+}
+
+fn create_blas(
+    device: &wgpu::Device,
+    index: usize,
+    size: &wgpu::BlasTriangleGeometrySizeDescriptor,
+    box_size: Option<&wgpu::BlasAABBGeometrySizeDescriptor>,
+) -> Result<wgpu::Blas, PbrtError> {
+    let sizes = if let Some(box_size) = box_size {
+        wgpu::BlasGeometrySizeDescriptors::AABBs {
+            descriptors: vec![box_size.clone()],
+        }
+    } else if size.vertex_count == 0 || size.index_count.unwrap_or(0) == 0 {
+        return Err(PbrtError::error(&format!(
+            "WebGPU geometry {index} is empty."
+        )));
+    } else {
+        wgpu::BlasGeometrySizeDescriptors::Triangles {
+            descriptors: vec![size.clone()],
+        }
+    };
+    Ok(device.create_blas(
+        &wgpu::CreateBlasDescriptor {
+            label: Some("pbrt-r4 geometry BLAS"),
+            flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+                | wgpu::AccelerationStructureFlags::ALLOW_COMPACTION,
+            update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+        },
+        sizes,
+    ))
+}
+
+fn blas_build_entry<'a>(
+    blas: &'a wgpu::Blas,
+    geometry: &Geometry,
+    size: &'a wgpu::BlasTriangleGeometrySizeDescriptor,
+    boxes: Option<(&'a wgpu::BlasAABBGeometrySizeDescriptor, &'a wgpu::Buffer)>,
+    vertex_buffers: &'a [wgpu::Buffer],
+    index_buffers: &'a [wgpu::Buffer],
+) -> Result<wgpu::BlasBuildEntry<'a>, PbrtError> {
+    if let Some((size, aabb_buffer)) = boxes {
+        return Ok(wgpu::BlasBuildEntry {
+            blas,
+            geometry: wgpu::BlasGeometries::AabbGeometries(vec![wgpu::BlasAabbGeometry {
+                size,
+                stride: wgpu::AABB_GEOMETRY_MIN_STRIDE,
+                aabb_buffer,
+                primitive_offset: 0,
+            }]),
+        });
+    }
+    let vertex_buffer = vertex_buffers.get(geometry.page as usize).ok_or_else(|| {
+        PbrtError::error(&format!(
+            "WebGPU geometry references missing vertex page {}.",
+            geometry.page
+        ))
+    })?;
+    let index_buffer = index_buffers.get(geometry.page as usize).ok_or_else(|| {
+        PbrtError::error(&format!(
+            "WebGPU geometry references missing index page {}.",
+            geometry.page
+        ))
+    })?;
+    Ok(wgpu::BlasBuildEntry {
+        blas,
+        geometry: wgpu::BlasGeometries::TriangleGeometries(vec![wgpu::BlasTriangleGeometry {
+            size,
+            vertex_buffer,
+            first_vertex: geometry.vertex_offset,
+            vertex_stride: std::mem::size_of::<Vertex>() as u64,
+            index_buffer: Some(index_buffer),
+            first_index: Some(geometry.index_offset),
+            transform_buffer: None,
+            transform_buffer_offset: None,
+        }]),
+    })
 }
 
 fn curve_box_buffer(
