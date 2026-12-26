@@ -499,7 +499,7 @@ impl SceneBuilder {
                 // "curves" is SceneBuilder's internal grouping of consecutive
                 // `Shape "curve"` statements. Area lights never group.
                 let curves = if shape.base.name == "curve" {
-                    vec![light_curve_params(params)]
+                    vec![params.clone()]
                 } else {
                     shape.child_params.clone()
                 };
@@ -1251,19 +1251,6 @@ fn texture_attributes_for_material(
         attributes.push((key_name, node));
     }
     Ok(attributes)
-}
-
-/// The default dicing suits hair. It would show the few curves that are lights
-/// as straight, square rods, which are also too dark.
-fn light_curve_params(params: &ParameterDictionary) -> ParameterDictionary {
-    let mut params = params.clone();
-    let ribbon = is_ribbon(&params);
-    for (name, count) in [("nu", 16), ("nv", if ribbon { 1 } else { 16 })] {
-        if !params.has_parameter(name) {
-            params.add_int(name, count);
-        }
-    }
-    params
 }
 
 fn light_curve(params: &ParameterDictionary) -> Result<LightCurve, PbrtError> {

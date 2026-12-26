@@ -519,14 +519,14 @@ MakeNamedMaterial "b" "string type" "diffuse"
 Material "mix" "string materials" ["a" "b"]
 "#;
     for (state, kind, triangles) in [
-        ("", "flat", false),
-        ("", "cylinder", false),
-        ("", "ribbon", false),
-        ("Material \"hair\"\n", "flat", false),
-        ("Material \"subsurface\"\n", "flat", true),
-        (mix, "flat", true),
-        ("AreaLightSource \"diffuse\"\n", "cylinder", true),
-        ("AreaLightSource \"diffuse\"\n", "ribbon", true),
+        ("", "flat", 0),
+        ("", "cylinder", 0),
+        ("", "ribbon", 0),
+        ("Material \"hair\"\n", "flat", 0),
+        ("Material \"subsurface\"\n", "flat", 512),
+        (mix, "flat", 512),
+        ("AreaLightSource \"diffuse\"\n", "cylinder", 512),
+        ("AreaLightSource \"diffuse\"\n", "ribbon", 32),
     ] {
         let mut builder = SceneBuilder::new();
         let source = format!("{PREFIX}{state}{}{SUFFIX}", curve(kind));
@@ -534,20 +534,22 @@ Material "mix" "string materials" ["a" "b"]
         let root = builder.build_gpu_ir_node().unwrap();
         tessellate_shapes(&mut root.write().unwrap()).unwrap();
         let root = root.read().unwrap();
-        let meshes = count_meshes(&root);
-        assert_eq!(meshes > 0, triangles, "{state}{kind}");
+        assert_eq!(count_triangles(&root), triangles, "{state}{kind}");
     }
 }
 
-fn count_meshes(node: &Node) -> usize {
-    let own = node.components.iter().filter(|component| {
-        matches!(component, Component::Shape(component)
-            if matches!(component.shape, Shape::TriangleMesh(_)))
+fn count_triangles(node: &Node) -> usize {
+    let own = node.components.iter().map(|component| match component {
+        Component::Shape(ShapeComponent {
+            shape: Shape::TriangleMesh(mesh),
+            ..
+        }) => mesh.indices.len() / 3,
+        _ => 0,
     });
     let children = node.children.iter();
-    own.count()
+    own.sum::<usize>()
         + children
-            .map(|child| count_meshes(&child.read().unwrap()))
+            .map(|child| count_triangles(&child.read().unwrap()))
             .sum::<usize>()
 }
 
