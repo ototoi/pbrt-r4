@@ -1961,7 +1961,7 @@ fn flatten_node_rejects_l_and_filename_without_portal() {
 }
 
 #[test]
-fn flatten_node_keeps_portal_points_in_world_space() {
+fn flatten_node_moves_portal_points_with_the_world_but_not_with_the_light() {
     let mut params = ParameterDictionary::default();
     params.add_rgb("rgb L", &[1.0, 1.0, 1.0]);
     params.add_point(
@@ -1969,15 +1969,20 @@ fn flatten_node_keeps_portal_points_in_world_space() {
         &[0.0, 0.0, 2.0, 1.0, 0.0, 2.0, 1.0, 1.0, 2.0, 0.0, 1.0, 2.0],
     );
     let light = light_node("portal", "infinite", params);
-    light.write().unwrap().transform.matrix[3] = 10.0;
+    for component in &mut light.write().unwrap().components {
+        if let Component::Light(component) = component {
+            component.light.transform.matrix[3] = 10.0;
+        }
+    }
     let mut root = Node::new("root");
+    root.transform.matrix[7] = 5.0;
     add_camera_and_film(&mut root, Default::default());
     root.add_child(light);
 
     let scene = flatten_node(Arc::new(RwLock::new(root))).unwrap();
     assert_eq!(
         scene.lights.infinite_sampling.portal_records[0].portal[0],
-        [0.0, 0.0, 2.0]
+        [0.0, 5.0, 2.0]
     );
     assert_eq!(
         scene.lights.sampling_models[0].world_to_light,
