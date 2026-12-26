@@ -1,0 +1,39 @@
+name: Denoise
+
+# The `oidn` feature is not enabled by default, so its tests only run when
+# the denoiser or the dependencies change, or by hand.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ "develop" ]
+    paths:
+      - "src/util/denoise/**"
+      - "src/util/tza.rs"
+      - "src/cmd/imgtool/denoise.rs"
+      - "tests/*denoise*"
+      - "tests/util_tza.rs"
+      - "tools/fetch_oidn_weights.py"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/denoise.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install Open Image Denoise
+      run: |
+        curl -sSfL https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz | tar xz -C "$RUNNER_TEMP"
+        echo "OIDN_DIR=$RUNNER_TEMP/oidn-2.3.3.x86_64.linux" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$RUNNER_TEMP/oidn-2.3.3.x86_64.linux/lib" >> "$GITHUB_ENV"
+    - name: Run denoiser tests
+      run: cargo test --release --features oidn --test util_tza --test util_denoise_oidn --test imgtool_denoise --test imgtool_denoise_oidn --verbose
