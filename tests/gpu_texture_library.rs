@@ -170,8 +170,12 @@ fn image_decoder_interns_canonical_file_identity() {
     let alternate = directory.path().join(".").join("image.png");
 
     let mut decoder = ImageDecoder::default();
-    let first = decoder.decode(&path, "linear").unwrap();
-    let second = decoder.decode(&alternate, "linear").unwrap();
+    let first = decoder
+        .decode(&path, "linear", [ImageWrapMode::Repeat; 2])
+        .unwrap();
+    let second = decoder
+        .decode(&alternate, "linear", [ImageWrapMode::Repeat; 2])
+        .unwrap();
 
     assert!(Arc::ptr_eq(&first, &second));
 }
@@ -185,7 +189,9 @@ fn image_decoder_drops_all_ones_alpha_so_float_textures_read_color() {
         .save(&path)
         .unwrap();
 
-    let decoded = ImageDecoder::default().decode(&path, "linear").unwrap();
+    let decoded = ImageDecoder::default()
+        .decode(&path, "linear", [ImageWrapMode::Repeat; 2])
+        .unwrap();
     assert_eq!(decoded.levels[0].channels, 3);
 
     let compiled = ImageCompiler::default()

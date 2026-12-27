@@ -9,16 +9,10 @@ use crate::util::imageio::ColorEncoding;
 use crate::util::spectrum::*;
 use crate::util::transform::*;
 
+pub use crate::util::image_resample::ImageWrap;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
-
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum ImageWrap {
-    Repeat,
-    Black,
-    Clamp,
-    OctahedralSphere,
-}
 
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ImageFilter {

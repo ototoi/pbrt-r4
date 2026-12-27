@@ -25,6 +25,7 @@ pub mod spectrum;
 
 // Image processing
 pub mod image;
+pub mod image_resample;
 pub mod imageio;
 pub mod math;
 pub mod mesh;

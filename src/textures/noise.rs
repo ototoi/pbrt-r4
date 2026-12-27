@@ -168,17 +168,3 @@ pub fn turbulence(
     }
     return sum;
 }
-
-pub fn lanczos(x: Float, tau: Float) -> Float {
-    let mut x = Float::abs(x);
-    if x < 1e-5 {
-        return 1.0;
-    }
-    if x > 1.0 {
-        return 0.0;
-    }
-    x *= PI;
-    let s = Float::sin(x * tau) / (x * tau);
-    let lanczos = Float::sin(x) / x;
-    return s * lanczos;
-}

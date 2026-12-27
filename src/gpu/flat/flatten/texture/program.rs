@@ -139,7 +139,9 @@ impl<'a> Compiler<'a> {
                 "linear"
             };
             let encoding = texture.params.get_one_string("encoding", default_encoding);
-            let mipmap = self.image_decoder.decode(&path, &encoding)?;
+            let mipmap = self
+                .image_decoder
+                .decode(&path, &encoding, wrap_modes(texture))?;
             let mipmap = self.intern_mipmap(mipmap)?;
             Some(self.intern_image_view(image_view(texture, value_type, mipmap))?)
         } else {
@@ -411,13 +413,19 @@ fn texture_mapping(node: &TextureNode) -> Option<TextureMapping> {
         })
 }
 
+fn wrap_modes(texture: &Texture) -> [ImageWrapMode; 2] {
+    let both = texture.params.get_one_string("wrap", "repeat");
+    ["swrap", "twrap"].map(
+        |name| match texture.params.get_one_string(name, &both).as_str() {
+            "clamp" => ImageWrapMode::Clamp,
+            "black" => ImageWrapMode::Black,
+            _ => ImageWrapMode::Repeat,
+        },
+    )
+}
+
 fn image_view(texture: &Texture, value_type: ValueType, mipmap: u32) -> ImageView {
-    let wrap = |name: &str| match name {
-        "clamp" => ImageWrapMode::Clamp,
-        "black" => ImageWrapMode::Black,
-        _ => ImageWrapMode::Repeat,
-    };
-    let wrap_mode = texture.params.get_one_string("wrap", "repeat");
+    let [swrap, twrap] = wrap_modes(texture);
     let filter = match texture.params.get_one_string("filter", "bilinear") {
         value if value == "point" || value == "nearest" => ImageFilterMode::Nearest,
         value if value == "trilinear" => ImageFilterMode::Trilinear,
@@ -429,8 +437,8 @@ fn image_view(texture: &Texture, value_type: ValueType, mipmap: u32) -> ImageVie
             ValueType::Float => ImageValueType::Float,
             ValueType::LinearRgb(_) => ImageValueType::LinearRgb,
         },
-        swrap: wrap(&texture.params.get_one_string("swrap", &wrap_mode)),
-        twrap: wrap(&texture.params.get_one_string("twrap", &wrap_mode)),
+        swrap,
+        twrap,
         filter,
         scale: texture.params.get_one_float("scale", 1.0) as f32,
         invert: texture.params.get_one_bool("invert", false),

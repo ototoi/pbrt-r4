@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::util::base::inverse_gamma_correct;
 use crate::util::error::PbrtError;
+use crate::util::image_resample::{resample_image, ImageWrap};
 use crate::util::imageio::read_image_exr::read_raw_image_exr_with_storage;
 use crate::util::imageio::{read_raw_image_with_encoding, ColorEncoding, RawImage, RawImageData};
 
@@ -50,6 +51,7 @@ pub struct Mipmap {
 struct DecodedImageKey {
     path: std::path::PathBuf,
     encoding: String,
+    wrap: Option<[ImageWrapMode; 2]>,
 }
 
 /// Decodes resolved Node IR image references and creates their full mip chains
@@ -60,7 +62,14 @@ pub struct ImageDecoder {
 }
 
 impl ImageDecoder {
-    pub fn decode(&mut self, path: &Path, encoding_name: &str) -> Result<Arc<Mipmap>, PbrtError> {
+    /// Decode an image for a texture. As on the CPU, the sides are scaled up to
+    /// powers of two, which also decides how many levels the mipmap has.
+    pub fn decode(
+        &mut self,
+        path: &Path,
+        encoding_name: &str,
+        wrap: [ImageWrapMode; 2],
+    ) -> Result<Arc<Mipmap>, PbrtError> {
         let path = path.canonicalize().map_err(|error| {
             PbrtError::error(&format!(
                 "Unable to resolve texture image \"{}\": {error}",
@@ -70,6 +79,7 @@ impl ImageDecoder {
         let key = DecodedImageKey {
             path: path.clone(),
             encoding: encoding_name.to_string(),
+            wrap: Some(wrap),
         };
         if let Some(mipmap) = self.decoded.get(&key) {
             return Ok(mipmap.clone());
@@ -97,7 +107,7 @@ impl ImageDecoder {
                 ColorSpace::Srgb,
             )
         };
-        let mipmap = build_source_mipmap(&raw, color_space)?;
+        let mipmap = build_source_mipmap(&raw, color_space, Some(wrap))?;
         self.decoded.insert(key, mipmap.clone());
         Ok(mipmap)
     }
@@ -127,6 +137,7 @@ impl ImageDecoder {
         let key = DecodedImageKey {
             path: path.clone(),
             encoding: format!("{encoding_name}:linear-rgb"),
+            wrap: None,
         };
         if let Some(mipmap) = self.decoded.get(&key) {
             return Ok(mipmap.clone());
@@ -192,13 +203,18 @@ impl ImageDecoder {
                 channels: 3,
             },
             color_space,
+            None,
         )?;
         self.decoded.insert(key, mipmap.clone());
         Ok(mipmap)
     }
 }
 
-fn build_source_mipmap(raw: &RawImage, color_space: ColorSpace) -> Result<Arc<Mipmap>, PbrtError> {
+fn build_source_mipmap(
+    raw: &RawImage,
+    color_space: ColorSpace,
+    texture_wrap: Option<[ImageWrapMode; 2]>,
+) -> Result<Arc<Mipmap>, PbrtError> {
     let mut data = raw.data_f32();
     let channels = if raw.channels == 4 && data.chunks_exact(4).all(|pixel| pixel[3] == 1.0) {
         data = data
@@ -226,6 +242,17 @@ fn build_source_mipmap(raw: &RawImage, color_space: ColorSpace) -> Result<Arc<Mi
         MipmapEncoding::Linear
     };
     let mut resolution = [raw.resolution.x as u32, raw.resolution.y as u32];
+    if let Some(wrap) = texture_wrap {
+        let [swrap, twrap] = wrap.map(|mode| match mode {
+            ImageWrapMode::Repeat => ImageWrap::Repeat,
+            ImageWrapMode::Clamp => ImageWrap::Clamp,
+            ImageWrapMode::Black => ImageWrap::Black,
+        });
+        let size = (resolution[0] as usize, resolution[1] as usize);
+        let ((width, height), scaled) = resample_image(data, channels, size, swrap, twrap);
+        resolution = [width as u32, height as u32];
+        data = scaled;
+    }
     let mut levels = Vec::new();
     loop {
         let storage = if retain_u8 {
