@@ -37,13 +37,23 @@ fn measured_shader_matches_cpu_for_an_isotropic_file() {
 fn measured_shader_matches_cpu_for_an_anisotropic_file() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("anisotropic.bsdf");
-    write_anisotropic_bsdf(&path);
+    write_anisotropic_bsdf(&path, &[360.0, 450.0, 560.0, 700.0, 830.0]);
+    assert_shader_matches_cpu(&path);
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with binding-array support"]
+fn measured_shader_matches_cpu_for_a_file_with_one_wavelength() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("one_wavelength.bsdf");
+    write_anisotropic_bsdf(&path, &[550.0]);
     assert_shader_matches_cpu(&path);
 }
 
 /// Writes a small made-up material that depends on the azimuth of the viewer,
 /// so that a lookup blends all four neighbouring slices.
-fn write_anisotropic_bsdf(path: &Path) {
+fn write_anisotropic_bsdf(path: &Path, wavelengths: &[f32]) {
+    let spectra_shape = [5, 3, wavelengths.len() as u64, 6, 6];
     let phi_i: Vec<f32> = (0..5)
         .map(|i| (i as f32 * 0.5 - 1.0) * std::f32::consts::PI)
         .collect();
@@ -55,12 +65,16 @@ fn write_anisotropic_bsdf(path: &Path) {
     let floats: [(&str, &[u64], Vec<f32>); 8] = [
         ("phi_i", &[5], phi_i),
         ("theta_i", &[3], vec![0.0, 0.7, 1.5]),
-        ("wavelengths", &[5], vec![360.0, 450.0, 560.0, 700.0, 830.0]),
+        ("wavelengths", &spectra_shape[2..3], wavelengths.to_vec()),
         ("ndf", &[7, 6], wave(42, 0.31)),
         ("sigma", &[7, 6], wave(42, 0.17)),
         ("vndf", &[5, 3, 9, 8], wave(1080, 0.37)),
         ("luminance", &[5, 3, 6, 6], wave(540, 0.23)),
-        ("spectra", &[5, 3, 5, 6, 6], wave(2700, 0.41)),
+        (
+            "spectra",
+            &spectra_shape,
+            wave(540 * wavelengths.len(), 0.41),
+        ),
     ];
     let mut fields: Vec<(&str, &[u64], u8, Vec<u8>)> = vec![
         ("description", &[4], 1, b"test".to_vec()),
@@ -127,8 +141,13 @@ fn measured_cases() -> Vec<MeasuredCase> {
 fn assert_shader_matches_cpu(path: &Path) {
     let mut library = MeasuredBsdfLibrary::default();
     library.intern(path).unwrap();
-    let resources = library.finish().unwrap();
+    let mut resources = library.finish().unwrap();
     assert_eq!(resources.atlas_pages.len(), 1);
+    // The spectra come last. A read past them must not go unnoticed.
+    let spectra = &resources.tables[resources.bsdfs[0].spectra as usize];
+    let end = spectra.data_offset
+        + spectra.size.iter().product::<u32>() * spectra.parameter_sizes.iter().product::<u32>();
+    resources.atlas_pages[0].texels[end as usize..].fill(f32::NAN);
 
     let bsdfs = resources
         .bsdfs

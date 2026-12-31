@@ -195,6 +195,8 @@ fn measured_spectra(position_in: vec2<f32>) -> vec4<f32> {
     let table = measured_tables[measured_brdf.spectra];
     let slice_size = table.size.x * table.size.y;
     let wavelength_count = table.parameter_sizes.z;
+    // A file with one wavelength has no next slice.
+    let next_wavelength = select(0u, slice_size, wavelength_count > 1u);
     let inverse_patch = vec2<f32>(table.size - vec2<u32>(1u));
     let position = position_in * inverse_patch;
     let cell = min(vec2<u32>(max(position, vec2<f32>(0.0))), table.size - vec2<u32>(2u));
@@ -210,7 +212,7 @@ fn measured_spectra(position_in: vec2<f32>) -> vec4<f32> {
                 let address = base + at.x + at.y * table.size.x
                     + (measured_slices[i] * wavelength_count + measured_wavelength_index[lane]) * slice_size;
                 sum[lane] += weight * mix(measured_scalar(address),
-                    measured_scalar(address + slice_size), measured_wavelength_share[lane]);
+                    measured_scalar(address + next_wavelength), measured_wavelength_share[lane]);
             }
         }
     }
