@@ -149,8 +149,7 @@ fn medium_side_and_alpha_candidates_handle_instance_edge_cases() {
 #[test]
 fn measured_material_shader_uses_packed_texture_tables() {
     let direct = compose_source(SCATTER_MEASURED_SHADER);
-    assert!(direct.contains("fn measured_bxdf_f("));
-    assert!(direct.contains("fn measured_bxdf_pdf("));
+    assert!(direct.contains("fn measured_bxdf_evaluate("));
     assert!(direct.contains("textureLoad("));
     assert!(direct.contains("var<storage, read> measured_bsdfs"));
     assert!(direct.contains("var<storage, read> measured_tables"));

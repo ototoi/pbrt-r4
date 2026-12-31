@@ -12,50 +12,35 @@ fn scatter_measured(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let material_node = evaluated.material_node;
     let lambda = load_sample_lambda(pixel_index);
 
+    let id = measured_id(material_node);
+    if (id == 0xffffffffu) { return; }
+    let normal = surface.normal.xyz;
+    let tangent = surface.tangent.xyz;
+    let wo = -ray.direction.xyz;
+    measured_open(id, frame_to_local(wo, tangent, normal), lambda);
+
     // Direct lighting.
     let light_sample = direct_light_samples[pixel_index];
     if (light_sample.valid != 0u) {
-        let wo = -ray.direction.xyz;
         let wi = light_sample.direction_pdf.xyz;
-        let shading_n = surface.normal.xyz;
-        let cos_wo = dot(shading_n, wo);
-        let cos_wi = dot(shading_n, wi);
-        if (cos_wo * cos_wi > 0.0) {
-            let cosine = abs(cos_wi);
-            if (cosine > 0.0) {
-                let id = measured_id(material_node);
-                if (id != 0xffffffffu) {
-                    let local_wo = frame_to_local(wo, surface.tangent.xyz, shading_n);
-                    let local_wi = frame_to_local(wi, surface.tangent.xyz, shading_n);
-                    let f = measured_bxdf_f(id, local_wo, local_wi, lambda);
-                    let bsdf_pdf = measured_bxdf_pdf(id, local_wo, local_wi);
-                    add_direct_lighting(ray, surface, light_sample, f, bsdf_pdf, cosine);
-                }
-            }
+        let cos_wi = dot(normal, wi);
+        if (dot(normal, wo) * cos_wi > 0.0) {
+            let value = measured_bxdf_evaluate(frame_to_local(wi, tangent, normal));
+            add_direct_lighting(ray, surface, light_sample, value.f, value.pdf, abs(cos_wi));
         }
     }
 
     // Indirect bounce.
-    let normal = surface.normal.xyz;
-    let tangent = surface.tangent.xyz;
-    let wo = -ray.direction.xyz;
-    let id = measured_id(material_node);
-    if (id == 0xffffffffu) { return; }
     if (needs_visible_surface(ray.depth)) {
         var albedo = vec4<f32>(0.0);
         for (var i = 0u; i < RHO_SAMPLE_COUNT; i++) {
-            let bs = measured_bxdf_sample_f(id, frame_to_local(wo, tangent, normal), rho_u(i), lambda);
+            let bs = measured_bxdf_sample_f(rho_u(i));
             albedo += rho_term(bs.f, bs.wi, bs.pdf, bs.valid);
         }
         store_visible_albedo(pixel_index, albedo / f32(RHO_SAMPLE_COUNT));
     }
     let samples = load_ray_samples(pixel_index);
-    let sampled = measured_bxdf_sample_f(
-        id,
-        frame_to_local(wo, tangent, normal),
-        vec2<f32>(samples.indirect.y, samples.indirect.z),
-        lambda,
-    );
+    let sampled = measured_bxdf_sample_f(vec2<f32>(samples.indirect.y, samples.indirect.z));
     if (sampled.valid == 0u || sampled.pdf <= 0.0 || all(sampled.f == vec4<f32>(0.0))) {
         return;
     }

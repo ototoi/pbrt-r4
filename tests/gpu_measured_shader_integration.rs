@@ -335,11 +335,11 @@ fn measured_test(@builtin(global_invocation_id) global_id: vec3<u32>) {{
     let wo = cases[slot].wo.xyz;
     let wi = cases[slot].wi.xyz;
     let lambda = vec4<f32>({}, {}, {}, {});
-    let f = measured_bxdf_f(0u, wo, wi, lambda);
-    let pdf = measured_bxdf_pdf(0u, wo, wi);
-    let sampled = measured_bxdf_sample_f(0u, wo, cases[slot].u.xy, lambda);
-    output_values[4u * slot] = f;
-    output_values[4u * slot + 1u] = vec4<f32>(pdf, sampled.pdf, f32(sampled.valid), 0.0);
+    measured_open(0u, wo, lambda);
+    let value = measured_bxdf_evaluate(wi);
+    let sampled = measured_bxdf_sample_f(cases[slot].u.xy);
+    output_values[4u * slot] = value.f;
+    output_values[4u * slot + 1u] = vec4<f32>(value.pdf, sampled.pdf, f32(sampled.valid), 0.0);
     output_values[4u * slot + 2u] = sampled.f;
     output_values[4u * slot + 3u] = vec4<f32>(sampled.wi, 0.0);
 }}
