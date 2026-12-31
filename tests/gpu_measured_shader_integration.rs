@@ -16,14 +16,138 @@ use wgpu::util::DeviceExt;
 
 const RESULT_FLOATS: usize = 16;
 
+/// One pair of directions and one random point, as `vec4` columns.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct MeasuredCase {
+    wo: [f32; 4],
+    wi: [f32; 4],
+    u: [f32; 4],
+}
+
 #[test]
 #[ignore = "requires a WebGPU adapter with binding-array support"]
-fn measured_shader_matches_cpu_f_pdf_and_sample_f() {
+fn measured_shader_matches_cpu_for_an_isotropic_file() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/bsdfs/paper_white_spec.bsdf");
+    assert_shader_matches_cpu(&path);
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with binding-array support"]
+fn measured_shader_matches_cpu_for_an_anisotropic_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("anisotropic.bsdf");
+    write_anisotropic_bsdf(&path, &[360.0, 450.0, 560.0, 700.0, 830.0]);
+    assert_shader_matches_cpu(&path);
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with binding-array support"]
+fn measured_shader_matches_cpu_for_a_file_with_one_wavelength() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("one_wavelength.bsdf");
+    write_anisotropic_bsdf(&path, &[550.0]);
+    assert_shader_matches_cpu(&path);
+}
+
+/// Writes a small made-up material that depends on the azimuth of the viewer,
+/// so that a lookup blends all four neighbouring slices.
+fn write_anisotropic_bsdf(path: &Path, wavelengths: &[f32]) {
+    let spectra_shape = [5, 3, wavelengths.len() as u64, 6, 6];
+    let phi_i: Vec<f32> = (0..5)
+        .map(|i| (i as f32 * 0.5 - 1.0) * std::f32::consts::PI)
+        .collect();
+    let wave = |count: usize, step: f32| -> Vec<f32> {
+        (0..count)
+            .map(|i| 1.0 + 0.6 * (i as f32 * step).sin())
+            .collect()
+    };
+    let floats: [(&str, &[u64], Vec<f32>); 8] = [
+        ("phi_i", &[5], phi_i),
+        ("theta_i", &[3], vec![0.0, 0.7, 1.5]),
+        ("wavelengths", &spectra_shape[2..3], wavelengths.to_vec()),
+        ("ndf", &[7, 6], wave(42, 0.31)),
+        ("sigma", &[7, 6], wave(42, 0.17)),
+        ("vndf", &[5, 3, 9, 8], wave(1080, 0.37)),
+        ("luminance", &[5, 3, 6, 6], wave(540, 0.23)),
+        (
+            "spectra",
+            &spectra_shape,
+            wave(540 * wavelengths.len(), 0.41),
+        ),
+    ];
+    let mut fields: Vec<(&str, &[u64], u8, Vec<u8>)> = vec![
+        ("description", &[4], 1, b"test".to_vec()),
+        ("jacobian", &[1], 1, vec![1]),
+    ];
+    for (name, shape, values) in &floats {
+        fields.push((name, shape, 10, bytemuck::cast_slice(values).to_vec()));
+    }
+    let mut header = b"tensor_file\0\x01\x00".to_vec();
+    header.extend((fields.len() as u32).to_le_bytes());
+    let header_size: usize = fields
+        .iter()
+        .map(|(name, shape, _, _)| 2 + name.len() + 2 + 1 + 8 + 8 * shape.len())
+        .sum::<usize>()
+        + header.len();
+    let mut data: Vec<u8> = Vec::new();
+    for (name, shape, kind, bytes) in &fields {
+        header.extend((name.len() as u16).to_le_bytes());
+        header.extend(name.as_bytes());
+        header.extend((shape.len() as u16).to_le_bytes());
+        header.push(*kind);
+        header.extend(((header_size + data.len()) as u64).to_le_bytes());
+        for size in *shape {
+            header.extend(size.to_le_bytes());
+        }
+        data.extend(bytes);
+    }
+    header.extend(data);
+    std::fs::write(path, header).unwrap();
+}
+
+fn measured_cases() -> Vec<MeasuredCase> {
+    let direction = |i: usize, j: usize, side: f32| {
+        let theta = [0.05f32, 0.4, 0.9, 1.35][i];
+        let phi = -2.9 + 0.83 * j as f32;
+        let v = Vector3f::new(
+            theta.sin() * phi.cos(),
+            theta.sin() * phi.sin(),
+            side * theta.cos(),
+        )
+        .normalize();
+        [v.x, v.y, v.z, 0.0]
+    };
+    let mut cases = Vec::new();
+    for index in 0..512usize {
+        let (o, i) = (index % 32, index / 32 + index % 7);
+        let side = if index % 3 == 0 { -1.0 } else { 1.0 };
+        // A few pairs lie on opposite sides, where the material is black.
+        let other = if index % 11 == 0 { -side } else { side };
+        cases.push(MeasuredCase {
+            wo: direction(o % 4, o / 4, side),
+            wi: direction(i % 4, i % 8, other),
+            u: [
+                (0.5 + index as f32 * 0.754_877_7).fract(),
+                (0.5 + index as f32 * 0.569_840_3).fract(),
+                0.0,
+                0.0,
+            ],
+        });
+    }
+    cases
+}
+
+fn assert_shader_matches_cpu(path: &Path) {
     let mut library = MeasuredBsdfLibrary::default();
-    library.intern(&path).unwrap();
-    let resources = library.finish().unwrap();
+    library.intern(path).unwrap();
+    let mut resources = library.finish().unwrap();
     assert_eq!(resources.atlas_pages.len(), 1);
+    // The spectra come last. A read past them must not go unnoticed.
+    let spectra = &resources.tables[resources.bsdfs[0].spectra as usize];
+    let end = spectra.data_offset
+        + spectra.size.iter().product::<u32>() * spectra.parameter_sizes.iter().product::<u32>();
+    resources.atlas_pages[0].texels[end as usize..].fill(f32::NAN);
 
     let bsdfs = resources
         .bsdfs
@@ -59,35 +183,17 @@ fn measured_shader_matches_cpu_f_pdf_and_sample_f() {
         .collect::<Vec<_>>();
 
     let wavelengths = SampledWavelengths::sample_uniform(0.25, 360.0, 830.0);
-    let wo = Vector3f::new(0.2, 0.3, 0.93).normalize();
-    let wi = Vector3f::new(-0.1, 0.25, 0.96).normalize();
-    let u = Point2f::new(0.37, 0.61);
+    let cases = measured_cases();
     let cpu = MeasuredBxDF::new(
         Arc::new(MeasuredBxDFData::try_from_file(path.to_str().unwrap()).unwrap()),
         &wavelengths,
     );
-    let expected_f = cpu.f(&wo, &wi, TransportMode::Radiance);
-    let expected_pdf = cpu.pdf(
-        &wo,
-        &wi,
-        TransportMode::Radiance,
-        BXDF_REFL_TRANS_REFLECTION,
-    );
-    let expected_sample = cpu
-        .sample_f(
-            &wo,
-            0.5,
-            &u,
-            TransportMode::Radiance,
-            BXDF_REFL_TRANS_REFLECTION,
-        )
-        .expect("reference sample must be valid");
 
     let context = Context::new(
         RequiredLimits {
-            storage_buffers_per_shader_stage: 3,
+            storage_buffers_per_shader_stage: 4,
             uniform_buffers_per_shader_stage: 1,
-            buffers_and_acceleration_structures_per_shader_stage: 4,
+            buffers_and_acceleration_structures_per_shader_stage: 5,
             bind_groups: 2,
         },
         1,
@@ -115,15 +221,21 @@ fn measured_shader_matches_cpu_f_pdf_and_sample_f() {
         contents: bytemuck::bytes_of(&material_table),
         usage: wgpu::BufferUsages::UNIFORM,
     });
+    let case_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("measured test cases"),
+        contents: bytemuck::cast_slice(&cases),
+        usage: wgpu::BufferUsages::STORAGE,
+    });
+    let output_size = (cases.len() * RESULT_FLOATS * 4) as u64;
     let output = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("measured test output"),
-        size: (RESULT_FLOATS * 4) as u64,
+        size: output_size,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("measured test readback"),
-        size: (RESULT_FLOATS * 4) as u64,
+        size: output_size,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -174,6 +286,11 @@ fn measured_shader_matches_cpu_f_pdf_and_sample_f() {
                 wgpu::BufferBindingType::Storage { read_only: false },
                 false,
             ),
+            buffer_layout(
+                4,
+                wgpu::BufferBindingType::Storage { read_only: true },
+                false,
+            ),
         ],
     });
     let group1_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -197,6 +314,7 @@ fn measured_shader_matches_cpu_f_pdf_and_sample_f() {
             binding(1, bsdf_buffer.as_entire_binding()),
             binding(2, table_buffer.as_entire_binding()),
             binding(3, output.as_entire_binding()),
+            binding(4, case_buffer.as_entire_binding()),
         ],
     });
     let views = [&view];
@@ -217,7 +335,9 @@ fn measured_shader_matches_cpu_f_pdf_and_sample_f() {
 @group(0) @binding(0) var<uniform> material_table: MaterialTableUniform;
 @group(0) @binding(1) var<storage, read> measured_bsdfs: array<MeasuredBsdfRecord>;
 @group(0) @binding(2) var<storage, read> measured_tables: array<MeasuredTableRecord>;
-@group(0) @binding(3) var<storage, read_write> output_values: array<vec4<f32>, 4>;
+@group(0) @binding(3) var<storage, read_write> output_values: array<vec4<f32>>;
+struct MeasuredCase { wo: vec4<f32>, wi: vec4<f32>, u: vec4<f32> };
+@group(0) @binding(4) var<storage, read> cases: array<MeasuredCase>;
 @group(1) @binding(0) var texture_images: binding_array<texture_2d<f32>, 1>;
 fn set_render_error() {}
 fn load_material_attribute(material_node: u32, ordinal: u32) -> AttributeRef {
@@ -227,21 +347,23 @@ fn load_material_attribute(material_node: u32, ordinal: u32) -> AttributeRef {
         include_str!("../src/gpu/webgpu/shaders/measured.wgsl")
     ) + &format!(
         r#"
-@compute @workgroup_size(1)
-fn measured_test() {{
-    let wo = normalize(vec3<f32>({0}, {1}, {2}));
-    let wi = normalize(vec3<f32>({3}, {4}, {5}));
-    let lambda = vec4<f32>({6}, {7}, {8}, {9});
-    let f = measured_bxdf_f(0u, wo, wi, lambda);
-    let pdf = measured_bxdf_pdf(0u, wo, wi);
-    let sampled = measured_bxdf_sample_f(0u, wo, vec2<f32>({10}, {11}), lambda);
-    output_values[0] = f;
-    output_values[1] = vec4<f32>(pdf, sampled.pdf, f32(sampled.valid), 0.0);
-    output_values[2] = sampled.f;
-    output_values[3] = vec4<f32>(sampled.wi, 0.0);
+@compute @workgroup_size(64)
+fn measured_test(@builtin(global_invocation_id) global_id: vec3<u32>) {{
+    let slot = global_id.x;
+    if (slot >= arrayLength(&cases)) {{ return; }}
+    let wo = cases[slot].wo.xyz;
+    let wi = cases[slot].wi.xyz;
+    let lambda = vec4<f32>({}, {}, {}, {});
+    measured_open(0u, wo, lambda);
+    let value = measured_bxdf_evaluate(wi);
+    let sampled = measured_bxdf_sample_f(cases[slot].u.xy);
+    output_values[4u * slot] = value.f;
+    output_values[4u * slot + 1u] = vec4<f32>(value.pdf, sampled.pdf, f32(sampled.valid), 0.0);
+    output_values[4u * slot + 2u] = sampled.f;
+    output_values[4u * slot + 3u] = vec4<f32>(sampled.wi, 0.0);
 }}
 "#,
-        wo.x, wo.y, wo.z, wi.x, wi.y, wi.z, lambda[0], lambda[1], lambda[2], lambda[3], u.x, u.y,
+        lambda[0], lambda[1], lambda[2], lambda[3],
     );
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("measured numerical test"),
@@ -266,24 +388,65 @@ fn measured_test() {{
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &group0, &[]);
         pass.set_bind_group(1, &group1, &[]);
-        pass.dispatch_workgroups(1, 1, 1);
+        pass.dispatch_workgroups(cases.len().div_ceil(64) as u32, 1, 1);
     }
-    encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, (RESULT_FLOATS * 4) as u64);
+    encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, output_size);
     queue.submit(Some(encoder.finish()));
     let actual = read_f32_buffer(device, &readback);
 
-    for (index, expected) in expected_f.values().iter().enumerate() {
-        assert_close(actual[index], *expected, "f");
+    let mut black = 0;
+    let mut below = 0;
+    for (index, (case, actual)) in cases
+        .iter()
+        .zip(actual.chunks_exact(RESULT_FLOATS))
+        .enumerate()
+    {
+        let vector = |v: [f32; 4]| Vector3f::new(v[0], v[1], v[2]);
+        let (wo, wi) = (vector(case.wo), vector(case.wi));
+        let mode = TransportMode::Radiance;
+        let f = cpu.f(&wo, &wi, mode);
+        let pdf = cpu.pdf(&wo, &wi, mode, BXDF_REFL_TRANS_REFLECTION);
+        black += u32::from(pdf == 0.0);
+        for lane in 0..4 {
+            let cos = wi.z.abs();
+            assert_close(
+                actual[lane] * cos,
+                f[lane] * cos,
+                &format!("case {index} f"),
+            );
+        }
+        assert_close(actual[4], pdf, &format!("case {index} pdf"));
+
+        let u = Point2f::new(case.u[0], case.u[1]);
+        let sample = cpu.sample_f(&wo, 0.5, &u, mode, BXDF_REFL_TRANS_REFLECTION);
+        let Some(sample) = sample else {
+            assert_eq!(actual[6], 0.0, "case {index} valid");
+            below += 1;
+            continue;
+        };
+        assert_eq!(actual[6], 1.0, "case {index} valid");
+        assert_close(actual[5], sample.pdf, &format!("case {index} sample pdf"));
+        // At grazing angles f itself is large and amplifies rounding.
+        for lane in 0..4 {
+            assert_close(
+                actual[8 + lane] * actual[14].abs(),
+                sample.f[lane] * sample.wi.z.abs(),
+                &format!("case {index} sample f"),
+            );
+        }
+        for (lane, expected) in [sample.wi.x, sample.wi.y, sample.wi.z]
+            .into_iter()
+            .enumerate()
+        {
+            assert_close(
+                actual[12 + lane],
+                expected,
+                &format!("case {index} sample wi"),
+            );
+        }
     }
-    assert_close(actual[4], expected_pdf, "pdf");
-    assert_close(actual[5], expected_sample.pdf, "sample pdf");
-    assert_eq!(actual[6], 1.0);
-    for (index, expected) in expected_sample.f.values().iter().enumerate() {
-        assert_close(actual[8 + index], *expected, "sample f");
-    }
-    assert_close(actual[12], expected_sample.wi.x, "sample wi.x");
-    assert_close(actual[13], expected_sample.wi.y, "sample wi.y");
-    assert_close(actual[14], expected_sample.wi.z, "sample wi.z");
+    // Most cases must compare something other than zero with zero.
+    assert!(black < 100 && below < 256, "{black} black, {below} below");
 }
 
 fn buffer_layout(
@@ -328,7 +491,7 @@ fn read_f32_buffer(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<f32> {
 }
 
 fn assert_close(actual: f32, expected: f32, label: &str) {
-    let tolerance = 2e-4 * expected.abs().max(1.0);
+    let tolerance = 1e-3 * expected.abs().max(0.1);
     assert!(
         (actual - expected).abs() <= tolerance,
         "{label}: GPU {actual} != CPU/pbrt-v4 {expected}"

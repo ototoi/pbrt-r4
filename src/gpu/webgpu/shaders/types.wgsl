@@ -140,8 +140,13 @@ struct MeasuredPlSample {
 };
 
 struct MeasuredLookup {
-    offset: u32,
-    weights: array<f32, 6>,
+    index: u32,
+    share: f32,
+};
+
+struct MeasuredBxdfValue {
+    f: vec4<f32>,
+    pdf: f32,
 };
 
 struct MeasuredBxdfSample {
