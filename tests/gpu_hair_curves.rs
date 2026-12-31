@@ -185,13 +185,49 @@ fn bent_curves_match_the_cpu() {
     for (name, shape) in bent_curves() {
         let [cpu, gpu] =
             [false, true].map(|gpu| render_pixels(directory.path(), &shape, &light, gpu));
-        let mean = cpu.iter().sum::<f64>() / cpu.len() as f64;
-        let difference = cpu
-            .iter()
-            .zip(&gpu)
-            .map(|(a, b)| (a - b).abs())
-            .sum::<f64>();
-        let difference = difference / cpu.len() as f64 / mean;
-        assert!(difference < 0.02, "{name}: {difference}");
+        assert_pixels_match(name, &cpu, &gpu, 0.02);
+    }
+}
+
+fn assert_pixels_match(name: &str, cpu: &[f64], gpu: &[f64], limit: f64) {
+    let sum = cpu.iter().sum::<f64>();
+    let difference = cpu.iter().zip(gpu).map(|(a, b)| (a - b).abs());
+    let difference = difference.sum::<f64>() / sum;
+    assert!(difference < limit, "{name}: {difference}");
+}
+
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn hair_next_to_a_light_matches_the_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let light = r#"LightSource "point" "point3 from" [.3 1.2 1] "rgb I" [3 3 3]"#;
+    for (name, shape) in shapes() {
+        let [cpu, gpu] =
+            [false, true].map(|gpu| render_pixels(directory.path(), &shape, light, gpu));
+        assert_pixels_match(name, &cpu, &gpu, 0.03);
+    }
+}
+
+/// The ray must keep the hit on the nearest hair, not one on a hair behind it.
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn overlapping_hairs_match_the_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let hairs = [(-0.07, 0.3), (0.0, 0.0), (0.07, -0.3)].map(|(y, z)| {
+        format!(
+            r#"Shape "curve" "string type" "flat" "float width" .2
+    "point3 P" [-1.5 {y} {z}  -.5 {y} {z}  .5 {y} {z}  1.5 {y} {z}]"#
+        )
+    });
+    let hairs = hairs.join("\n");
+    let moving = "ActiveTransform EndTime Translate .01 0 0 ActiveTransform All";
+    for (name, shape) in [
+        ("still", hairs.clone()),
+        ("moving", format!("{moving} {hairs}")),
+    ] {
+        let [cpu, gpu] =
+            [false, true].map(|gpu| render_pixels(directory.path(), &shape, &light("0 1 .5"), gpu));
+        // Well above the noise of the light between the hairs.
+        assert_pixels_match(name, &cpu, &gpu, 0.2);
     }
 }

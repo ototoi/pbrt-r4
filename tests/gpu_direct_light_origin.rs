@@ -596,6 +596,7 @@ fn surface_producers_prepare_origins_for_the_real_light_sampler() {
         (MaterialKind::ConductorEtaK, false),
         (MaterialKind::Diffuse, false),
         (MaterialKind::Diffuse, false),
+        (MaterialKind::Hair, true),
     ];
     let count = cases.len() as u32;
     gpu.write(
@@ -661,7 +662,10 @@ fn surface_producers_prepare_origins_for_the_real_light_sampler() {
             attributes.push(evaluated(MaterialKind::DiffuseTransmission));
             let transmission =
                 kind == MaterialKind::DiffuseTransmission || kind == MaterialKind::Mix;
-            let origin_z = if matches!(kind, MaterialKind::Dielectric | MaterialKind::Subsurface) {
+            let origin_z = if matches!(
+                kind,
+                MaterialKind::Dielectric | MaterialKind::Subsurface | MaterialKind::Hair
+            ) {
                 z
             } else if positive != transmission {
                 f32::from_bits((z + 0.25).to_bits() + 1)

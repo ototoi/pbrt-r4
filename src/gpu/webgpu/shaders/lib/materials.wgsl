@@ -8,7 +8,8 @@ fn surface_direct_light_origin(surface: SurfaceWorkItem, wo: vec3<f32>, material
             surface.geometric_normal.xyz, offset_direction,
         ),
         surface.position.xyz,
-        (material_kind == MATERIAL_KIND_DIELECTRIC || material_kind == MATERIAL_KIND_SUBSURFACE)
+        (material_kind == MATERIAL_KIND_DIELECTRIC || material_kind == MATERIAL_KIND_SUBSURFACE
+            || material_kind == MATERIAL_KIND_HAIR)
             && (surface.flags & SURFACE_FLAG_SUBSURFACE_EXIT) == 0u,
     );
     return light_sample_origin;
