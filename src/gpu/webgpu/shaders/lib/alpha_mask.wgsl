@@ -85,6 +85,9 @@ fn alpha_mask_candidate_accept(origin: vec3<f32>, direction: vec3<f32>, hit: Ray
 
 // Intersects the curve in a candidate box, before what the query has found.
 // Queries cannot be passed to functions, so this takes the committed hit.
+// `t_max` must be the distance of the nearest curve so far: the committed
+// distance can be too large while the query runs, and the uv of a curve
+// behind the nearest one would replace the right one.
 fn curve_candidate_hit(
     candidate: RayIntersection, committed: RayIntersection,
     origin: vec3<f32>, direction: vec3<f32>, t_max: f32,
@@ -93,7 +96,7 @@ fn curve_candidate_hit(
         geometries[instances[candidate.instance_custom_data].geometry], candidate.primitive_index,
         candidate.world_to_object * vec4<f32>(origin, 1.0),
         candidate.world_to_object * vec4<f32>(direction, 0.0),
-        select(committed.t, t_max, committed.kind == RAY_QUERY_INTERSECTION_NONE),
+        select(min(committed.t, t_max), t_max, committed.kind == RAY_QUERY_INTERSECTION_NONE),
     );
 }
 
@@ -106,6 +109,7 @@ fn trace_closest(
     var result = TraceHit(t_max, 0u, 0u, 0u, vec2<f32>(0.0));
     var query: ray_query;
     var curve_uv = vec2<f32>(0.0);
+    var curve_t = t_max;
     rayQueryInitialize(&query, tlas, RayDesc(0u, TLAS_MASK_STATIC, 0.0, t_max, origin, direction));
     while (rayQueryProceed(&query)) {
         let candidate = rayQueryGetCandidateIntersection(&query);
@@ -114,9 +118,10 @@ fn trace_closest(
             rayQueryConfirmIntersection(&query);
         } else if (candidate.kind == RAY_QUERY_INTERSECTION_AABB) {
             let curve = curve_candidate_hit(
-                candidate, rayQueryGetCommittedIntersection(&query), origin, direction, t_max,
+                candidate, rayQueryGetCommittedIntersection(&query), origin, direction, curve_t,
             );
             if (curve.x >= 0.0) {
+                curve_t = curve.x;
                 curve_uv = curve.yz;
                 rayQueryGenerateIntersection(&query, curve.x);
             }
@@ -139,6 +144,7 @@ fn trace_closest(
         let object_from_world = animated_object_from_world(motion, time);
         let object_origin = (object_from_world * vec4<f32>(origin, 1.0)).xyz;
         let object_direction = (object_from_world * vec4<f32>(direction, 0.0)).xyz;
+        curve_t = result.t;
         rayQueryInitialize(&query, tlas, RayDesc(
             RAY_FLAG_FORCE_NO_OPAQUE, TLAS_MASK_ANIMATED, 0.0, result.t,
             object_origin, object_direction,
@@ -153,9 +159,10 @@ fn trace_closest(
                 && candidate.instance_custom_data == motion.instance) {
                 let curve = curve_candidate_hit(
                     candidate, rayQueryGetCommittedIntersection(&query),
-                    object_origin, object_direction, result.t,
+                    object_origin, object_direction, curve_t,
                 );
                 if (curve.x >= 0.0) {
+                    curve_t = curve.x;
                     curve_uv = curve.yz;
                     rayQueryGenerateIntersection(&query, curve.x);
                 }
