@@ -69,7 +69,14 @@ fn classify_surface_scatter(@builtin(global_invocation_id) global_id: vec3<u32>)
         pixel_sample_states[pixel_index].visible_ns = vec4<f32>(facing_ns, 1.0);
     }
     if (supports_direct && ray.depth < viewport.max_depth && light_table.light_count != 0u) {
-        let origin = surface_direct_light_origin(surface, -ray.direction.xyz, root_kind);
+        var reflects = true;
+        var transmits = root_kind == MATERIAL_KIND_DIELECTRIC
+            || root_kind == MATERIAL_KIND_SUBSURFACE || root_kind == MATERIAL_KIND_HAIR;
+        if (root_kind == MATERIAL_KIND_DIFFUSE_TRANSMISSION) {
+            reflects = any(evaluated.values[0] != vec4<f32>(0.0));
+            transmits = any(evaluated.values[1] != vec4<f32>(0.0));
+        }
+        let origin = surface_direct_light_origin(surface, -ray.direction.xyz, reflects, transmits);
         surfaces[pixel_index].light_sample_origin_x = origin.x;
         surfaces[pixel_index].light_sample_origin_y = origin.y;
         surfaces[pixel_index].light_sample_origin_z = origin.z;

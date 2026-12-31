@@ -1,18 +1,16 @@
-// Prepare surface light-sampling context where the resolved BxDF kind is known.
-// Preserve the existing r4 kind-based offset policy; this does not read tables.
-fn surface_direct_light_origin(surface: SurfaceWorkItem, wo: vec3<f32>, material_kind: u32) -> vec3<f32> {
-    let offset_direction = select(wo, -wo, material_kind == MATERIAL_KIND_DIFFUSE_TRANSMISSION);
-    let light_sample_origin = select(
+// The point from which lights are sampled. As in pbrt-v4, it moves off the
+// surface only if the BxDF sends light to one side.
+fn surface_direct_light_origin(
+    surface: SurfaceWorkItem, wo: vec3<f32>, reflects: bool, transmits: bool,
+) -> vec3<f32> {
+    return select(
         offset_ray_origin(
             surface.position.xyz, surface.position_error.xyz,
-            surface.geometric_normal.xyz, offset_direction,
+            surface.geometric_normal.xyz, select(-wo, wo, reflects),
         ),
         surface.position.xyz,
-        (material_kind == MATERIAL_KIND_DIELECTRIC || material_kind == MATERIAL_KIND_SUBSURFACE
-            || material_kind == MATERIAL_KIND_HAIR)
-            && (surface.flags & SURFACE_FLAG_SUBSURFACE_EXIT) == 0u,
+        reflects == transmits,
     );
-    return light_sample_origin;
 }
 
 fn load_material_kind_raw(index: u32) -> u32 {
