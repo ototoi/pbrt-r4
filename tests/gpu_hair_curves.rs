@@ -200,7 +200,7 @@ fn assert_pixels_match(name: &str, cpu: &[f64], gpu: &[f64], limit: f64) {
 #[ignore = "requires a WebGPU adapter with experimental ray-query support"]
 fn hair_next_to_a_light_matches_the_cpu() {
     let directory = tempfile::tempdir().unwrap();
-    let light = r#"LightSource "point" "point3 from" [.3 1.2 1] "rgb I" [3 3 3]"#;
+    let light = r#"LightSource "point" "point3 from" [.6 2.4 2] "rgb I" [3 3 3]"#;
     for (name, shape) in shapes() {
         let [cpu, gpu] =
             [false, true].map(|gpu| render_pixels(directory.path(), &shape, light, gpu));

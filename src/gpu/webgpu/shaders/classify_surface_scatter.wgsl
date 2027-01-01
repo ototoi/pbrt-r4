@@ -71,7 +71,7 @@ fn classify_surface_scatter(@builtin(global_invocation_id) global_id: vec3<u32>)
     if (supports_direct && ray.depth < viewport.max_depth && light_table.light_count != 0u) {
         var reflects = true;
         var transmits = root_kind == MATERIAL_KIND_DIELECTRIC
-            || root_kind == MATERIAL_KIND_SUBSURFACE || root_kind == MATERIAL_KIND_HAIR;
+            || root_kind == MATERIAL_KIND_SUBSURFACE;
         if (root_kind == MATERIAL_KIND_DIFFUSE_TRANSMISSION) {
             reflects = any(evaluated.values[0] != vec4<f32>(0.0));
             transmits = any(evaluated.values[1] != vec4<f32>(0.0));
