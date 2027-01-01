@@ -208,6 +208,27 @@ fn hair_next_to_a_light_matches_the_cpu() {
     }
 }
 
+#[test]
+#[ignore = "requires a WebGPU adapter with experimental ray-query support"]
+fn diffuse_transmission_next_to_a_light_matches_the_cpu() {
+    let directory = tempfile::tempdir().unwrap();
+    let light = r#"LightSource "point" "point3 from" [.3 1.2 1] "rgb I" [3 3 3]"#;
+    for (name, reflectance, transmittance) in [
+        ("both", ".3 .3 .3", ".3 .3 .3"),
+        ("only reflects", ".3 .3 .3", "0 0 0"),
+        ("only transmits", "0 0 0", ".3 .3 .3"),
+    ] {
+        let shape = format!(
+            r#"Material "diffusetransmission" "rgb reflectance" [{reflectance}]
+    "rgb transmittance" [{transmittance}] {}"#,
+            curve("cylinder", "")
+        );
+        let [cpu, gpu] =
+            [false, true].map(|gpu| render_pixels(directory.path(), &shape, light, gpu));
+        assert_pixels_match(name, &cpu, &gpu, 0.03);
+    }
+}
+
 /// The ray must keep the hit on the nearest hair, not one on a hair behind it.
 #[test]
 #[ignore = "requires a WebGPU adapter with experimental ray-query support"]

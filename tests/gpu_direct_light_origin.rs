@@ -597,6 +597,8 @@ fn surface_producers_prepare_origins_for_the_real_light_sampler() {
         (MaterialKind::Diffuse, false),
         (MaterialKind::Diffuse, false),
         (MaterialKind::Hair, true),
+        (MaterialKind::DiffuseTransmission, true), // Only reflects.
+        (MaterialKind::DiffuseTransmission, true), // Only transmits.
     ];
     let count = cases.len() as u32;
     gpu.write(
@@ -648,6 +650,12 @@ fn surface_producers_prepare_origins_for_the_real_light_sampler() {
             if i == 16 {
                 item.values[2][0] = 0.0;
             }
+            if i == 20 {
+                item.values[1] = [0.0; 4];
+            }
+            if i == 21 {
+                item.values[0] = [0.0; 4];
+            }
             if kind == MaterialKind::Mix {
                 item.selected_child_work_item = (i * 3 + 1) as u32;
             }
@@ -660,14 +668,19 @@ fn surface_producers_prepare_origins_for_the_real_light_sampler() {
             child.selected_child_work_item = (i * 3 + 2) as u32;
             attributes.push(child);
             attributes.push(evaluated(MaterialKind::DiffuseTransmission));
-            let transmission =
-                kind == MaterialKind::DiffuseTransmission || kind == MaterialKind::Mix;
-            let origin_z = if matches!(
+            // The point moves only if light leaves on one side.
+            let both_sides = matches!(
                 kind,
-                MaterialKind::Dielectric | MaterialKind::Subsurface | MaterialKind::Hair
-            ) {
+                MaterialKind::Dielectric
+                    | MaterialKind::Subsurface
+                    | MaterialKind::Hair
+                    | MaterialKind::DiffuseTransmission
+                    | MaterialKind::Mix
+            ) && i < 20;
+            let only_transmits = i == 21;
+            let origin_z = if both_sides {
                 z
-            } else if positive != transmission {
+            } else if positive != only_transmits {
                 f32::from_bits((z + 0.25).to_bits() + 1)
             } else {
                 f32::from_bits((z - 0.25).to_bits() - 1)
