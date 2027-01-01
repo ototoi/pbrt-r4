@@ -673,7 +673,6 @@ fn surface_producers_prepare_origins_for_the_real_light_sampler() {
                 kind,
                 MaterialKind::Dielectric
                     | MaterialKind::Subsurface
-                    | MaterialKind::Hair
                     | MaterialKind::DiffuseTransmission
                     | MaterialKind::Mix
             ) && i < 20;

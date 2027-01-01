@@ -223,7 +223,7 @@ impl HairBxDF {
             self.f(wo, &wi, mode),
             wi,
             pdf,
-            BXDF_GLOSSY | BXDF_REFLECTION | BXDF_TRANSMISSION,
+            self.flags(),
             1.0,
             false,
         ))
@@ -279,8 +279,10 @@ impl HairBxDF {
         pdf
     }
 
+    /// pbrt-v4 `HairBxDF::Flags`: hair counts as reflection only, although it
+    /// scatters to both sides.
     pub fn flags(&self) -> BxDFFlags {
-        BXDF_GLOSSY | BXDF_REFLECTION | BXDF_TRANSMISSION
+        BXDF_GLOSSY | BXDF_REFLECTION
     }
 
     pub fn regularize(&mut self) {}
